@@ -756,18 +756,21 @@ function renderWeekTasks(now = new Date()) {
 }
 
 const weekShortDate = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
-function appendWeekLabel(label, week, isCurrentWeek, weeks) {
+function appendWeekLabel(label, week, isCurrentWeek, weeks, compact = false) {
   const number = document.createElement("strong");
   number.textContent = "KW " + isoWeekNumber(week.start);
   const range = document.createElement("span");
   range.className = "week-row-range";
-  range.textContent = weekShortDate.format(week.start) + " – " + weekShortDate.format(week.end);
+  range.textContent = weekShortDate.format(week.start) + (compact ? '–' : ' – ') + weekShortDate.format(week.end);
   label.append(number, range);
   if (weeks) {
     const semesterLabel = document.createElement("span");
     semesterLabel.className = "semester-week-label";
     const weekNumber = weeks.get(localDateKey(week.start));
-    semesterLabel.textContent = weekNumber === 0 ? "Semesterpause" : "Semesterwoche " + weekNumber;
+    const full = weekNumber === 0 ? 'Semesterpause' : 'Semesterwoche ' + weekNumber;
+    semesterLabel.textContent = compact ? weekNumber === 0 ? 'Pause' : 'SW ' + weekNumber : full;
+    semesterLabel.title = full;
+    semesterLabel.setAttribute('aria-label', full);
     label.append(semesterLabel);
   }
   if (isCurrentWeek) {
@@ -872,7 +875,7 @@ function createWeekTable(rows, columns, now, dateFormat, weeks) {
   const table = document.createElement("table");
   table.className = "week-table";
   table.setAttribute("aria-label", "Wochen und Projekte");
-  table.style.minWidth = (112 + columns.length * 300) + "px";
+  table.style.minWidth = (88 + columns.length * 300) + "px";
   const colgroup = document.createElement("colgroup");
   const weekColumn = document.createElement("col");
   weekColumn.className = "week-label-column";
@@ -898,7 +901,7 @@ function createWeekTable(rows, columns, now, dateFormat, weeks) {
     if (isCurrentWeek) tr.className = "current-week-row";
     const label = document.createElement("th");
     label.scope = "row";
-    appendWeekLabel(label, week, isCurrentWeek, weeks);
+    appendWeekLabel(label, week, isCurrentWeek, weeks, true);
     tr.append(label);
     for (const cellTasks of week.cells) {
       const cell = document.createElement("td");

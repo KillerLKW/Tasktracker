@@ -282,14 +282,18 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .week-sticky-viewport { overflow: hidden; background: var(--surface); box-shadow: 0 3px 6px #00000012; }
 .week-sticky-viewport .week-table { margin: 0; }
 .week-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; color: var(--text); }
-.week-label-column { width: 112px; }
+.week-label-column { width: 88px; }
 .week-table th, .week-table td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; overflow-wrap: anywhere; }
 .week-table tr > :last-child { border-right: 0; }
 .week-table tbody tr:last-child > * { border-bottom: 0; }
 .week-table thead th { padding: 18px 12px; background: var(--surface); font-size: 13px; line-height: 1.6; font-weight: 650; }
 .week-table thead th:first-child { color: var(--muted); font-size: 12px; font-weight: 500; }
-.week-table tbody th { position: sticky; left: 0; z-index: 1; padding: 16px 10px; background: var(--surface); font-size: 13px; font-weight: 400; }
-.week-table tbody th strong { display: inline-block; padding: 5px 9px; border-radius: 7px; background: var(--surface-alt); font-size: 13px; font-weight: 650; }
+.week-table tbody th { position: sticky; left: 0; z-index: 1; padding: 10px 8px; background: var(--surface); font-size: 12px; font-weight: 400; }
+.week-table tbody th strong { display: inline-block; padding: 3px 6px; border-radius: 6px; background: var(--surface-alt); font-size: 12px; font-weight: 650; }
+.week-table tbody th .week-row-range { margin-top: 5px; font-size: 10px; line-height: 1.4; white-space: nowrap; }
+.week-table tbody th .semester-week-label { margin-top: 4px; font-size: 11px; line-height: 1.4; white-space: nowrap; }
+.week-table tbody th .current-week-label { margin-top: 4px; font-size: 10px; white-space: nowrap; }
+.week-table thead th:first-child { padding-inline: 8px; }
 .week-table .current-week-row > th strong { color: var(--on-accent); background: var(--accent); }
 .current-week-label { display: block; margin-top: 8px; color: var(--accent); font-size: 11px; font-weight: 600; }
 .week-table thead th:first-child { position: sticky; left: 0; z-index: 2; }
