@@ -9,7 +9,7 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=week-layout-choice-1">
+    <link rel="stylesheet" href="styles.css?v=week-controls-2">
     <script src="storage.js?v=google-drive-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
     <script src="app.js?v=week-layout-choice-1" defer></script>
@@ -317,15 +317,15 @@
             <button class="button" id="week-density" type="button" aria-pressed="false" aria-controls="week-board">Details</button>
           </div>
           <div class="week-options">
-            <label class="week-layout-control" for="week-layout"><span>Ansicht</span><select id="week-layout" aria-controls="week-board"><option value="auto">Automatisch</option><option value="mobile">Mobile Ansicht</option><option value="standard">Standardansicht</option></select></label>
-            <label for="week-count">Anzeigen</label>
+            <label class="week-field week-layout-control" for="week-layout"><span>Ansicht</span><select id="week-layout" aria-controls="week-board"><option value="auto">Automatisch</option><option value="mobile">Mobile Ansicht</option><option value="standard">Standardansicht</option></select></label>
+            <label class="week-field" for="week-count"><span>Zeitraum</span>
             <select id="week-count">
               <option value="1">1 Woche</option>
               <option value="4" selected>4 Wochen</option>
               <option value="6">6 Wochen</option>
               <option value="8">8 Wochen</option>
               <option value="semester">Semester</option>
-            </select>
+            </select></label>
             <button class="button" id="edit-semester" type="button">Semester einstellen</button>
             <button class="button" id="current-week" type="button" aria-label="Ab dieser Woche"><span class="current-week-full">Ab dieser Woche</span><span class="current-week-short" aria-hidden="true">Heute</span></button>
           </div>
