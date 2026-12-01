@@ -538,7 +538,6 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .week-view.is-mobile-layout .week-board.is-compact .task-time-button, .week-view.is-mobile-layout .week-board.is-compact .week-task-dates time:first-of-type:not(:only-of-type), .week-view.is-mobile-layout .week-board.is-compact .mobile-week:only-child .week-row-range, .week-view.is-mobile-layout .week-board.is-compact .week-task-footer:has(.week-task-dates:empty) { display: none; }
   .week-view.is-mobile-layout .mobile-week .task-progress.is-text-only { display: block; }
   .week-view.is-mobile-layout .week-board.is-compact .task-progress progress { display: none; }
-.week-view.is-mobile-layout { max-width: 960px; margin-inline: 0; }
 @media (max-width: 600px) {
   .week-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .week-options #week-layout, .week-options #week-count { width: 100%; }
