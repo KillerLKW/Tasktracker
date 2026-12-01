@@ -150,10 +150,26 @@ let selectedProjectKey = "";
 let activeView = location.hash === "#papierkorb" ? "trash" : location.hash === "#einstellungen" ? "settings" : location.hash === "#zeiterfassung" ? "time" : location.hash === "#woche" ? "week" : "home";
 let selectedWeek = startOfWeek(new Date());
 const touchWeekLayout = window.matchMedia("(hover: none) and (pointer: coarse)");
-let selectedWeekCount = touchWeekLayout.matches ? 1 : 4;
+let weekLayoutMode = 'auto';
+try { const saved = localStorage.getItem('tasktracker-v2-week-layout'); if (['auto', 'mobile', 'standard'].includes(saved)) weekLayoutMode = saved; } catch {}
+function useMobileWeekLayout() { return weekLayoutMode === 'mobile' || (weekLayoutMode === 'auto' && touchWeekLayout.matches); }
+let selectedWeekCount = useMobileWeekLayout() ? 1 : 4;
 let mobileWeekDetails = false;
 const weekProjectExpansion = new Map();
 const weekDensity = document.querySelector("#week-density");
+const weekLayoutSelect = document.querySelector('#week-layout');
+weekLayoutSelect.value = weekLayoutMode;
+function applyWeekLayout() {
+  document.querySelector('#week-view').classList.toggle('is-mobile-layout', useMobileWeekLayout());
+  weekDensity.hidden = !useMobileWeekLayout();
+}
+applyWeekLayout();
+weekLayoutSelect.addEventListener('change', () => {
+  weekLayoutMode = ['auto', 'mobile', 'standard'].includes(weekLayoutSelect.value) ? weekLayoutSelect.value : 'auto';
+  try { localStorage.setItem('tasktracker-v2-week-layout', weekLayoutMode); } catch {}
+  applyWeekLayout(); updateWeekRange();
+  if (tasksLoaded) renderWeekTasks();
+});
 try { mobileWeekDetails = localStorage.getItem("tasktracker-v2-mobile-week-details") === "1"; } catch {}
 weekDensity.setAttribute("aria-pressed", String(mobileWeekDetails));
 weekDensity.addEventListener("click", () => {
@@ -182,6 +198,8 @@ filterToggle.addEventListener("click", () => {
   filterToggle.setAttribute("aria-expanded", String(expanded));
 });
 touchWeekLayout.addEventListener("change", () => {
+  if (weekLayoutMode !== 'auto') return;
+  applyWeekLayout();
   if (activeView === "week") {
     updateWeekRange();
     if (tasksLoaded) renderWeekTasks();
@@ -721,7 +739,7 @@ function renderWeekTasks(now = new Date()) {
   const board = document.querySelector("#week-board");
   const dateFormat = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
   const rows = buildWeekRows(columns, start, count, now);
-  const mobile = touchWeekLayout.matches;
+  const mobile = useMobileWeekLayout();
   board.setAttribute("aria-label", mobile ? "Wochen und Projekte" : "Projektspalten – seitlich scrollbar");
   board.tabIndex = mobile ? -1 : 0;
   board.classList.toggle("is-stacked", mobile);
@@ -918,7 +936,7 @@ function updateWeekRange() {
   const format = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   const range = document.querySelector("#week-range");
   const fullRange = `${format.format(start)} – ${format.format(end)}`;
-  range.textContent = touchWeekLayout.matches ? `${weekShortDate.format(start)} – ${weekShortDate.format(end)}` : fullRange;
+  range.textContent = useMobileWeekLayout() ? `${weekShortDate.format(start)} – ${weekShortDate.format(end)}` : fullRange;
   range.setAttribute("aria-label", fullRange);
 }
 
