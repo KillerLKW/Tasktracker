@@ -839,15 +839,31 @@ function createMobileWeeks(rows, columns, now, dateFormat, weeks) {
     const heading = document.createElement("h3");
     heading.className = "mobile-week-heading";
     appendWeekLabel(heading, week, isCurrentWeek, weeks);
-    section.append(heading);
+    const header = document.createElement('div'); header.className = 'mobile-week-header';
+    header.append(heading); section.append(header);
+    const groups = [];
+    const toggleAll = document.createElement('button'); toggleAll.type = 'button'; toggleAll.className = 'button week-toggle-all';
+    function updateToggleAll() {
+      const allOpen = groups.length > 0 && groups.every(({ project }) => project.open);
+      toggleAll.textContent = allOpen ? 'Alle zuklappen' : 'Alle aufklappen';
+      toggleAll.setAttribute('aria-expanded', String(allOpen));
+      toggleAll.setAttribute('aria-label', 'Alle Aufgaben der KW ' + isoWeekNumber(week.start) + (allOpen ? ' zuklappen' : ' aufklappen'));
+    }
+    toggleAll.addEventListener('click', () => {
+      const open = !groups.every(({ project }) => project.open);
+      for (const { project, key } of groups) { project.open = open; weekProjectExpansion.set(key, open); }
+      updateToggleAll();
+    });
     week.cells.forEach((items, index) => {
       if (!items.length) return;
       const project = document.createElement("details");
       project.className = "mobile-week-project";
       const key = JSON.stringify([localDateKey(week.start), projectKey(items[0])]);
+      project.id = 'week-project-' + localDateKey(week.start) + '-' + index;
+      groups.push({ project, key });
       project.open = weekProjectExpansion.get(key) ?? false;
       project.addEventListener("toggle", () => {
-        if (project.isConnected) weekProjectExpansion.set(key, project.open);
+        if (project.isConnected) { weekProjectExpansion.set(key, project.open); updateToggleAll(); }
       });
       const summary = document.createElement("summary");
       const name = document.createElement("span");
@@ -861,6 +877,10 @@ function createMobileWeeks(rows, columns, now, dateFormat, weeks) {
       project.append(summary, createWeekTaskList(items, now, dateFormat));
       section.append(project);
     });
+    if (groups.length) {
+      toggleAll.setAttribute('aria-controls', groups.map(({ project }) => project.id).join(' '));
+      updateToggleAll(); header.append(toggleAll);
+    }
     if (!week.cells.some(items => items.length)) {
       const empty = document.createElement("p");
       empty.className = "mobile-week-empty";

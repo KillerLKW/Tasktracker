@@ -491,6 +491,9 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .week-board.is-stacked { display: grid; gap: 12px; border: 0; background: transparent; box-shadow: none; overflow: visible; }
 .mobile-week { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft); }
 .mobile-week-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; font-size: 15px; }
+.mobile-week-header { display: flex; align-items: center; gap: 8px; }
+.mobile-week-header .mobile-week-heading { flex: 1; min-width: 0; }
+.week-toggle-all { flex: 0 0 auto; min-height: 44px; padding: 6px 8px; font-size: 11px; font-weight: 500; white-space: nowrap; }
 .mobile-week-heading span { margin: 0; }
 .mobile-week.is-current-week { border: 2px solid var(--accent); }
 .mobile-week.is-current-week .mobile-week-heading { padding: 8px; border-radius: 6px; background: var(--accent-soft); }
