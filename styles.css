@@ -312,7 +312,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .week-task-title { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; font-weight: 600; line-height: 1.45; cursor: pointer; }
 .week-task-title .task-open { font-weight: 600; font-size: 14px; }
 .week-task-title .task-open { flex: 1; min-width: 0; }
-.week-task-drag-handle { flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: inherit; font-size: 22px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.week-task-drag-handle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); line-height: 1; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.week-task-drag-handle svg { display: block; flex: none; width: 14px; height: 18px; fill: currentColor; pointer-events: none; }
 .week-task-drag-handle:hover, .week-task-drag-handle:focus-visible { color: var(--accent); background: var(--accent-soft); }
 .week-task-drag-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .week-task-drag-handle:disabled { opacity: .4; cursor: default; }

@@ -702,7 +702,15 @@ function createWeekTaskCard(task, now, dateFormat) {
       checkbox.setAttribute("aria-label", `„${task.title}“ ${task.completed ? "wieder öffnen" : "als erledigt markieren"}`);
       checkbox.addEventListener("change", () => completeTaskFromCard(task.id, checkbox));
       const titleText = createTaskOptionsButton(task);
-      const grip = document.createElement('button'); grip.type = 'button'; grip.className = 'week-task-drag-handle'; grip.textContent = '⠿';
+      const grip = document.createElement('button'); grip.type = 'button'; grip.className = 'week-task-drag-handle';
+      const dots = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      dots.setAttribute('viewBox', '0 0 16 20'); dots.setAttribute('width', '14'); dots.setAttribute('height', '18');
+      dots.setAttribute('aria-hidden', 'true'); dots.setAttribute('focusable', 'false');
+      for (const x of [5, 11]) for (const y of [4, 10, 16]) {
+        const dot = document.createElementNS(dots.namespaceURI, 'circle');
+        dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', '1.5'); dots.append(dot);
+      }
+      grip.append(dots);
       grip.title = 'In eine andere Woche ziehen · Pfeil ↑/↓: eine Woche zurück/vor';
       grip.setAttribute('aria-label', '„' + task.title + '“ verschieben; Pfeil nach oben oder unten für eine andere Woche');
       grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
