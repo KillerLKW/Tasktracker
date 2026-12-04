@@ -171,6 +171,18 @@ function validProjectOrder(order) {
 }
 
 const taskRepeat = {
+  validMoveBase(base) {
+    const date = value => value === '' || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value);
+    return base?.version === 1 && typeof base.seriesId === 'string' && /^[\w-]{1,100}$/.test(base.seriesId) && date(base.plannedDate) && date(base.dueDate) && !!(base.plannedDate || base.dueDate);
+  },
+  preserveMoveSchedule(next, original) {
+    if (!original.repeatRule || original.repeatRule.total !== null || original.repeatNextId) return;
+    if (original.repeatMoveBase !== undefined) {
+      if (!this.validMoveBase(original.repeatMoveBase)) throw new Error('Die Serienaufgabe enthält nicht unterstützte Planungsdaten. Sie wurde nicht verschoben.');
+      if (original.repeatMoveBase.seriesId === original.repeatRule.seriesId) return;
+    }
+    next.repeatMoveBase = { version: 1, seriesId: original.repeatRule.seriesId, plannedDate: original.plannedDate ?? original.planned ?? '', dueDate: original.dueDate ?? original.due ?? '' };
+  },
   valid(rule) {
     return rule == null || (rule.version === 1 && typeof rule.seriesId === "string" && /^[\w-]{1,100}$/.test(rule.seriesId) &&
       ["daily", "weekly"].includes(rule.frequency) && Number.isInteger(rule.interval) && rule.interval >= 1 && rule.interval <= 52 &&
@@ -181,7 +193,8 @@ const taskRepeat = {
     const rule = task.repeatRule;
     if ((!eager && !taskCompletion.isDone(task)) || !rule || task.repeatNextId || (rule.total !== null && rule.index + 1 >= rule.total)) return null;
     if (rule.skipPauses && !validSemester(semester)) throw new Error("Bitte zuerst das Semester mit seinen Pausen einstellen.");
-    const planned = task.plannedDate ?? task.planned ?? "", due = task.dueDate ?? task.due ?? "";
+    const moveBase = this.validMoveBase(task.repeatMoveBase) && task.repeatMoveBase.seriesId === rule.seriesId ? task.repeatMoveBase : null;
+    const planned = moveBase?.plannedDate ?? task.plannedDate ?? task.planned ?? "", due = moveBase?.dueDate ?? task.dueDate ?? task.due ?? "";
     const anchor = planned || due;
     if (!anchor) throw new Error("Für eine Wiederholung ist ein Bearbeitungsdatum oder eine Frist erforderlich.");
     const start = new Date(anchor + "T12:00:00"), next = new Date(start);
@@ -379,7 +392,10 @@ const taskStorage = (() => {
           tx.abort(); return;
         }
         saved = { ...request.result, ...taskDetails.values(details) };
-        if (saved.repeatRule?.seriesId !== request.result.repeatRule?.seriesId) delete saved.repeatNextId;
+        if (saved.repeatRule?.seriesId !== request.result.repeatRule?.seriesId) {
+          delete saved.repeatNextId;
+          if (taskRepeat.validMoveBase(saved.repeatMoveBase)) delete saved.repeatMoveBase;
+        }
         if (typeof details.completed === "boolean") taskCompletion.apply(saved, details.completed);
         if (details.project !== undefined) saved.project = details.project;
         if (!validTask(saved)) { failure = new Error("Bitte gültige Aufgabenangaben eingeben."); tx.abort(); return; }
@@ -389,6 +405,27 @@ const taskStorage = (() => {
       };
       tx.oncomplete = () => resolve(saved);
       tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error("Aufgabenoptionen konnten nicht gespeichert werden."));
+    });
+  }
+
+  async function updatePlannedDate(id, expected, plannedDate) {
+    if (!validDate(plannedDate)) throw new Error('Ungültiges Bearbeitungsdatum.');
+    const snapshot = structuredClone(expected), db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('tasks', 'readwrite'), store = tx.objectStore('tasks'), request = store.get(id);
+      let saved, failure;
+      request.onsuccess = () => {
+        if (!validTask(request.result) || request.result.deletedAt || !trackerMerge.equal(request.result, snapshot)) {
+          failure = new Error('Die Aufgabe wurde inzwischen geändert. Bitte neu laden und erneut verschieben.'); tx.abort(); return;
+        }
+        saved = { ...request.result, plannedDate };
+        try { taskRepeat.preserveMoveSchedule(saved, request.result); } catch (error) { failure = error; tx.abort(); return; }
+        if (!validTask(saved)) { failure = new Error('Ungültiger neuer Termin.'); tx.abort(); return; }
+        // Move only this occurrence. Do not expand or regenerate a recurrence series.
+        store.put(saved);
+      };
+      tx.oncomplete = () => resolve(saved);
+      tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error('Verschieben konnte nicht gespeichert werden.'));
     });
   }
 
@@ -484,7 +521,7 @@ const taskStorage = (() => {
     });
   }
 
-  return { load, add, setCompleted, updateTime, updateDetails, deleteTask, loadFreeTime, updateFreeTime,
+  return { load, add, setCompleted, updateTime, updateDetails, updatePlannedDate, deleteTask, loadFreeTime, updateFreeTime,
     loadProjectOrder: async () => (await draftOperation("get", undefined, "project-order")) || [], saveProjectOrder,
     loadProjectStyles: async () => (await draftOperation("get", undefined, "project-styles")) || [],
     loadDraft: () => draftOperation("get"),
@@ -660,7 +697,10 @@ const trackerFiles = (() => {
       throw new Error("Die Aufgabe wurde zwischenzeitlich geändert. Bitte öffne die Aufgabenoptionen erneut.");
     }
     if (!taskDetails.valid(details) || !string(details.title, 1000) || !details.title.trim() || !date(details.dueDate) || !date(details.plannedDate)) throw new Error("Ungültige Aufgabenoptionen.");
-    if (task.repeatRule?.seriesId !== details.repeatRule?.seriesId) delete task.repeatNextId;
+    if (task.repeatRule?.seriesId !== details.repeatRule?.seriesId) {
+      delete task.repeatNextId;
+      if (taskRepeat.validMoveBase(task.repeatMoveBase)) delete task.repeatMoveBase;
+    }
     Object.assign(task, { title: details.title, taskType: details.taskType ?? "task", repeatRule: structuredClone(details.repeatRule ?? null), due: details.dueDate, planned: details.plannedDate, description: details.description, checklist: structuredClone(details.checklist), progress: details.progress, progressMode: details.progressMode });
     if (typeof details.completed === "boolean") taskCompletion.apply(task, details.completed);
     if (details.projectId !== undefined) task.projectId = details.projectId;
@@ -693,5 +733,16 @@ const trackerFiles = (() => {
     return validate(next);
   }
 
-  return { parse, validate, toTasks, append, fromTasks, projectLabels, completeTask, updateDetails, deleteTask };
+  function updatePlannedDate(doc, id, expected, plannedDate) {
+    const task = doc.tasks.find(item => item.id === id);
+    if (!task || task.deletedAt || !trackerMerge.equal(task, expected)) throw new Error('Die Aufgabe wurde inzwischen geändert. Bitte erneut verschieben.');
+    if (!plannedDate || !date(plannedDate)) throw new Error('Ungültiges Bearbeitungsdatum.');
+    const next = structuredClone(doc);
+    const moved = next.tasks.find(item => item.id === id);
+    moved.planned = plannedDate;
+    taskRepeat.preserveMoveSchedule(moved, task);
+    next.updatedAt = new Date().toISOString();
+    return validate(next);
+  }
+  return { parse, validate, toTasks, append, fromTasks, projectLabels, completeTask, updateDetails, updatePlannedDate, deleteTask };
 })();

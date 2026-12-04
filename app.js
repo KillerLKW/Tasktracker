@@ -156,6 +156,9 @@ function useMobileWeekLayout() { return weekLayoutMode === 'mobile' || (weekLayo
 let selectedWeekCount = useMobileWeekLayout() ? 1 : 4;
 let mobileWeekDetails = false;
 const weekProjectExpansion = new Map();
+let weekTaskDrag = null;
+window.addEventListener('blur', () => weekTaskDrag?.cancel());
+document.addEventListener('visibilitychange', () => { if (document.hidden) weekTaskDrag?.cancel(); });
 const weekDensity = document.querySelector("#week-density");
 const weekLayoutSelect = document.querySelector('#week-layout');
 weekLayoutSelect.value = weekLayoutMode;
@@ -699,7 +702,13 @@ function createWeekTaskCard(task, now, dateFormat) {
       checkbox.setAttribute("aria-label", `„${task.title}“ ${task.completed ? "wieder öffnen" : "als erledigt markieren"}`);
       checkbox.addEventListener("change", () => completeTaskFromCard(task.id, checkbox));
       const titleText = createTaskOptionsButton(task);
-      title.append(checkbox, titleText);
+      const grip = document.createElement('button'); grip.type = 'button'; grip.className = 'week-task-drag-handle'; grip.textContent = '⠿';
+      grip.title = 'In eine andere Woche ziehen · Pfeil ↑/↓: eine Woche zurück/vor';
+      grip.setAttribute('aria-label', '„' + task.title + '“ verschieben; Pfeil nach oben oder unten für eine andere Woche');
+      grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+      grip.disabled = savingTask || fileBusy || trackerDraftPending();
+      bindWeekTaskDrag(grip, row, task.id);
+      title.append(checkbox, titleText, grip);
       row.append(title);
       const footer = document.createElement("div"); footer.className = "week-task-footer";
       const dates = document.createElement("div"); dates.className = "week-task-dates";
@@ -723,6 +732,109 @@ function createWeekTaskCard(task, now, dateFormat) {
       row.append(footer, createTaskProgress(task));
   bindTaskOptionsRow(row, task);
   return row;
+}
+
+function weekMoveTargetDate(task, targetWeek) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetWeek)) throw new Error('Ungültige Zielwoche.');
+  const source = new Date(weekTaskDate(task) + 'T12:00:00'), target = new Date(targetWeek + 'T12:00:00');
+  if (!Number.isFinite(source.getTime()) || !Number.isFinite(target.getTime()) || target.getDay() !== 1 || localDateKey(target) !== targetWeek) throw new Error('Ungültige Zielwoche.');
+  target.setDate(target.getDate() + (source.getDay() + 6) % 7);
+  return localDateKey(target);
+}
+async function moveWeekTask(id, targetWeek, expected, sourceDocument = fileDocument) {
+  if (!tasksLoaded || !canChangeFile() || trackerDraftPending() || weekTaskDrag) return;
+  const output = document.querySelector('#week-move-feedback');
+  let success = false;
+  try {
+    if (sourceDocument !== fileDocument) throw new Error('Der geöffnete Tracker wurde inzwischen gewechselt.');
+    const task = tasks.find(item => item.id === id);
+    const raw = fileDocument ? fileDocument.tasks.find(item => item.id === id) : task;
+    if (!task || !raw || raw.deletedAt) throw new Error('Die Aufgabe ist nicht mehr verfügbar.');
+    const plannedDate = weekMoveTargetDate(task, targetWeek);
+    if (localDateKey(startOfWeek(new Date(weekTaskDate(task) + 'T12:00:00'))) === targetWeek) return;
+    const snapshot = expected || structuredClone(raw);
+    if (!trackerMerge.equal(raw, snapshot)) throw new Error('Die Aufgabe wurde inzwischen geändert. Bitte erneut verschieben.');
+    savingTask = true; updateFileStatus();
+    if (fileDocument) {
+      const next = trackerFiles.updatePlannedDate(fileDocument, id, snapshot, plannedDate);
+      await saveWorkingDraft(next);
+      fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = '';
+    } else {
+      const saved = await taskStorage.updatePlannedDate(id, snapshot, plannedDate);
+      tasks = tasks.map(item => item.id === id ? saved : item);
+    }
+    weekProjectExpansion.set(JSON.stringify([targetWeek, projectKey(task)]), true);
+    completionUndo = null; document.querySelector('#completion-feedback').hidden = true;
+    output.classList.remove('is-error');
+    output.textContent = '„' + task.title + '“ für ' + new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' }).format(new Date(plannedDate + 'T12:00:00')) + ' geplant. Die Frist bleibt unverändert.';
+    success = true;
+  } catch (error) { output.classList.add('is-error'); output.textContent = error.message || 'Die Aufgabe konnte nicht verschoben werden.'; }
+  finally { savingTask = false; if (success) refreshHomeTasks(); updateFileStatus(); }
+  if (success) document.querySelector('#week-board .week-task-drag-handle[data-task-id="' + CSS.escape(id) + '"]')?.focus({ preventScroll: true });
+}
+function bindWeekTaskDrag(grip, row, id) {
+  grip.dataset.taskId = id;
+  const clear = () => {
+    if (!weekTaskDrag || weekTaskDrag.grip !== grip) return null;
+    const state = weekTaskDrag; weekTaskDrag = null; cancelAnimationFrame(state.frame);
+    row.classList.remove('is-dragging'); document.querySelectorAll('.week-drop-target').forEach(el => el.classList.remove('week-drop-target'));
+    return state;
+  };
+  const updateTarget = () => {
+    const state = weekTaskDrag;
+    if (!state || state.grip !== grip || !state.moved) return;
+    if (!row.isConnected) { clear(); return; }
+    const page = document.querySelector('.page'), bounds = page.getBoundingClientRect();
+    if (state.y < bounds.top + 48) page.scrollTop -= 12;
+    else if (state.y > bounds.bottom - 48) page.scrollTop += 12;
+    const board = document.querySelector('#week-board'), boardBounds = board.getBoundingClientRect();
+    if (!useMobileWeekLayout()) {
+      if (state.x < boardBounds.left + 32) board.scrollLeft -= 10;
+      else if (state.x > boardBounds.right - 32) board.scrollLeft += 10;
+    }
+    const header = document.querySelector('.week-sticky-viewport');
+    const covered = !header.hidden && state.y < header.getBoundingClientRect().bottom;
+    const zone = covered ? null : document.elementFromPoint(state.x, state.y)?.closest('[data-week-start]');
+    document.querySelectorAll('.week-drop-target').forEach(el => el.classList.remove('week-drop-target'));
+    state.target = zone?.dataset.weekStart || null;
+    if (zone) zone.classList.add('week-drop-target');
+    state.frame = requestAnimationFrame(updateTarget);
+  };
+  grip.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !canChangeFile() || trackerDraftPending() || weekTaskDrag) return;
+    const raw = fileDocument ? fileDocument.tasks.find(task => task.id === id) : tasks.find(task => task.id === id);
+    if (!raw) return;
+    weekTaskDrag = { grip, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false,
+      expected: structuredClone(raw), sourceDocument: fileDocument, target: null, frame: 0, cancel: clear };
+    grip.setPointerCapture(event.pointerId);
+  });
+  grip.addEventListener('pointermove', event => {
+    const state = weekTaskDrag; if (!state || state.grip !== grip) return;
+    state.x = event.clientX; state.y = event.clientY;
+    if (!state.moved && Math.hypot(state.x - state.startX, state.y - state.startY) >= 6) {
+      state.moved = true; row.classList.add('is-dragging'); updateTarget();
+    }
+  });
+  grip.addEventListener('pointerup', event => {
+    if (weekTaskDrag?.grip === grip && weekTaskDrag.moved) {
+      const header = document.querySelector('.week-sticky-viewport');
+      const covered = !header.hidden && event.clientY < header.getBoundingClientRect().bottom;
+      weekTaskDrag.target = covered ? null : document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-week-start]')?.dataset.weekStart || null;
+    }
+    const state = clear();
+    if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+    if (state?.moved && state.target) moveWeekTask(id, state.target, state.expected, state.sourceDocument);
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) grip.addEventListener(type, clear);
+  grip.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); });
+  grip.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { clear(); return; }
+    if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault(); const task = tasks.find(item => item.id === id); if (!task) return;
+    const week = startOfWeek(new Date(weekTaskDate(task) + 'T12:00:00'));
+    week.setDate(week.getDate() + (event.key === 'ArrowUp' ? -7 : 7));
+    moveWeekTask(id, localDateKey(week));
+  });
 }
 
 function renderWeekTasks(now = new Date()) {
@@ -835,6 +947,7 @@ function createMobileWeeks(rows, columns, now, dateFormat, weeks) {
     const section = document.createElement("section");
     const isCurrentWeek = localDateKey(week.start) === currentWeek;
     section.className = `mobile-week${isCurrentWeek ? " is-current-week" : ""}`;
+    section.dataset.weekStart = localDateKey(week.start);
     if (isCurrentWeek) section.setAttribute("aria-current", "date");
     const heading = document.createElement("h3");
     heading.className = "mobile-week-heading";
@@ -917,6 +1030,7 @@ function createWeekTable(rows, columns, now, dateFormat, weeks) {
   const tbody = document.createElement("tbody");
   for (const week of rows) {
     const tr = document.createElement("tr");
+    tr.dataset.weekStart = localDateKey(week.start);
     const isCurrentWeek = localDateKey(week.start) === localDateKey(startOfWeek(now));
     if (isCurrentWeek) tr.className = "current-week-row";
     const label = document.createElement("th");
@@ -1362,7 +1476,7 @@ function updateFileStatus() {
   const enableAutoSave = document.querySelector("#enable-file-autosave");
   enableAutoSave.hidden = !!driveLink || !fileDocument || !!piRevision || (!fileHandle && typeof window.showSaveFilePicker !== "function") || (!!fileHandle && !fileAutoSaveBlocked);
   enableAutoSave.disabled = fileBusy || savingTask || draftPending;
-  document.querySelectorAll(".project-drag-handle").forEach(button => { button.disabled = fileBusy || savingTask || draftPending; });
+  document.querySelectorAll(".project-drag-handle, .week-task-drag-handle").forEach(button => { button.disabled = fileBusy || savingTask || draftPending; });
   reopen.hidden = !!driveLink || !recentTracker || !!piRevision || (!!fileDocument && !draftPending);
   reopen.textContent = draftPending ? "Gespeicherte Datei weiterverwenden" :
     recentTracker ? "Zuletzt geöffnet: " + recentTracker.name : "Letzte Trackerdatei öffnen";
@@ -2384,7 +2498,7 @@ function schedulePiSave() {
 let piPollBusy = false;
 let piPollRetryAt = 0;
 function canApplyPiUpdate() {
-  return piRevision && !fileDirty && !pendingFileDraft && canChangeFile() &&
+  return piRevision && !fileDirty && !pendingFileDraft && !weekTaskDrag && canChangeFile() &&
     !taskDialog.open && !optionsDialog.open && !semesterDialog.open && !document.querySelector(".project-menu-row.is-dragging") && !document.hidden;
 }
 
@@ -2782,7 +2896,7 @@ async function restoreDriveTracker() {
   } catch (error) { driveReady = true; driveError(error); return false; }
 }
 function canApplyDrive() {
-  return !!driveLink && trackerDrive.session?.accountId === driveLink.accountId && trackerDrive.config?.clientId === driveLink.clientId &&
+  return !weekTaskDrag && !!driveLink && trackerDrive.session?.accountId === driveLink.accountId && trackerDrive.config?.clientId === driveLink.clientId &&
     canChangeFile() && !taskDialog.open && !optionsDialog.open && !semesterDialog.open && !syncConflictDialog.open && !document.querySelector('.project-menu-row.is-dragging');
 }
 async function syncDriveTracker(resolveConflicts = false) {
