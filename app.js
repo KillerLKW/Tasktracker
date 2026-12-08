@@ -402,6 +402,7 @@ function renderHomeTasks(items, now = new Date()) {
       heading.append(createCompletionCheckbox(task), title);
       summary.append(heading, dates, createTaskProgress(task));
       row.classList.add('task-card');
+      row.classList.toggle('is-overdue', isWeekTaskOverdue(task, localDateKey(now)));
       row.append(summary, createTimeButton(task));
       bindTaskOptionsRow(row, task);
       return row;
@@ -691,6 +692,7 @@ function isoWeekNumber(date) {
 function createWeekTaskCard(task, now, dateFormat) {
       const row = document.createElement("li");
       row.className = `week-task${task.completed ? " is-completed" : ""}`;
+      row.classList.toggle('is-overdue', isWeekTaskOverdue(task, localDateKey(now)));
       const title = document.createElement("div");
       title.className = "week-task-title";
       const checkbox = document.createElement("input");

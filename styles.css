@@ -266,6 +266,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .task-card .task-date { font-size: 12px; line-height: 1.4; }
 .task-card .task-progress { margin-left: 34px; }
 .task-date-overdue { color: var(--danger); }
+.task-row.is-overdue, .week-task.is-overdue { background: var(--danger-bg); background: color-mix(in srgb, var(--surface) 35%, var(--danger-bg)); }
 [hidden] { display: none !important; }
 
 .week-toolbar, .week-navigation { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
