@@ -267,6 +267,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .task-card .task-progress { margin-left: 34px; }
 .task-date-overdue { color: var(--danger); }
 .task-row.is-overdue, .week-task.is-overdue { background: var(--danger-bg); background: color-mix(in srgb, var(--surface) 35%, var(--danger-bg)); }
+.task-row.is-overdue { margin: 8px 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; }
+.week-task.is-overdue { border-radius: 10px; }
 [hidden] { display: none !important; }
 
 .week-toolbar, .week-navigation { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -569,6 +571,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .week-options #week-layout, .week-options #week-count { width: 100%; }
   .week-options .button { width: 100%; min-width: 0; padding-inline: 8px; font-size: 12px; }
 }
+.week-view.is-mobile-layout .mobile-week .week-task.is-overdue { margin-block: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; }
+@media (max-width: 760px) { .task-row.is-overdue { margin: 8px; padding: 12px; } }
 
 #task-options { width: min(960px, calc(100% - 40px)); height: min(880px, calc(100dvh - 40px)); max-height: none; padding: 0; overflow: hidden; }
 .editor-layout { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; }
