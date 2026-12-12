@@ -2318,6 +2318,16 @@ renderTimePanel();
 
 const optionsDialog = document.querySelector("#task-options");
 const optionsForm = document.querySelector("#task-options-form");
+const optionsActions = document.querySelector("#options-actions");
+optionsActions.addEventListener("keydown", event => {
+  if (event.key === "Escape" && optionsActions.open) {
+    event.preventDefault(); event.stopPropagation(); optionsActions.open = false;
+    optionsActions.querySelector("summary").focus();
+  }
+});
+optionsActions.addEventListener("click", event => { if (event.target.closest("button")) optionsActions.open = false; });
+optionsDialog.addEventListener("pointerdown", event => { if (!optionsActions.contains(event.target)) optionsActions.open = false; });
+optionsDialog.addEventListener("close", () => { optionsActions.open = false; });
 optionsForm.addEventListener('invalid', event => {
   const details = event.target.closest('details');
   if (details) details.open = true;
