@@ -53,8 +53,6 @@ img { display: block; max-width: 100%; }
 .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .header-actions .sync-status { min-width: 0; }
 .header-actions #sync-status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#reload-website { flex: 0 0 44px; }
-#reload-website:disabled { opacity: .5; cursor: wait; }
 
 .brand {
   display: inline-flex;

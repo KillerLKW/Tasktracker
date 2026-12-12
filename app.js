@@ -1649,7 +1649,6 @@ function updateFileStatus() {
     document.querySelector("#copy-tracker").disabled = true;
   }
   document.querySelector("#new-task").disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
-  document.querySelector("#reload-website").disabled = fileBusy || savingTask || !tasksLoaded || (timeControlsReady && timeBusy);
   renderTimePanel();
   document.querySelectorAll(".task-complete").forEach(input => {
     input.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
@@ -3212,34 +3211,33 @@ function prepareRememberedDriveLogin() {
   // without a click. Prepare early so the brand click retains its popup gesture.
   if (driveLink && navigator.onLine && location.protocol === 'https:') trackerDrive.prepare().catch(() => {});
 }
-document.querySelector("#reload-website").addEventListener("click", () => {
-  if (!tasksLoaded || fileBusy || savingTask || (timeControlsReady && timeBusy)) return;
+let logoRefreshPending = false;
+document.querySelector('.brand').addEventListener('click', event => {
+  // Modified clicks retain normal link/new-tab behavior.
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (logoRefreshPending || driveBusy || !tasksLoaded || fileBusy || savingTask || (timeControlsReady && timeBusy)) return;
   if (!persistEditor("task") || !persistEditor("options")) {
     showFileError(new Error("Die Formulareingaben konnten nicht gesichert werden. Bitte zuerst speichern oder verwerfen."));
     return;
   }
-  const target = new URL(location.href);
+  const target = new URL(event.currentTarget.href);
   target.searchParams.delete("v");
   target.searchParams.set("_refresh", String(Date.now()));
-  // Keep the current view and native beforeunload protection; bypass stale HTML caches.
-  location.replace(target.href);
-});
-
-document.querySelector('.brand').addEventListener('click', event => {
-  // Keep native new-tab/window gestures and the original local/Pi home link.
-  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
-      location.protocol !== 'https:' || !trackerDrive.config || (!driveLink && !trackerDrive.session)) return;
-  if (driveBusy) { event.preventDefault(); return; }
-  if (!canChangeFile()) return;
-  event.preventDefault();
-  const destination = event.currentTarget.href;
+  const destination = target.href;
+  if (location.protocol !== 'https:' || !trackerDrive.config || (!driveLink && !trackerDrive.session)) {
+    location.assign(destination); return;
+  }
+  logoRefreshPending = true;
+  const logo = event.currentTarget;
+  logo.setAttribute("aria-busy", "true");
   driveAction(async () => {
     if (!trackerDrive.ready) await trackerDrive.prepare();
     await renewDriveLogin();
-  }, { allowSync: true }).finally(() => {
+  }, { allowSync: true }).then(() => syncDriveTracker()).finally(() => {
     // Retain the full home navigation/reload, including native beforeunload
     // protection, even if Google is cancelled or unavailable. Working data is cached.
-    location.assign(destination);
+    logoRefreshPending = false; logo.removeAttribute("aria-busy"); location.assign(destination);
   });
 });
 document.querySelector('#drive-refresh').addEventListener('click', () => driveAction(refreshDriveFiles));
