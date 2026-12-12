@@ -1503,7 +1503,21 @@ function updateFileStatus() {
   document.querySelector("#browser-tasks").hidden = !fileDocument;
   document.querySelector("#restore-file-draft").hidden = !pendingFileDraft;
   const reopen = document.querySelector("#reopen-tracker");
-  const draftPendi…473 tokens truncated…|| (githubPagesHosting && !fileDocument);
+  const draftPending = trackerDraftPending();
+  document.querySelector("#tracker-draft-notice").hidden = !draftPending;
+  document.querySelector("#notice-restore-draft").disabled = fileBusy || savingTask;
+  const enableAutoSave = document.querySelector("#enable-file-autosave");
+  enableAutoSave.hidden = !!driveLink || !fileDocument || !!piRevision || (!fileHandle && typeof window.showSaveFilePicker !== "function") || (!!fileHandle && !fileAutoSaveBlocked);
+  enableAutoSave.disabled = fileBusy || savingTask || draftPending;
+  document.querySelectorAll(".project-drag-handle, .week-task-drag-handle").forEach(button => { button.disabled = fileBusy || savingTask || draftPending; });
+  reopen.hidden = !!driveLink || !recentTracker || !!piRevision || (!!fileDocument && !draftPending);
+  reopen.textContent = draftPending ? "Gespeicherte Datei weiterverwenden" :
+    recentTracker ? "Zuletzt geöffnet: " + recentTracker.name : "Letzte Trackerdatei öffnen";
+  document.querySelector("#sync-status-text").textContent = driveLink ? (driveConflict ? 'Drive-Konflikt · Einstellungen' : !trackerDrive.session ? 'Google-Verbindung erneuern' : fileDirty ? 'Drive-Übertragung ausstehend' : 'Google Drive') : !piRevision ? (githubPagesHosting ? "Auf diesem Gerät" : "Lokaler Tracker") :
+    piSaveBlockedRevision === piRevision ? "Pi-Synchronisierung angehalten" : piConnectionMessage ? "Pi-Verbindung unterbrochen" : "Pi-Tracker geöffnet";
+  document.querySelector("#save-tracker").textContent = driveLink ? 'JSON-Sicherung exportieren' : piRevision ? "Auf Pi speichern" : githubPagesHosting && !fileHandle ? "Trackerdatei exportieren" : "Datei speichern";
+  document.querySelector("#open-tracker").textContent = githubPagesHosting ? "Trackerdatei importieren" : "Trackerdatei öffnen";
+  document.querySelector("#copy-tracker").hidden = !!driveLink || (githubPagesHosting && !fileDocument);
   updateStorageGuidance();
   document.querySelector("#pi-open").disabled = !canChangeFile() || location.protocol !== "https:";
   document.querySelector("#pi-initialize").disabled = !canChangeFile() || !tasksLoaded || !!pendingFileDraft || !!piRevision || location.protocol !== "https:";
