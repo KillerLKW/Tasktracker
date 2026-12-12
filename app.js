@@ -1649,6 +1649,7 @@ function updateFileStatus() {
     document.querySelector("#copy-tracker").disabled = true;
   }
   document.querySelector("#new-task").disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
+  document.querySelector("#reload-website").disabled = fileBusy || savingTask || !tasksLoaded || (timeControlsReady && timeBusy);
   renderTimePanel();
   document.querySelectorAll(".task-complete").forEach(input => {
     input.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
@@ -3211,6 +3212,19 @@ function prepareRememberedDriveLogin() {
   // without a click. Prepare early so the brand click retains its popup gesture.
   if (driveLink && navigator.onLine && location.protocol === 'https:') trackerDrive.prepare().catch(() => {});
 }
+document.querySelector("#reload-website").addEventListener("click", () => {
+  if (!tasksLoaded || fileBusy || savingTask || (timeControlsReady && timeBusy)) return;
+  if (!persistEditor("task") || !persistEditor("options")) {
+    showFileError(new Error("Die Formulareingaben konnten nicht gesichert werden. Bitte zuerst speichern oder verwerfen."));
+    return;
+  }
+  const target = new URL(location.href);
+  target.searchParams.delete("v");
+  target.searchParams.set("_refresh", String(Date.now()));
+  // Keep the current view and native beforeunload protection; bypass stale HTML caches.
+  location.replace(target.href);
+});
+
 document.querySelector('.brand').addEventListener('click', event => {
   // Keep native new-tab/window gestures and the original local/Pi home link.
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
