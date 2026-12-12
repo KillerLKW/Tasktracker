@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=home-project-groups-1">
+    <link rel="stylesheet" href="styles.css?v=home-project-preview-1">
     <script src="storage.js?v=unassigned-project-order-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=home-project-groups-1" defer></script>
+    <script src="app.js?v=home-project-preview-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -96,6 +96,14 @@
       </section>
 
       <section class="settings-view" id="settings-view" aria-label="Einstellungen" hidden>
+        <section class="settings-card" aria-labelledby="settings-home-title">
+          <h2 id="settings-home-title">Startseite</h2>
+          <label class="home-preview-setting" for="home-project-preview">Sichtbare Aufgaben pro eingeklapptem Projekt
+            <select id="home-project-preview"><option value="0">Keine</option><option value="1" selected>1 Aufgabe</option><option value="2">2 Aufgaben</option><option value="3">3 Aufgaben</option><option value="5">5 Aufgaben</option><option value="10">10 Aufgaben</option></select>
+          </label>
+          <p class="settings-hint">Über die Projektüberschrift klappst du jede Gruppe einzeln auf und zu. Die Anzahl wird auf diesem Gerät gespeichert; nach dem Neuladen sind alle Projekte eingeklappt.</p>
+          <p id="home-preview-status" class="settings-hint" role="status"></p>
+        </section>
         <section class="settings-card" aria-labelledby="drive-title">
           <h2 id="drive-title">Google Drive</h2>
           <p id="drive-status" role="status">Trackerdateien ohne Pi und VPN synchronisieren.</p>

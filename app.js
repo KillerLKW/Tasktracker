@@ -408,6 +408,33 @@ async function changeTrashTask(id, expected, action) {
   finally { savingTask = false; updateFileStatus(); }
 }
 
+const homeProjectPreviewKey = "tasktracker-v2-home-project-preview";
+const homePreviewOptions = [0, 1, 2, 3, 5, 10];
+let homeProjectPreview = 1;
+try {
+  const saved = localStorage.getItem(homeProjectPreviewKey);
+  if (saved !== null && homePreviewOptions.includes(Number(saved))) homeProjectPreview = Number(saved);
+} catch {}
+const homePreviewSelect = document.querySelector("#home-project-preview");
+homePreviewSelect.value = String(homeProjectPreview);
+const expandedHomeProjects = new Set();
+function updateHomeProjectPreview(group, expanded) {
+  group.querySelector(".home-project-toggle").setAttribute("aria-expanded", String(expanded));
+  const list = group.querySelector(".home-project-tasks");
+  list.hidden = !expanded && homeProjectPreview === 0;
+  [...list.children].forEach((row, index) => { row.hidden = !expanded && index >= homeProjectPreview; });
+}
+homePreviewSelect.addEventListener("change", () => {
+  const value = Number(homePreviewSelect.value);
+  if (!homePreviewOptions.includes(value)) return;
+  homeProjectPreview = value;
+  let message = "Auswahl gespeichert.";
+  try { localStorage.setItem(homeProjectPreviewKey, String(value)); }
+  catch { message = "Auswahl gilt für diese Sitzung; dauerhaftes Speichern ist nicht möglich."; }
+  document.querySelector("#home-preview-status").textContent = message;
+  refreshHomeTasks();
+});
+
 function renderHomeTasks(items, now = new Date()) {
   const allGroups = groupHomeTasks(items, now);
   const filters = { search: filterSearch.value, due: filterDue.value, planned: filterPlanned.value, project: selectedProjectKey };
@@ -458,30 +485,26 @@ function renderHomeTasks(items, now = new Date()) {
     container.replaceChildren(...projectGroups.map(([key, project], index) => {
       const group = document.createElement("li"); group.className = "home-project-group"; group.dataset.projectKey = key;
       const heading = document.createElement("h3"); heading.className = "home-project-heading"; heading.id = `${name}-project-${index}`;
+      const toggle = document.createElement("button"); toggle.type = "button"; toggle.className = "home-project-toggle";
+      toggle.setAttribute("aria-controls", `${name}-project-tasks-${index}`);
       const label = document.createElement("span"); label.textContent = project.name;
       const count = document.createElement("span"); count.className = "task-count"; count.textContent = String(project.tasks.length);
-      heading.append(label, count);
+      const chevron = document.createElement("span"); chevron.className = "home-project-chevron"; chevron.textContent = "›"; chevron.setAttribute("aria-hidden", "true");
+      toggle.append(label, count, chevron); heading.append(toggle);
       const projectList = document.createElement("ul"); projectList.className = "task-list home-project-tasks";
+      projectList.id = `${name}-project-tasks-${index}`;
       projectList.setAttribute("aria-labelledby", heading.id);
       projectList.replaceChildren(...project.tasks.map(makeRow));
       group.append(heading, projectList);
+      const expansionKey = JSON.stringify([fileDocument?.id || fileDocument?.name || "browser", name, key]);
+      updateHomeProjectPreview(group, expandedHomeProjects.has(expansionKey));
+      toggle.addEventListener("click", () => {
+        const expanded = !expandedHomeProjects.has(expansionKey);
+        if (expanded) expandedHomeProjects.add(expansionKey); else expandedHomeProjects.delete(expansionKey);
+        updateHomeProjectPreview(group, expanded);
+      });
       return group;
     }));
-    const section = container.closest(".task-section");
-    let showAll = section.querySelector(".home-show-all");
-    if (!showAll) {
-      showAll = document.createElement("button");
-      showAll.type = "button"; showAll.className = "button home-show-all";
-      showAll.setAttribute("aria-controls", container.id);
-      showAll.addEventListener("click", () => {
-        section.classList.toggle("is-expanded");
-        refreshHomeTasks();
-      });
-      container.after(showAll);
-    }
-    showAll.hidden = !projectGroups.some(([, project]) => project.tasks.length > 4);
-    showAll.setAttribute("aria-expanded", String(section.classList.contains("is-expanded")));
-    showAll.textContent = section.classList.contains("is-expanded") ? "Weniger anzeigen" : `Alle ${list.length} anzeigen`;
     container.hidden = list.length === 0;
     document.querySelector(`#${name}-empty`).hidden = list.length > 0;
     document.querySelector(`#${name}-empty p`).textContent = active && allGroups[name].length > 0
