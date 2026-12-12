@@ -1106,10 +1106,11 @@ function projectSortOrder(doc = fileDocument) {
 
 function compareProjectEntries([aKey, a], [bKey, b], order) {
   if (aKey === bKey) return 0;
+  const difference = (order.get(aKey) ?? Infinity) - (order.get(bKey) ?? Infinity);
+  if (difference && !Number.isNaN(difference)) return difference;
   if (aKey === "name:") return 1;
   if (bKey === "name:") return -1;
-  const difference = (order.get(aKey) ?? Infinity) - (order.get(bKey) ?? Infinity);
-  return difference && !Number.isNaN(difference) ? difference : a.localeCompare(b, "de");
+  return a.localeCompare(b, "de");
 }
 
 function projectMenuEntries(items, doc) {
@@ -1138,7 +1139,7 @@ function renderProjectMenu() {
       refreshHomeTasks();
       closeMobileMenu();
     });
-    if (!key || key === "name:") return button;
+    if (!key) return button;
     const row = document.createElement("div"); row.className = "project-menu-row"; row.dataset.projectKey = key;
     const grip = document.createElement("button"); grip.type = "button"; grip.className = "project-drag-handle";
     grip.textContent = "⠿";
@@ -1154,7 +1155,7 @@ function renderProjectMenu() {
 
 async function reorderProject(source, target, after = false) {
   if (!canChangeFile() || trackerDraftPending() || source === target) return;
-  const keys = projectMenuEntries(tasks, fileDocument).map(([key]) => key).filter(key => key !== "name:");
+  const keys = projectMenuEntries(tasks, fileDocument).map(([key]) => key);
   if (!keys.includes(source) || !keys.includes(target)) return;
   const nextOrder = keys.filter(key => key !== source);
   nextOrder.splice(nextOrder.indexOf(target) + Number(after), 0, source);
@@ -1212,7 +1213,7 @@ function bindProjectDrag(grip, row, key) {
   grip.addEventListener("keydown", event => {
     if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
     event.preventDefault();
-    const keys = projectMenuEntries(tasks, fileDocument).map(([key]) => key).filter(key => key !== "name:");
+    const keys = projectMenuEntries(tasks, fileDocument).map(([key]) => key);
     const target = keys[keys.indexOf(key) + (event.key === "ArrowUp" ? -1 : 1)];
     if (target) reorderProject(key, target, event.key === "ArrowDown");
   });

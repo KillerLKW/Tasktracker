@@ -667,7 +667,7 @@ const trackerFiles = (() => {
       const style = projectStyles.find(item => item.name === project.name);
       if (style) project.labelColor = style.color;
     }
-    if (projectOrder) doc.projectOrder = projectOrder.map(key => key.startsWith("name:") ? "id:" + (doc.projects.find(p => p.name === key.slice(5))?.id || key.slice(5)) : key);
+    if (projectOrder) doc.projectOrder = projectOrder.map(key => key !== "name:" && key.startsWith("name:") ? "id:" + (doc.projects.find(p => p.name === key.slice(5))?.id || key.slice(5)) : key);
     return validate(doc);
   }
 
