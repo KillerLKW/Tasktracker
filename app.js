@@ -2318,6 +2318,19 @@ renderTimePanel();
 
 const optionsDialog = document.querySelector("#task-options");
 const optionsForm = document.querySelector("#task-options-form");
+let editorViewportFrame = null;
+function fitTaskEditorViewport() {
+  const viewport = window.visualViewport;
+  optionsDialog.style.setProperty("--editor-viewport-height", `${Math.floor(viewport?.height || window.innerHeight)}px`);
+  optionsDialog.style.setProperty("--editor-viewport-top", `${Math.max(0, viewport?.offsetTop || 0)}px`);
+}
+function scheduleTaskEditorViewport() {
+  if (!optionsDialog.open || editorViewportFrame !== null) return;
+  editorViewportFrame = requestAnimationFrame(() => { editorViewportFrame = null; fitTaskEditorViewport(); });
+}
+window.addEventListener("resize", scheduleTaskEditorViewport);
+window.visualViewport?.addEventListener("resize", scheduleTaskEditorViewport);
+window.visualViewport?.addEventListener("scroll", scheduleTaskEditorViewport);
 const optionsActions = document.querySelector("#options-actions");
 optionsActions.addEventListener("keydown", event => {
   if (event.key === "Escape" && optionsActions.open) {
@@ -2401,9 +2414,12 @@ function openTaskOptions(id) {
   document.querySelector("#options-storage-note").textContent = editingStorageMessage();
   document.querySelector("#options-timer").textContent = optionsCompleted ? "Speichern & Zeiten ansehen" : "Speichern & Zeit erfassen";
   renderOptionsChecklist();
+  fitTaskEditorViewport();
   if (!optionsDialog.open) optionsDialog.showModal();
   beginEditor("options");
-  title.focus();
+  if (window.matchMedia("(pointer: coarse)").matches) {
+    const heading = document.querySelector("#task-options-title"); heading.tabIndex = -1; heading.focus({ preventScroll: true });
+  } else title.focus();
   optionsDialog.querySelector('.editor-content').scrollTop = 0;
 }
 function renderOptionsChecklist() {
