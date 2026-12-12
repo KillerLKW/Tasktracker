@@ -2,6 +2,8 @@
 
 Statische Web-App für Aufgaben, Projekte, Wochen- und Semesterplanung sowie Standard- und Pomodoro-Zeiterfassung.
 
+Die Zeiterfassung verbindet Pomodoro-Fokusring und Aufgabenbereich: Unteraufgaben lassen sich bei laufendem Timer abhaken, Notizen sind direkt erreichbar. Bei genügend Platz stehen Timer und Aufgabe nebeneinander, sonst untereinander. Standardtimer und Pomodoro funktionieren auch ohne Aufgabe; Zeitprotokoll und gespeicherte Zeiten bleiben beim Moduswechsel erhalten.
+
 In der Wochenansicht lassen sich Aufgaben am Punktgriff in eine andere Woche ziehen, mit Maus oder Touch. Am fokussierten Griff verschieben Pfeil nach oben/unten um eine Woche. Der Wochentag bleibt erhalten; geändert wird nur das Bearbeitungsdatum, nicht die Frist oder das Projekt. Das gilt auch beim Ablegen über einer anderen Projektspalte. Bei Serien wird nur der ausgewählte Termin verschoben; bereits angelegte Folgetermine und das ursprüngliche Folgeschema unbegrenzter Serien bleiben erhalten. Escape beziehungsweise Abbrechen der Berührung verwirft den laufenden Ziehvorgang.
 
 **Website:** [killerlkw.github.io/Tasktracker](https://killerlkw.github.io/Tasktracker/)

@@ -2132,6 +2132,42 @@ const timeTaskOrder = new Intl.Collator("de", { numeric: true, sensitivity: "bas
 const timeTaskDueFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 const timeTaskSelect = document.querySelector("#time-task");
 const timeModeSelect = document.querySelector("#time-mode");
+const timeWorkspaceSeen = new Set();
+let timeWorkspaceSignature = "";
+let timeWorkspaceDocument;
+function renderTimeWorkspace(task) {
+  if (activeView !== "time") return;
+  const raw = task?.id ? (fileDocument ? fileDocument.tasks.find(t => t.id === task.id) : task) : null;
+  const signature = JSON.stringify([task?.id, task?.project, task?.completed, raw ? taskDetails.values(raw) : null]);
+  if (signature === timeWorkspaceSignature && timeWorkspaceDocument === fileDocument) return;
+  if (quickSubtaskSaving || Date.now() < quickSubtaskTouchUntil) return;
+  timeWorkspaceSignature = signature; timeWorkspaceDocument = fileDocument;
+  document.querySelector("#time-task-title").textContent = task?.title || "Ohne Aufgabe";
+  document.querySelector("#time-task-project").textContent = task?.id ? task.project || "Ohne Projekt" : "Freie Zeiterfassung";
+  document.querySelector("#time-task-project").title = task?.project || "";
+  const extras = document.querySelector("#time-task-extras");
+  const focusedSubtask = extras.contains(document.activeElement) ? document.activeElement.dataset.subtaskId : null;
+  extras.replaceChildren();
+  if (raw) {
+    const key = JSON.stringify(["time", fileDocument?.id || fileDocument?.name || "browser", task.id]);
+    // Open the checklist on its first visit; subsequent renders retain the user's choice.
+    const expansionKey = JSON.stringify([activeView, fileDocument?.id || fileDocument?.name || "browser", task.id]);
+    if (activeView === "time" && !timeWorkspaceSeen.has(key)) { quickSubtaskExpansion.add(expansionKey); timeWorkspaceSeen.add(key); }
+    extras.append(createTaskCardExtras(task));
+  }
+  if (focusedSubtask) [...extras.querySelectorAll("input")].find(input => input.dataset.subtaskId === focusedSubtask)?.focus({ preventScroll: true });
+  document.querySelector("#time-edit-task").hidden = !raw;
+  document.querySelector("#time-task-empty").hidden = !!raw && !!(task.checklist?.length || task.description);
+  document.querySelector("#time-task-empty").textContent = raw ? "Noch keine Unteraufgaben oder Notizen. Über Bearbeiten kannst du sie ergänzen." : "Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.";
+  document.querySelector("#time-task-notes").hidden = !task?.description;
+  document.querySelector("#time-task-description").textContent = task?.description || "";
+}
+document.querySelector("#time-edit-task").addEventListener("click", () => { if (selectedTimeTask) openTaskOptions(selectedTimeTask); });
+document.querySelectorAll("[data-time-mode]").forEach(button => button.addEventListener("click", () => {
+  if (timeModeSelect.disabled || timeModeSelect.value === button.dataset.timeMode) return;
+  timeModeSelect.value = button.dataset.timeMode;
+  timeModeSelect.dispatchEvent(new Event("change"));
+}));
 function timeClock(ms) {
   const seconds = Math.floor(ms / 1000);
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
@@ -2230,13 +2266,27 @@ function renderTimePanel() {
   const locked = timeBusy || savingTask || fileBusy || !tasksLoaded || trackerDraftPending();
   timeTaskSelect.disabled = locked;
   timeModeSelect.disabled = locked || !task || task.completed;
+  document.querySelectorAll("[data-time-mode]").forEach(button => {
+    button.disabled = timeModeSelect.disabled;
+    button.setAttribute("aria-pressed", String(button.dataset.timeMode === timeModeSelect.value));
+  });
+  const pomodoro = current.mode === "pomodoro";
+  document.querySelector("#time-view").classList.toggle("is-pomodoro", pomodoro);
+  document.querySelector(".time-phases").hidden = !pomodoro;
+  document.querySelector("#time-phase-hint").hidden = !pomodoro;
+  document.querySelector("#time-ring-progress").style.strokeDashoffset = String(pomodoro ? Math.min(100, elapsed / taskTime.limit(current) * 100) : 0);
+  document.querySelectorAll(".time-phases li").forEach(item => {
+    if (item.dataset.phase === current.phase) item.setAttribute("aria-current", "step"); else item.removeAttribute("aria-current");
+  });
+  renderTimeWorkspace(task);
+  document.querySelector("#time-edit-task").disabled = locked;
   document.querySelector("#time-toggle").disabled = locked || !task || task.completed;
   document.querySelector("#time-stop").disabled = locked || !task || task.completed || !state || (!running && !state.elapsedMs && !state.rounds && state.phase === "focus");
-  document.querySelector("#time-toggle").textContent = running ? "Unterbrechen" : current.elapsedMs ? "Fortsetzen" : "Starten";
-  const phase = current.mode === "standard" ? "Standard-Timer" :
-    "Pomodoro · " + ({ focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[current.phase]) + " · " + current.rounds + " Fokusphasen abgeschlossen";
+  document.querySelector("#time-toggle").textContent = running ? "Pause" : current.elapsedMs ? "Fortsetzen" : "Starten";
+  const phase = current.mode === "standard" ? "Arbeitszeit" :
+    ({ focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[current.phase]) + " · Runde " + (current.phase === "focus" ? current.rounds % 4 + 1 : (current.rounds % 4 || 4)) + " von 4";
   document.querySelector("#time-phase").textContent = phase;
-  document.querySelector("#time-clock").textContent = timeClock(current.mode === "pomodoro" ? Math.max(0, taskTime.limit(current) - elapsed) : elapsed);
+  document.querySelector("#time-clock").textContent = pomodoro ? timeClock(Math.max(0, taskTime.limit(current) - elapsed)).slice(3) : timeClock(elapsed);
   const statusText = !task ? "Wähle eine Aufgabe aus." : task.completed ? "Erledigt · Erfasste Zeiten bleiben erhalten · " + task.title :
     (running ? "Läuft" : current.mode === "pomodoro" && current.rounds && !current.elapsedMs ? "Phase abgeschlossen · Nächste Phase bereit" : "Bereit / unterbrochen") + " · " + task.title;
   const statusOutput = document.querySelector("#time-status");

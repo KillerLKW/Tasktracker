@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=uniform-overview-1">
+    <link rel="stylesheet" href="styles.css?v=focus-task-timer-1">
     <script src="storage.js?v=unassigned-project-order-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=uniform-overview-1" defer></script>
+    <script src="app.js?v=focus-task-timer-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -202,14 +202,30 @@
       <section class="time-panel" id="time-view" hidden aria-labelledby="time-title">
         <h2 id="time-title" class="time-heading">Zeiterfassung</h2>
         <div class="time-content">
-          <div class="time-settings">
-            <label>Aufgabe<select id="time-task"><option value="">Ohne Aufgabe</option></select></label>
-            <label>Modus<select id="time-mode"><option value="standard">Standard-Timer</option><option value="pomodoro">Pomodoro</option></select></label>
+          <div class="time-mode-tabs" role="group" aria-label="Timermodus">
+            <button type="button" data-time-mode="standard" aria-pressed="true">Standard</button>
+            <button type="button" data-time-mode="pomodoro" aria-pressed="false">Pomodoro</button>
           </div>
-          <div class="time-display"><div><span id="time-phase">Standard-Timer</span><output id="time-clock" role="timer" aria-label="Timer">00:00:00</output></div>
+          <select id="time-mode" hidden aria-label="Timermodus"><option value="standard">Standard-Timer</option><option value="pomodoro">Pomodoro</option></select>
+          <label class="time-task-field" for="time-task">Aufgabe <span class="optional">(optional)</span><select id="time-task"><option value="">Ohne Aufgabe</option></select></label>
+          <div class="time-workspace">
+          <section class="time-focus-card" aria-label="Timer steuern">
+            <div class="time-display">
+              <svg class="time-ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="time-ring-track" cx="60" cy="60" r="54"/><circle id="time-ring-progress" cx="60" cy="60" r="54" pathLength="100"/></svg>
+              <div class="time-clock-content"><output id="time-clock" role="timer" aria-label="Timer">00:00:00</output><span id="time-phase">Arbeitszeit</span></div>
+            </div>
             <div class="time-actions"><button class="button button-primary" id="time-toggle" type="button">Starten</button><button class="button" id="time-stop" type="button">Beenden</button></div>
+            <ol class="time-phases" aria-label="Pomodoro-Phasen" hidden><li data-phase="focus">Fokus<span>25 min</span></li><li data-phase="short">Pause<span>5 min</span></li><li data-phase="long">Lange Pause<span>15 min</span></li></ol>
+            <p class="time-phase-hint" id="time-phase-hint" hidden>Jede Phase wird von dir gestartet.</p>
+          </section>
+          <section class="time-task-card" id="time-task-card" aria-label="Aktuelle Aufgabe">
+            <div class="time-task-heading"><div><span id="time-task-project"></span><h3 id="time-task-title">Ohne Aufgabe</h3></div><button type="button" class="button" id="time-edit-task">Bearbeiten</button></div>
+            <div id="time-task-extras"></div>
+            <p id="time-task-empty">Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.</p>
+            <details class="time-notes" id="time-task-notes" open hidden><summary>Notizen</summary><p id="time-task-description"></p></details>
+          </section>
           </div>
-        <button class="timer-visibility" id="timer-visibility" type="button" aria-controls="timer-mini" aria-expanded="false">Timer einblenden</button>
+          <button class="timer-visibility" id="timer-visibility" type="button" aria-controls="timer-mini" aria-expanded="false">Timer einblenden</button>
           <details class="time-details">
             <summary>Details &amp; Zeitprotokoll</summary>
           <p id="time-status" role="status">Wähle eine Aufgabe aus.</p>
