@@ -1645,6 +1645,13 @@ function updateFileStatus() {
   document.querySelectorAll(".task-complete").forEach(input => {
     input.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
   });
+  document.querySelectorAll(".quick-subtask-check").forEach(input => {
+    const task = tasks.find(item => item.id === input.dataset.taskId);
+    input.disabled = fileBusy || savingTask || !tasksLoaded || draftPending || !task || !!task.completed || !!task.deletedAt;
+  });
+  document.querySelectorAll(".quick-subtask-edit").forEach(button => {
+    button.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
+  });
   document.querySelectorAll(".task-open").forEach(button => {
     button.disabled = fileBusy || savingTask || draftPending;
   });
