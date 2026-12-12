@@ -189,6 +189,23 @@ try {
   if (validSemester(saved)) localSemester = saved;
 } catch {}
 const filterForm = document.querySelector("#task-filters");
+const homeGrid = document.querySelector(".home-grid");
+const homeSections = [...homeGrid.children];
+const homeColumns = [document.createElement("div"), document.createElement("div")];
+homeColumns.forEach(column => { column.className = "home-column"; });
+let homeUsesColumns = false;
+function updateHomeColumns() {
+  if (!homeGrid.getClientRects().length) return;
+  const wide = getComputedStyle(homeGrid).gridTemplateColumns.split(" ").length === 2;
+  if (wide === homeUsesColumns) return;
+  homeUsesColumns = wide;
+  if (wide) {
+    homeSections.forEach((section, index) => homeColumns[index % 2].append(section));
+    homeGrid.replaceChildren(...homeColumns);
+  } else homeGrid.replaceChildren(...homeSections);
+}
+const homeLayoutObserver = new ResizeObserver(updateHomeColumns);
+homeLayoutObserver.observe(document.querySelector("#home-layout"));
 const filterSearch = document.querySelector("#filter-search");
 const filterStatus = document.querySelector("#filter-status");
 const viewStatusFilters = { home: "open", week: "all" };

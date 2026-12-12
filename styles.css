@@ -277,6 +277,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .task-section + .task-section { margin-top: 24px; }
 .home-layout { container: home / inline-size; min-width: 0; }
 .home-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+.home-column { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .home-grid .task-section { min-width: 0; margin: 0; }
 .home-grid .task-summary { min-width: 0; }
 .home-show-all { display: none; }
