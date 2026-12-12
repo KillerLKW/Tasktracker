@@ -292,15 +292,19 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .home-project-tasks { padding-bottom: 2px; }
 .home-preview-setting { display: grid; gap: 8px; margin-top: 16px; font-size: 14px; }
 .home-preview-setting select { width: min(100%, 240px); min-height: 44px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; color: inherit; background: var(--surface); }
-.quick-subtasks { min-width: 0; margin-top: 4px; font-size: 12px; }
-.quick-subtasks > summary { min-height: 36px; padding-block: 8px; color: var(--accent); font-weight: 600; cursor: pointer; }
+.quick-subtasks { min-width: 0; margin-top: 6px; font-size: 13px; }
+.quick-subtasks > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--accent); font-weight: 600; cursor: pointer; list-style: none; touch-action: manipulation; }
+.quick-subtasks > summary::-webkit-details-marker { display: none; }
+.quick-subtasks > summary::before { content: "›"; display: inline-block; font-size: 20px; line-height: 1; }
+.quick-subtasks[open] > summary::before { transform: rotate(90deg); }
 .quick-subtasks > summary:focus-visible, .quick-subtask-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .quick-subtask-list { list-style: none; margin: 0; padding: 0; }
-.quick-subtask-list label { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding: 10px 0; cursor: pointer; }
-.quick-subtask-check { flex: 0 0 18px; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
+.quick-subtask-list label { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; margin-top: 4px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; touch-action: manipulation; }
+.quick-subtask-check { flex: 0 0 22px; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 .quick-subtask-list span { min-width: 0; overflow-wrap: anywhere; }
 .quick-subtask-check:checked + span { text-decoration: line-through; color: var(--muted); }
-.quick-subtask-edit { min-height: 36px; padding: 6px 0; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
+.quick-subtask-edit { min-height: 44px; padding: 8px 10px; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
+.task-card > .quick-subtasks, .task-card > .task-progress { grid-column: 1 / -1; }
 .section-description { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .task-count { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 6px; background: var(--surface-soft); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .task-list { list-style: none; margin: 0; padding: 0; }

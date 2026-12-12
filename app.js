@@ -422,6 +422,10 @@ const homePreviewSelect = document.querySelector("#home-project-preview");
 homePreviewSelect.value = String(homeProjectPreview);
 const expandedHomeProjects = new Set();
 const quickSubtaskExpansion = new Set();
+const quickSubtaskQueue = [];
+const quickSubtaskRevisions = new WeakMap();
+let quickSubtaskSaving = false;
+let quickSubtaskTouchUntil = 0;
 function updateHomeProjectPreview(group, expanded) {
   group.querySelector(".home-project-toggle").setAttribute("aria-expanded", String(expanded));
   const list = group.querySelector(".home-project-tasks");
@@ -479,13 +483,13 @@ function renderHomeTasks(items, now = new Date()) {
       const summary = document.createElement("div"); summary.className = "task-summary";
       const heading = document.createElement("div"); heading.className = "task-completion-heading";
       heading.append(createCompletionCheckbox(task), title);
-      summary.append(heading, dates, createTaskCardExtras(task));
+      summary.append(heading, dates);
       row.classList.add('task-card');
       row.classList.toggle('is-overdue', isWeekTaskOverdue(task, localDateKey(now)));
       const timeButton = createTimeButton(task);
       timeButton.title = timeButton.getAttribute("aria-label");
       timeButton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6M12 2v3M18.5 6.5 20 5"/></svg>';
-      row.append(summary, timeButton);
+      row.append(summary, timeButton, createTaskCardExtras(task));
       bindTaskOptionsRow(row, task);
       return row;
     };
@@ -531,6 +535,10 @@ function renderHomeTasks(items, now = new Date()) {
 let homeRefreshTimer;
 function refreshHomeTasks() {
   clearTimeout(homeRefreshTimer);
+  if (Date.now() < quickSubtaskTouchUntil) {
+    homeRefreshTimer = setTimeout(refreshHomeTasks, Math.max(50, quickSubtaskTouchUntil - Date.now()));
+    return;
+  }
   updateSearchToggle();
   document.querySelector("#home-empty").hidden = true;
   document.querySelector("#home-layout").hidden = activeView !== "home" || filterStatus.value === "done";
@@ -1647,7 +1655,7 @@ function updateFileStatus() {
   });
   document.querySelectorAll(".quick-subtask-check").forEach(input => {
     const task = tasks.find(item => item.id === input.dataset.taskId);
-    input.disabled = fileBusy || savingTask || !tasksLoaded || draftPending || !task || !!task.completed || !!task.deletedAt;
+    input.disabled = fileBusy || (savingTask && !quickSubtaskSaving) || !tasksLoaded || draftPending || !task || !!task.completed || !!task.deletedAt;
   });
   document.querySelectorAll(".quick-subtask-edit").forEach(button => {
     button.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
@@ -2540,6 +2548,7 @@ function createTaskCardExtras(task) {
     if (details.open) quickSubtaskExpansion.add(expansionKey); else quickSubtaskExpansion.delete(expansionKey);
   });
   details.addEventListener("click", event => event.stopPropagation());
+  details.addEventListener("pointerdown", () => { quickSubtaskTouchUntil = Date.now() + 600; });
   const summary = document.createElement("summary");
   summary.textContent = `Unteraufgaben ${task.checklist.filter(item => item.done).length}/${task.checklist.length}`;
   details.append(summary);
@@ -2548,8 +2557,11 @@ function createTaskCardExtras(task) {
     const row = document.createElement("li"), label = document.createElement("label"), checkbox = document.createElement("input");
     checkbox.type = "checkbox"; checkbox.className = "quick-subtask-check"; checkbox.checked = item.done;
     checkbox.dataset.taskId = task.id; checkbox.dataset.subtaskId = item.id;
-    checkbox.disabled = task.completed || savingTask || fileBusy || trackerDraftPending() || !canChangeFile();
-    checkbox.addEventListener("change", () => saveQuickSubtask(task.id, item.id, checkbox.checked, expected, sourceDocument));
+    checkbox.disabled = task.completed || (savingTask && !quickSubtaskSaving) || fileBusy || trackerDraftPending();
+    checkbox.addEventListener("change", () => {
+      summary.textContent = `Unteraufgaben ${list.querySelectorAll("input:checked").length}/${task.checklist.length}`;
+      saveQuickSubtask(task.id, item.id, checkbox.checked, expected, sourceDocument);
+    });
     const text = document.createElement("span"); text.textContent = item.text;
     label.append(checkbox, text); row.append(label); list.append(row);
   }
@@ -2563,11 +2575,19 @@ function createTaskCardExtras(task) {
   details.append(list, edit); fragment.append(details); return fragment;
 }
 async function saveQuickSubtask(id, subtaskId, done, expected, sourceDocument) {
-  if (!tasksLoaded || savingTask || fileBusy || trackerDraftPending() || !canChangeFile()) { refreshHomeTasks(); return; }
+  if (!tasksLoaded || (savingTask && !quickSubtaskSaving) || fileBusy || trackerDraftPending()) { refreshHomeTasks(); return; }
+  quickSubtaskQueue.push({ id, subtaskId, done, expected, sourceDocument });
+  if (quickSubtaskSaving) return;
+  quickSubtaskSaving = true;
   savingTask = true; updateFileStatus();
-  document.querySelectorAll(".quick-subtask-check").forEach(input => { input.disabled = true; });
   document.querySelector("#file-error").hidden = true;
   try {
+    while (quickSubtaskQueue.length) {
+    const change = quickSubtaskQueue.shift();
+    const { id, subtaskId, done } = change;
+    const revision = quickSubtaskRevisions.get(change.expected);
+    const expected = revision?.expected || change.expected;
+    const sourceDocument = revision ? revision.document : change.sourceDocument;
     if (sourceDocument !== fileDocument) throw new Error("Der geöffnete Tracker wurde inzwischen gewechselt.");
     if (expected.completed) throw new Error("Bitte die Aufgabe zuerst wieder öffnen.");
     const details = taskDetails.values(expected);
@@ -2583,9 +2603,12 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceDocument) {
       await taskStorage.updateDetails(id, expected, details, currentSemester());
       tasks = await taskStorage.load();
     }
-  } catch (error) { showFileError(error); }
+    const raw = fileDocument ? fileDocument.tasks.find(item => item.id === id) : tasks.find(item => item.id === id);
+    quickSubtaskRevisions.set(change.expected, { document: fileDocument, expected: { ...expected, ...taskDetails.values(raw) } });
+    }
+  } catch (error) { quickSubtaskQueue.length = 0; showFileError(error); }
   finally {
-    savingTask = false; updateFileStatus(); refreshHomeTasks();
+    quickSubtaskSaving = false; savingTask = false; updateFileStatus(); refreshHomeTasks();
     [...document.querySelectorAll(".quick-subtask-check")].find(input => input.dataset.taskId === id && input.dataset.subtaskId === subtaskId)?.focus({ preventScroll: true });
   }
 }
@@ -3099,7 +3122,7 @@ async function restoreDriveTracker() {
   } catch (error) { driveReady = true; driveError(error); return false; }
 }
 function canApplyDrive() {
-  return !weekTaskDrag && !!driveLink && trackerDrive.session?.accountId === driveLink.accountId && trackerDrive.config?.clientId === driveLink.clientId &&
+  return Date.now() >= quickSubtaskTouchUntil && !quickSubtaskSaving && !weekTaskDrag && !!driveLink && trackerDrive.session?.accountId === driveLink.accountId && trackerDrive.config?.clientId === driveLink.clientId &&
     canChangeFile() && !taskDialog.open && !optionsDialog.open && !semesterDialog.open && !syncConflictDialog.open && !document.querySelector('.project-menu-row.is-dragging');
 }
 async function syncDriveTracker(resolveConflicts = false) {
