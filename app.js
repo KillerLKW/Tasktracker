@@ -196,6 +196,26 @@ filterStatus.value = viewStatusFilters[activeView] || "open";
 const filterDue = document.querySelector("#filter-due");
 const filterPlanned = document.querySelector("#filter-planned");
 const filterToggle = document.querySelector("#filter-toggle");
+const searchToggle = document.querySelector("#search-toggle");
+function updateSearchToggle() {
+  const expanded = filterForm.classList.contains("search-expanded");
+  const query = filterSearch.value.trim();
+  searchToggle.setAttribute("aria-expanded", String(expanded));
+  searchToggle.classList.toggle("has-query", !!query);
+  const label = (expanded ? "Suche schließen" : "Suche öffnen") + (query ? ` (aktiv: ${query})` : "");
+  searchToggle.setAttribute("aria-label", label); searchToggle.title = label;
+}
+searchToggle.addEventListener("click", () => {
+  const expanded = filterForm.classList.toggle("search-expanded");
+  updateSearchToggle();
+  if (expanded) filterSearch.focus();
+});
+filterSearch.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || activeView !== "home") return;
+  event.preventDefault();
+  filterForm.classList.remove("search-expanded");
+  updateSearchToggle(); searchToggle.focus();
+});
 const filterSection = filterForm.closest(".filters");
 const filterPosition = document.createComment("Aufgabenfilter");
 filterSection.before(filterPosition);
@@ -444,6 +464,7 @@ function renderHomeTasks(items, now = new Date()) {
 let homeRefreshTimer;
 function refreshHomeTasks() {
   clearTimeout(homeRefreshTimer);
+  updateSearchToggle();
   document.querySelector("#home-layout").hidden = activeView !== "home" || filterStatus.value === "done";
   const now = new Date();
   const activeFilters = activeView === "trash" ? 0 : Number(filterStatus.value !== (activeView === "week" ? "all" : "open")) +
