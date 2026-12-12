@@ -515,7 +515,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .theme-choice[data-theme-choice="sand"] { --preview-accent: #865d2b; --preview-bg: #f7eddf; }
 .theme-choice[data-theme-choice="dark"] { --preview-accent: #9bb4ff; --preview-bg: #1c2635; }
 
-.brand-logo { display: block; flex-shrink: 0; }
+.brand-logo { display: block; flex-shrink: 0; object-fit: contain; }
 .theme-choice[data-theme-choice="system"] { --preview-accent: #edf1f8; --preview-bg: #1c2635; }
 
 .week-task-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
