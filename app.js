@@ -196,6 +196,9 @@ filterStatus.value = viewStatusFilters[activeView] || "open";
 const filterDue = document.querySelector("#filter-due");
 const filterPlanned = document.querySelector("#filter-planned");
 const filterToggle = document.querySelector("#filter-toggle");
+const filterSection = filterForm.closest(".filters");
+const filterPosition = document.createComment("Aufgabenfilter");
+filterSection.before(filterPosition);
 filterToggle.addEventListener("click", () => {
   const expanded = filterForm.classList.toggle("filters-expanded");
   filterToggle.setAttribute("aria-expanded", String(expanded));
@@ -1253,6 +1256,9 @@ function updateView() {
     history.replaceState(null, "", "#start");
   }
   activeView = location.hash === "#papierkorb" ? "trash" : location.hash === "#einstellungen" ? "settings" : location.hash === "#zeiterfassung" ? "time" : location.hash === "#woche" ? "week" : "home";
+  document.querySelector(".welcome").classList.toggle("is-home-heading", activeView === "home");
+  if (activeView === "home") document.querySelector(".heading-controls").insertBefore(filterSection, document.querySelector("#new-task"));
+  else filterPosition.after(filterSection);
   filterStatus.value = viewStatusFilters[activeView] || "open";
   document.querySelectorAll(".task-section").forEach(section => { section.hidden = activeView !== "home"; });
   document.querySelector("#trash-view").hidden = activeView !== "trash";
@@ -1497,21 +1503,7 @@ function updateFileStatus() {
   document.querySelector("#browser-tasks").hidden = !fileDocument;
   document.querySelector("#restore-file-draft").hidden = !pendingFileDraft;
   const reopen = document.querySelector("#reopen-tracker");
-  const draftPending = trackerDraftPending();
-  document.querySelector("#tracker-draft-notice").hidden = !draftPending;
-  document.querySelector("#notice-restore-draft").disabled = fileBusy || savingTask;
-  const enableAutoSave = document.querySelector("#enable-file-autosave");
-  enableAutoSave.hidden = !!driveLink || !fileDocument || !!piRevision || (!fileHandle && typeof window.showSaveFilePicker !== "function") || (!!fileHandle && !fileAutoSaveBlocked);
-  enableAutoSave.disabled = fileBusy || savingTask || draftPending;
-  document.querySelectorAll(".project-drag-handle, .week-task-drag-handle").forEach(button => { button.disabled = fileBusy || savingTask || draftPending; });
-  reopen.hidden = !!driveLink || !recentTracker || !!piRevision || (!!fileDocument && !draftPending);
-  reopen.textContent = draftPending ? "Gespeicherte Datei weiterverwenden" :
-    recentTracker ? "Zuletzt geöffnet: " + recentTracker.name : "Letzte Trackerdatei öffnen";
-  document.querySelector("#sync-status-text").textContent = driveLink ? (driveConflict ? 'Drive-Konflikt · Einstellungen' : !trackerDrive.session ? 'Google-Verbindung erneuern' : fileDirty ? 'Drive-Übertragung ausstehend' : 'Google Drive') : !piRevision ? (githubPagesHosting ? "Auf diesem Gerät" : "Lokaler Tracker") :
-    piSaveBlockedRevision === piRevision ? "Pi-Synchronisierung angehalten" : piConnectionMessage ? "Pi-Verbindung unterbrochen" : "Pi-Tracker geöffnet";
-  document.querySelector("#save-tracker").textContent = driveLink ? 'JSON-Sicherung exportieren' : piRevision ? "Auf Pi speichern" : githubPagesHosting && !fileHandle ? "Trackerdatei exportieren" : "Datei speichern";
-  document.querySelector("#open-tracker").textContent = githubPagesHosting ? "Trackerdatei importieren" : "Trackerdatei öffnen";
-  document.querySelector("#copy-tracker").hidden = !!driveLink || (githubPagesHosting && !fileDocument);
+  const draftPendi…473 tokens truncated…|| (githubPagesHosting && !fileDocument);
   updateStorageGuidance();
   document.querySelector("#pi-open").disabled = !canChangeFile() || location.protocol !== "https:";
   document.querySelector("#pi-initialize").disabled = !canChangeFile() || !tasksLoaded || !!pendingFileDraft || !!piRevision || location.protocol !== "https:";
