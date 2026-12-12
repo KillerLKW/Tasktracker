@@ -2419,6 +2419,81 @@ document.querySelector("#options-add-subtask").addEventListener("click", () => {
   optionsChecklist.push({ id: crypto.randomUUID(), text: "", done: false }); renderOptionsChecklist();
   document.querySelectorAll("#options-subtasks input[type=text]").item(optionsChecklist.length - 1).focus();
 });
+async function persistTaskDetails(id, expected, details) {
+  if (fileDocument) {
+    const next = trackerFiles.updateDetails(fileDocument, id, expected, details);
+    await saveWorkingDraft(next);
+    if (completionUndo?.document === fileDocument) completionUndo.document = next;
+    fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
+  } else {
+    await taskStorage.updateDetails(id, expected, details, currentSemester());
+    tasks = await taskStorage.load();
+  }
+}
+
+const expandedChecklists = new Set();
+
+async function toggleSubtask(task, item, input) {
+  const source = fileDocument ? fileDocument.tasks.find(t => t.id === task.id) : task;
+  if (!source || savingTask || fileBusy || trackerDraftPending()) {
+    input.checked = item.done;
+    return;
+  }
+  const expected = taskDetails.values(source);
+  expected.completed = taskCompletion.isDone(source);
+  const details = taskDetails.values(source);
+  const target = details.checklist.find(entry => entry.id === item.id);
+  if (!target) { input.checked = item.done; return; }
+  target.done = input.checked;
+  savingTask = true;
+  updateFileStatus();
+  try {
+    await persistTaskDetails(task.id, expected, details);
+    const focused = document.activeElement === input;
+    refreshHomeTasks();
+    if (focused) {
+      [...document.querySelectorAll(".inline-checklist input")].find(el =>
+        el.dataset.taskId === task.id && el.dataset.itemId === item.id && el.getClientRects().length
+      )?.focus({ preventScroll: true });
+    }
+  } catch (error) {
+    input.checked = item.done;
+    showFileError(error);
+  } finally {
+    savingTask = false;
+    updateFileStatus();
+  }
+}
+
+function createInlineChecklist(task, count) {
+  const panel = document.createElement("details");
+  panel.className = "inline-checklist";
+  panel.open = expandedChecklists.has(task.id);
+  panel.addEventListener("click", event => event.stopPropagation());
+  panel.addEventListener("toggle", () => {
+    if (!panel.isConnected) return;
+    if (panel.open) expandedChecklists.add(task.id);
+    else expandedChecklists.delete(task.id);
+  });
+  const summary = document.createElement("summary");
+  summary.textContent = count + " Unteraufgaben";
+  panel.append(summary);
+  for (const item of task.checklist) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = item.done;
+    input.dataset.taskId = task.id;
+    input.dataset.itemId = item.id;
+    input.addEventListener("change", () => toggleSubtask(task, item, input));
+    const text = document.createElement("span");
+    text.textContent = item.text;
+    label.append(input, text);
+    panel.append(label);
+  }
+  return panel;
+}
+
 async function saveTaskOptions(openTimer = false) {
   if (editorSessions.get("options")?.pending) return;
   if (savingTask || fileBusy || trackerDraftPending()) return;
@@ -2446,15 +2521,7 @@ async function saveTaskOptions(openTimer = false) {
   controls.forEach(control => { control.disabled = true; });
   let saved = false;
   try {
-    if (fileDocument) {
-      const next = trackerFiles.updateDetails(fileDocument, optionsTaskId, optionsExpected, details);
-      await saveWorkingDraft(next);
-      if (completionUndo?.document === fileDocument) completionUndo.document = next;
-      fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
-    } else {
-      await taskStorage.updateDetails(optionsTaskId, optionsExpected, details, currentSemester());
-      tasks = await taskStorage.load();
-    }
+    await persistTaskDetails(optionsTaskId, optionsExpected, details);
     updateProjectOptions();
     refreshHomeTasks(); finishEditor("options"); optionsDialog.close(); saved = true;
   } catch (error) {
@@ -2522,9 +2589,17 @@ function createTaskProgress(task, { detailed = false } = {}) {
   const label = document.createElement("span"); label.className = "task-progress-label";
   const list = Array.isArray(task.checklist) ? task.checklist : [];
   const steps = mode === 'checklist' && list.length > 0;
-  if (!detailed && (task.completed || task.status === 'done' || (!steps && value === 0))) return document.createDocumentFragment();
-  label.textContent = steps ? list.filter(item => item?.done === true).length + '/' + list.length + ' Schritte' : value + ' %';
-  if (!detailed && (steps || value === 100)) { group.classList.add('is-text-only'); group.append(label); return group; }
+  const count = list.filter(item => item?.done === true).length + "/" + list.length;
+  if (!detailed) {
+    if (task.completed || task.status === "done") return document.createDocumentFragment();
+    if (list.length && taskDetails.valid(task)) {
+      group.classList.add("has-checklist");
+      group.append(createInlineChecklist(task, count));
+    }
+    if (steps || value === 0) return group.childElementCount ? group : document.createDocumentFragment();
+  }
+  label.textContent = steps ? count + " Schritte" : value + " %";
+  if (!detailed && value === 100) { group.append(label); return group; }
   const bar = document.createElement("progress"); bar.max = 100; bar.value = value;
   bar.setAttribute("aria-label", "Fortschritt von „" + task.title + "“");
   group.append(label, bar); return group;
