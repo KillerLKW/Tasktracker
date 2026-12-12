@@ -146,13 +146,20 @@ window.addEventListener('blur', () => weekTaskDrag?.cancel());
 document.addEventListener('visibilitychange', () => { if (document.hidden) weekTaskDrag?.cancel(); });
 const weekDensity = document.querySelector("#week-density");
 const weekSettings = document.querySelector("#week-settings");
+const weekSettingsToggle = document.querySelector("#week-settings-toggle");
+function setWeekSettingsOpen(open) {
+  weekSettings.classList.toggle("is-open", open);
+  weekSettingsToggle.setAttribute("aria-expanded", String(open));
+  document.querySelector("#week-options-panel").hidden = !open;
+}
+weekSettingsToggle.addEventListener("click", () => setWeekSettingsOpen(!weekSettings.classList.contains("is-open")));
 document.addEventListener("pointerdown", event => {
-  if (weekSettings.open && !weekSettings.contains(event.target) && !document.querySelector("dialog:modal")) weekSettings.open = false;
+  if (weekSettings.classList.contains("is-open") && !weekSettings.contains(event.target) && !document.querySelector("dialog:modal")) setWeekSettingsOpen(false);
 });
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && weekSettings.open && !document.querySelector("dialog:modal")) {
-    weekSettings.open = false;
-    weekSettings.querySelector("summary").focus();
+  if (event.key === "Escape" && weekSettings.classList.contains("is-open") && !document.querySelector("dialog:modal")) {
+    setWeekSettingsOpen(false);
+    weekSettingsToggle.focus();
     event.preventDefault();
   }
 });

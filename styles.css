@@ -727,7 +727,7 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
   .page.is-home-view .home-grid { grid-template-columns: minmax(0, 1fr); }
   .page.is-home-view .heading-controls { grid-template-columns: minmax(0, 1fr) 44px auto; }
   .page.is-home-view h1 { grid-column: 1 / -1; grid-row: 1; font-size: 21px; }
-  .page.is-home-view #new-task { grid-column: 1; grid-row: 2; justify-self: start; padding-inline: 12px; }
+  .page.is-home-view #new-task { grid-column: 1; grid-row: 3; justify-self: start; padding-inline: 12px; }
   .page.is-home-view .search-toggle { grid-column: 2; grid-row: 2; }
   .page.is-home-view .filter-bar .filter-toggle { grid-column: 3; grid-row: 2; }
   .page.is-home-view .filter-bar .filter-search { grid-row: 3; }
@@ -777,21 +777,30 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 #task-options .editor-actions-panel #options-delete { color: var(--danger); }
 
 /* Keep the week controls in one compact row; secondary settings open on demand. */
-.page.is-week-view .week-toolbar { position: relative; justify-content: flex-start; align-items: center; gap: 8px; }
+.page.is-week-view .week-toolbar { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .page.is-week-view .week-navigation { flex: 1 1 auto; gap: 8px; min-width: 0; }
 .page.is-week-view .week-navigation h2 { margin: 0; font-size: 14px; line-height: 1.4; }
-.week-settings { flex: 0 0 auto; }
-.week-settings > summary { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 12px; list-style: none; cursor: pointer; }
-.week-settings > summary::-webkit-details-marker { display: none; }
-.week-settings > summary > svg { display: block; flex-shrink: 0; }
-.week-settings[open] > summary { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
-.page.is-week-view .week-settings .week-options { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; width: min(320px, 100%); padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 28px #00000020; }
-.week-settings:not([open]) .week-options { display: none !important; }
+.week-settings { display: contents; }
+.week-settings > #week-settings-toggle { grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 12px; list-style: none; cursor: pointer; }
+.week-settings > #week-settings-toggle::-webkit-details-marker { display: none; }
+.week-settings > #week-settings-toggle > svg { display: block; flex-shrink: 0; }
+.week-settings.is-open > #week-settings-toggle { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.page.is-week-view .week-settings .week-options { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 0; width: 100%; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.week-settings:not(.is-open) .week-options { display: none !important; }
 .page.is-week-view .week-settings .week-field > span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
 .page.is-week-view .week-settings #week-layout,
-.page.is-week-view .week-settings #week-count { width: 100%; min-width: 0; contain: paint; }
-.page.is-week-view .week-settings .button { min-width: 0; width: 100%; padding-inline: 8px; font-size: 12px; }
-.page.is-week-view #current-week { padding-inline: 10px; }
+.page.is-week-view .week-settings #week-count { width: 100%; min-width: 0; contain: paint; min-height: 44px; }
+.page.is-week-view .week-settings .week-field { display: grid; grid-template-columns: minmax(72px, 1fr) minmax(0, 2fr); align-items: center; gap: 12px; padding-block: 8px; }
+.page.is-week-view .week-settings .week-field + .week-field { border-top: 1px solid var(--border); }
+.page.is-week-view .week-settings .week-options > .button { min-width: 0; width: 100%; min-height: 48px; padding: 8px 0; font-size: 13px; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; box-shadow: none; justify-content: space-between; }
+.page.is-week-view .week-navigation { grid-column: 1; grid-row: 1; }
+.page.is-week-view #current-week { grid-column: 1 / -1; grid-row: 3; justify-self: start; padding-inline: 10px; }
+.page.is-week-view #edit-semester { justify-content: flex-start; color: var(--accent); white-space: nowrap; }
+.page.is-week-view #week-density[aria-pressed] { background: transparent; color: var(--text); border-color: var(--border); }
+.week-detail-switch { display: block; position: relative; width: 36px; height: 22px; border-radius: 99px; background: var(--control-border); flex-shrink: 0; }
+.week-detail-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); }
+[aria-pressed="true"] .week-detail-switch { background: var(--accent); }
+[aria-pressed="true"] .week-detail-switch::after { left: 17px; background: var(--on-accent); }
 .page.is-week-view .week-note { margin-block: 4px 8px; }
 @media (max-width: 600px) {
   .page.is-week-view .welcome { margin-bottom: 8px; }
@@ -800,3 +809,6 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
   .page.is-week-view .week-navigation .icon-button { width: 36px; }
   .page.is-week-view .week-navigation h2 { font-size: 13px; }
 }
+
+.page.is-week-view .week-toolbar { gap: 8px; }
+.page.is-week-view #week-settings-toggle { min-height: 44px; padding: 8px 12px; font-size: 13px; }
