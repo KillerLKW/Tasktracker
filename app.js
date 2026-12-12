@@ -408,6 +408,21 @@ function renderHomeTasks(items, now = new Date()) {
       return row;
     });
     container.replaceChildren(...rows);
+    const section = container.closest(".task-section");
+    let showAll = section.querySelector(".home-show-all");
+    if (!showAll) {
+      showAll = document.createElement("button");
+      showAll.type = "button"; showAll.className = "button home-show-all";
+      showAll.setAttribute("aria-controls", container.id);
+      showAll.addEventListener("click", () => {
+        section.classList.toggle("is-expanded");
+        refreshHomeTasks();
+      });
+      container.after(showAll);
+    }
+    showAll.hidden = list.length <= 4;
+    showAll.setAttribute("aria-expanded", String(section.classList.contains("is-expanded")));
+    showAll.textContent = section.classList.contains("is-expanded") ? "Weniger anzeigen" : `Alle ${list.length} anzeigen`;
     container.hidden = list.length === 0;
     document.querySelector(`#${name}-empty`).hidden = list.length > 0;
     document.querySelector(`#${name}-empty p`).textContent = active && allGroups[name].length > 0
@@ -426,6 +441,7 @@ function renderHomeTasks(items, now = new Date()) {
 let homeRefreshTimer;
 function refreshHomeTasks() {
   clearTimeout(homeRefreshTimer);
+  document.querySelector("#home-layout").hidden = activeView !== "home" || filterStatus.value === "done";
   const now = new Date();
   const activeFilters = activeView === "trash" ? 0 : Number(filterStatus.value !== (activeView === "week" ? "all" : "open")) +
     Number(filterDue.value !== "all") + Number(filterPlanned.value !== "all");

@@ -249,6 +249,22 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 
 .empty-state p { margin: 0; color: var(--muted); font-size: 14px; }
 .task-section + .task-section { margin-top: 24px; }
+.home-layout { container: home / inline-size; min-width: 0; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+.home-grid .task-section { min-width: 0; margin: 0; }
+.home-grid .task-summary { min-width: 0; }
+.home-show-all { display: none; }
+/* Two readable task columns must fit inside the content area, including the sidebar. */
+@container home (min-width: 56rem) {
+  .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .home-grid .section-heading { padding: 18px; }
+  .home-grid .section-description { line-height: 1.5; }
+  .home-grid .task-section:not(.is-expanded) .task-list > :nth-child(n + 5) { display: none; }
+  .home-grid .home-show-all { display: inline-flex; margin: 4px 12px 12px; }
+  .home-grid .empty-state { min-height: 100px; padding: 24px 18px; }
+  .home-grid .task-card { gap: 8px; padding: 12px; }
+  .home-grid .task-time-button { padding: 8px; font-size: 12px; }
+}
 .section-description { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .task-count { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 6px; background: var(--surface-soft); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .task-list { list-style: none; margin: 0; padding: 0; }

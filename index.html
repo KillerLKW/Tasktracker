@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=uniform-task-cards-1">
+    <link rel="stylesheet" href="styles.css?v=home-tiles-1">
     <script src="storage.js?v=unassigned-project-order-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=unassigned-project-order-1" defer></script>
+    <script src="app.js?v=home-tiles-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -254,6 +254,7 @@
         <p class="filter-summary" id="project-filter-status" hidden></p>
       </section>
 
+      <div class="home-layout" id="home-layout"><div class="home-grid">
       <section class="overview task-section" aria-labelledby="today-title">
         <div class="section-heading">
           <div>
@@ -297,6 +298,7 @@
         <ul class="task-list" id="undated-list" aria-labelledby="undated-title" hidden></ul>
         <div class="empty-state" id="undated-empty"><p>Keine Aufgaben ohne Termin.</p></div>
       </section>
+      </div></div>
       <section class="overview" id="completed-section" aria-labelledby="completed-title" hidden>
         <div class="section-heading"><div><h2 id="completed-title">Erledigt <span class="task-count" id="completed-count">0</span></h2><p class="section-description">Neueste Abschlüsse zuerst · Ältere Aufgaben ohne Abschlussdatum bleiben erhalten.</p></div></div>
         <ul class="task-list" id="completed-list" aria-labelledby="completed-title"></ul>
