@@ -481,7 +481,10 @@ function renderHomeTasks(items, now = new Date()) {
       summary.append(heading, dates, createTaskProgress(task));
       row.classList.add('task-card');
       row.classList.toggle('is-overdue', isWeekTaskOverdue(task, localDateKey(now)));
-      row.append(summary, createTimeButton(task));
+      const timeButton = createTimeButton(task);
+      timeButton.title = timeButton.getAttribute("aria-label");
+      timeButton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6M12 2v3M18.5 6.5 20 5"/></svg>';
+      row.append(summary, timeButton);
       bindTaskOptionsRow(row, task);
       return row;
     };

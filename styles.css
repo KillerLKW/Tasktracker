@@ -662,37 +662,39 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .editor-footer .dialog-actions .button { margin: 0; min-width: 0; font-size: 12px; padding: 9px 6px; }
 }
 
-/* Home has one coordinated layout change at 760px.
+/* Home has one coordinated layout change at 640px.
    Keep card geometry stable instead of inheriting the older 600/760px layouts. */
-body.is-home-page .header-inner { min-height: 80px; padding: 16px 24px; gap: 12px; flex-wrap: nowrap; }
-body.is-home-page .brand { font-size: 21px; gap: 10px; }
-body.is-home-page .brand-logo { width: 40px; height: 40px; }
-body.is-home-page .sync-status { font-size: 14px; min-width: 0; }
+body.is-home-page .header-inner { min-height: 60px; padding: 8px 14px; gap: 12px; flex-wrap: nowrap; }
+body.is-home-page .brand { font-size: 19px; gap: 7px; }
+body.is-home-page .brand-logo { width: 32px; height: 32px; }
+body.is-home-page .header-brand { flex-shrink: 0; gap: 8px; }
+body.is-home-page .sync-status { font-size: 12px; min-width: 0; }
 body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.page.is-home-view { padding: 20px; --page-inset-top: 20px; }
-.page.is-home-view .welcome { margin-bottom: 16px; }
+.page.is-home-view { padding: 14px; --page-inset-top: 14px; }
+.page.is-home-view .welcome { margin-bottom: 12px; }
 .page.is-home-view .heading-controls { grid-template-columns: minmax(0, 1fr) 44px auto auto; gap: 12px; }
-.page.is-home-view h1 { grid-column: 1; grid-row: 1; font-size: 23px; }
+.page.is-home-view h1 { grid-column: 1; grid-row: 1; font-size: 21px; }
 .page.is-home-view #new-task { grid-column: 4; grid-row: 1; justify-self: end; padding: 10px 16px; }
 .page.is-home-view .search-toggle { grid-column: 2; grid-row: 1; }
 .page.is-home-view .filter-bar .filter-toggle { grid-column: 3; grid-row: 1; }
 .page.is-home-view .filter-bar .filter-search { grid-row: 2; }
 .page.is-home-view .filters-expanded .filter-options { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 .page.is-home-view .filter-bar input, .page.is-home-view .filter-bar select { font-size: 16px; }
-.page.is-home-view .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.page.is-home-view .section-heading { padding: 18px; }
-.page.is-home-view .section-description { line-height: 1.5; }
+.page.is-home-view .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.page.is-home-view .home-column { gap: 16px; }
+.page.is-home-view .section-heading { padding: 10px 12px; }
+.page.is-home-view .section-description { display: none; }
 .page.is-home-view .empty-state { min-height: 100px; padding: 24px 18px; }
-.page.is-home-view .task-card { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 8px 12px; padding: 12px; }
+.page.is-home-view .home-project-group + .home-project-group { margin: 0; padding: 0; }
+.page.is-home-view .home-project-toggle { padding: 6px 12px; }
+.page.is-home-view .task-card { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 4px 8px; padding: 8px; }
 .page.is-home-view .task-card .task-summary { grid-column: 1; }
-.page.is-home-view .task-card .task-time-button { grid-column: 2; padding: 8px; font-size: 12px; margin-top: 0; }
-@media (width < 760px) {
-  body.is-home-page .header-inner { min-height: 60px; padding: 8px 14px; }
-  body.is-home-page .brand { font-size: 19px; gap: 7px; }
-  body.is-home-page .brand-logo { width: 32px; height: 32px; }
-  body.is-home-page .header-brand { flex-shrink: 0; gap: 8px; }
-  body.is-home-page .sync-status { font-size: 12px; }
-  .page.is-home-view { padding: 14px; --page-inset-top: 14px; }
+.page.is-home-view .task-card .task-title { font-size: 14px; }
+.page.is-home-view .task-completion-heading { gap: 8px; }
+.page.is-home-view .task-card .task-dates { margin: 4px 0 0 30px; gap: 2px; }
+.page.is-home-view .task-card .task-progress { margin-left: 30px; }
+.page.is-home-view .task-card .task-time-button { grid-column: 2; width: 44px; height: 44px; padding: 0; margin-top: 0; }
+@media (width < 640px) {
   .page.is-home-view .home-grid { grid-template-columns: minmax(0, 1fr); }
   .page.is-home-view .heading-controls { grid-template-columns: minmax(0, 1fr) 44px auto; }
   .page.is-home-view h1 { grid-column: 1 / -1; grid-row: 1; font-size: 21px; }
