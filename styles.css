@@ -292,7 +292,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .home-project-tasks { padding-bottom: 2px; }
 .home-preview-setting { display: grid; gap: 8px; margin-top: 16px; font-size: 14px; }
 .home-preview-setting select { width: min(100%, 240px); min-height: 44px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; color: inherit; background: var(--surface); }
-/* Two readable task columns must fit inside the content area, including the sidebar. */
+/* Stay single-column once the sidebar collapses; its freed space must not switch tiles back. */
+@media (width >= 1000px) {
 @container home (min-width: 56rem) {
   .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
   .home-grid .section-heading { padding: 18px; }
@@ -300,6 +301,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .home-grid .empty-state { min-height: 100px; padding: 24px 18px; }
   .home-grid .task-card { gap: 8px; padding: 12px; }
   .home-grid .task-time-button { padding: 8px; font-size: 12px; }
+}
 }
 .section-description { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .task-count { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 6px; background: var(--surface-soft); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
