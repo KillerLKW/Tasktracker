@@ -727,7 +727,7 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
   .page.is-home-view .home-grid { grid-template-columns: minmax(0, 1fr); }
   .page.is-home-view .heading-controls { grid-template-columns: minmax(0, 1fr) 44px auto; }
   .page.is-home-view h1 { grid-column: 1 / -1; grid-row: 1; font-size: 21px; }
-  .page.is-home-view #new-task { grid-column: 1; grid-row: 3; justify-self: start; padding-inline: 12px; }
+  .page.is-home-view #new-task { grid-column: 1; grid-row: 2; justify-self: start; padding-inline: 12px; }
   .page.is-home-view .search-toggle { grid-column: 2; grid-row: 2; }
   .page.is-home-view .filter-bar .filter-toggle { grid-column: 3; grid-row: 2; }
   .page.is-home-view .filter-bar .filter-search { grid-row: 3; }
@@ -812,3 +812,16 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 
 .page.is-week-view .week-toolbar { gap: 8px; }
 .page.is-week-view #week-settings-toggle { min-height: 44px; padding: 8px 12px; font-size: 13px; }
+
+/* Shared corners for overview cards, filters and their controls. */
+.page { --card-radius: 12px; }
+.page:is(.is-home-view, .is-week-view) :is(.overview, .filter-options, .task-row, .week-task, .mobile-week, .quick-subtasks > summary, .quick-subtask-list label),
+.page .week-view.is-mobile-layout .mobile-week .week-task,
+.page .is-home-heading :is(.button, input, select),
+.page.is-home-view .heading-controls :is(.button, input, select),
+.page.is-week-view .heading-controls :is(.button, input, select),
+.page .task-time-button,
+.page.is-week-view .week-options,
+.page.is-week-view .week-options select,
+.page.is-week-view #week-settings-toggle { border-radius: var(--card-radius); }
+.page .heading-controls .filter-options :is(select, .button) { box-sizing: border-box; height: 44px; min-height: 44px; padding-block: 8px; }
