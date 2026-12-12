@@ -228,7 +228,7 @@ searchToggle.addEventListener("click", () => {
   if (expanded) filterSearch.focus();
 });
 filterSearch.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || activeView !== "home") return;
+  if (event.key !== "Escape" || !["home", "week"].includes(activeView)) return;
   event.preventDefault();
   filterForm.classList.remove("search-expanded");
   updateSearchToggle(); searchToggle.focus();
@@ -1294,8 +1294,9 @@ function updateView() {
     history.replaceState(null, "", "#start");
   }
   activeView = location.hash === "#papierkorb" ? "trash" : location.hash === "#einstellungen" ? "settings" : location.hash === "#zeiterfassung" ? "time" : location.hash === "#woche" ? "week" : "home";
-  document.querySelector(".welcome").classList.toggle("is-home-heading", activeView === "home");
-  if (activeView === "home") document.querySelector(".heading-controls").insertBefore(filterSection, document.querySelector("#new-task"));
+  document.querySelector(".welcome").classList.toggle("is-home-heading", ["home", "week"].includes(activeView));
+  document.querySelector(".page").classList.toggle("is-week-view", activeView === "week");
+  if (["home", "week"].includes(activeView)) document.querySelector(".heading-controls").insertBefore(filterSection, document.querySelector("#new-task"));
   else filterPosition.after(filterSection);
   filterStatus.value = viewStatusFilters[activeView] || "open";
   document.querySelectorAll(".task-section").forEach(section => { section.hidden = activeView !== "home"; });

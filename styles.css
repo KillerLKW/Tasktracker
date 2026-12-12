@@ -176,7 +176,7 @@ img { display: block; max-width: 100%; }
 .is-home-heading h1 { grid-column: 1; grid-row: 1; font-size: 23px; }
 .is-home-heading #new-task { grid-column: 4; grid-row: 1; margin: 0; }
 .is-home-heading .filters, .is-home-heading .filter-bar { display: contents; }
-.search-toggle { display: none; }
+.filter-bar .search-toggle { display: none; }
 .is-home-heading .search-toggle { display: inline-flex; grid-column: 2; grid-row: 1; width: 44px; padding: 0; position: relative; }
 .is-home-heading .search-toggle.has-query { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .is-home-heading .search-toggle.has-query::after { content: ""; position: absolute; width: 6px; height: 6px; right: 7px; top: 7px; border-radius: 50%; background: currentColor; }
@@ -325,6 +325,11 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .week-options select:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .week-navigation h2 { font-size: 16px; font-variant-numeric: tabular-nums; }
 .week-note { margin: 12px 0 16px; font-size: 12px; color: var(--muted); }
+.is-week-view .week-toolbar { align-items: center; gap: 8px 12px; }
+.is-week-view .week-options { gap: 6px; }
+.is-week-view .week-options .week-field > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.is-week-view .week-options select { padding: 8px 10px; font-size: 13px; }
+.is-week-view .week-note { margin-block: 6px 8px; line-height: 1.4; }
 .week-board { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 3px 14px #00000004; overscroll-behavior-x: contain; }
 .week-board:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .week-sticky-header { position: sticky; top: calc(-1 * var(--page-inset-top)); z-index: 4; height: 0; margin-inline: 1px; pointer-events: none; }
