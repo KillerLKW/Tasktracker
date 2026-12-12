@@ -775,3 +775,28 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 .editor-actions-panel { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 20; width: min(280px, calc(100vw - 28px)); padding: 6px; display: grid; gap: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 30px #00000020; }
 #task-options .editor-actions-panel .button { justify-content: flex-start; width: 100%; margin: 0; min-height: 44px; padding: 10px; font-size: 13px; border-color: transparent; border-radius: 8px; text-align: left; }
 #task-options .editor-actions-panel #options-delete { color: var(--danger); }
+
+/* Keep the week controls in one compact row; secondary settings open on demand. */
+.page.is-week-view .week-toolbar { position: relative; justify-content: flex-start; align-items: center; gap: 8px; }
+.page.is-week-view .week-navigation { flex: 1 1 auto; gap: 8px; min-width: 0; }
+.page.is-week-view .week-navigation h2 { margin: 0; font-size: 14px; line-height: 1.4; }
+.week-settings { flex: 0 0 auto; }
+.week-settings > summary { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 12px; list-style: none; cursor: pointer; }
+.week-settings > summary::-webkit-details-marker { display: none; }
+.week-settings > summary > svg { display: block; flex-shrink: 0; }
+.week-settings[open] > summary { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.page.is-week-view .week-settings .week-options { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; width: min(320px, 100%); padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 28px #00000020; }
+.week-settings:not([open]) .week-options { display: none !important; }
+.page.is-week-view .week-settings .week-field > span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+.page.is-week-view .week-settings #week-layout,
+.page.is-week-view .week-settings #week-count { width: 100%; min-width: 0; contain: paint; }
+.page.is-week-view .week-settings .button { min-width: 0; width: 100%; padding-inline: 8px; font-size: 12px; }
+.page.is-week-view #current-week { padding-inline: 10px; }
+.page.is-week-view .week-note { margin-block: 4px 8px; }
+@media (max-width: 600px) {
+  .page.is-week-view .welcome { margin-bottom: 8px; }
+  .page.is-week-view .heading-controls { gap: 8px; }
+  .page.is-week-view .week-navigation { flex-wrap: nowrap; }
+  .page.is-week-view .week-navigation .icon-button { width: 36px; }
+  .page.is-week-view .week-navigation h2 { font-size: 13px; }
+}

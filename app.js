@@ -145,6 +145,17 @@ let weekTaskDrag = null;
 window.addEventListener('blur', () => weekTaskDrag?.cancel());
 document.addEventListener('visibilitychange', () => { if (document.hidden) weekTaskDrag?.cancel(); });
 const weekDensity = document.querySelector("#week-density");
+const weekSettings = document.querySelector("#week-settings");
+document.addEventListener("pointerdown", event => {
+  if (weekSettings.open && !weekSettings.contains(event.target) && !document.querySelector("dialog:modal")) weekSettings.open = false;
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && weekSettings.open && !document.querySelector("dialog:modal")) {
+    weekSettings.open = false;
+    weekSettings.querySelector("summary").focus();
+    event.preventDefault();
+  }
+});
 const weekLayoutSelect = document.querySelector('#week-layout');
 weekLayoutSelect.value = weekLayoutMode;
 function applyWeekLayout() {

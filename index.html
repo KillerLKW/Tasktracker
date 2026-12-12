@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=embedded-logo-1">
+    <link rel="stylesheet" href="styles.css?v=compact-week-menu-1">
     <script src="storage.js?v=unassigned-project-order-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=embedded-logo-1" defer></script>
+    <script src="app.js?v=compact-week-menu-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -322,8 +322,9 @@
             <button class="icon-button" id="previous-week" type="button" aria-label="Vorheriger Zeitraum"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
             <h2 id="week-range" aria-live="polite"></h2>
             <button class="icon-button" id="next-week" type="button" aria-label="Nächster Zeitraum"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
-            <button class="button" id="week-density" type="button" aria-pressed="false" aria-controls="week-board">Details</button>
           </div>
+          <details class="week-settings" id="week-settings">
+          <summary class="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h2m4 0h10"/><circle cx="14" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Ansicht</summary>
           <div class="week-options">
             <label class="week-field week-layout-control" for="week-layout"><span>Ansicht</span><select id="week-layout" aria-controls="week-board"><option value="auto">Automatisch</option><option value="mobile">Mobile Ansicht</option><option value="standard">Standardansicht</option></select></label>
             <label class="week-field" for="week-count"><span>Zeitraum</span>
@@ -335,8 +336,10 @@
               <option value="semester">Semester</option>
             </select></label>
             <button class="button" id="edit-semester" type="button">Semester einstellen</button>
-            <button class="button" id="current-week" type="button" aria-label="Ab dieser Woche"><span class="current-week-full">Ab dieser Woche</span><span class="current-week-short" aria-hidden="true">Heute</span></button>
+            <button class="button" id="week-density" type="button" aria-pressed="false" aria-controls="week-board">Details</button>
           </div>
+          </details>
+          <button class="button" id="current-week" type="button" aria-label="Ab dieser Woche"><span class="current-week-full">Ab dieser Woche</span><span class="current-week-short" aria-hidden="true">Heute</span></button>
         </div>
         <p class="week-note" id="semester-note" hidden></p>
         <p class="week-note">Montag bis Sonntag · Aufgaben bleiben in der Woche ihres Bearbeitungsdatums oder, ohne Bearbeitungsdatum, ihrer Frist. Das gilt auch für überfällige und erledigte Aufgaben.</p>
