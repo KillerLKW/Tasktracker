@@ -3205,6 +3205,23 @@ function canApplyDrive() {
   return Date.now() >= quickSubtaskTouchUntil && !quickSubtaskSaving && !weekTaskDrag && !!driveLink && trackerDrive.session?.accountId === driveLink.accountId && trackerDrive.config?.clientId === driveLink.clientId &&
     canChangeFile() && !taskDialog.open && !optionsDialog.open && !semesterDialog.open && !syncConflictDialog.open && !document.querySelector('.project-menu-row.is-dragging');
 }
+async function rememberDriveUpload(link, snapshot) {
+  // A verified upload can finish after a newer local save. Preserve that save,
+  // but remember the uploaded local ancestor so it cannot conflict with itself.
+  // Wait only for local persistence; network transfer never locks the timer.
+  while (driveLink === link && !canChangeFile()) await new Promise(resolve => setTimeout(resolve, 25));
+  if (driveLink !== link) return;
+  setFileBusy(true);
+  try {
+    const nextLink = { ...link, base: structuredClone(snapshot) };
+    // Keep the previous ETag intentionally: even after a reload Drive must be
+    // fetched again to reconcile independent remote fields from the upload.
+    const cached = await taskStorage.saveDriveCache(driveCache(fileDocument, nextLink), link.cacheVersion);
+    nextLink.cacheVersion = cached.cacheVersion;
+    driveLink = nextLink;
+    fileDirty = true; driveConflict = false; driveMessage = ''; driveNextSync = 0;
+  } finally { setFileBusy(false); }
+}
 async function syncDriveTracker(resolveConflicts = false) {
   if (driveSyncBusy || driveBusy || !canApplyDrive() || (driveConflict && !resolveConflicts)) return;
   driveSyncBusy = true; driveNextSync = Date.now() + 3000; updateDriveUI();
@@ -3233,8 +3250,13 @@ async function syncDriveTracker(resolveConflicts = false) {
       if (!merged) return;
     }
     let saved = remote;
-    if (!trackerMerge.equal(merged, remote.document)) saved = await trackerDrive.put(driveLink.fileId, merged, remote.etag);
-    if (!canApplyDrive() || driveLink.scope !== scope || !trackerMerge.equal(fileDocument, snapshot)) return;
+    const uploadLink = driveLink;
+    const uploaded = !trackerMerge.equal(merged, remote.document);
+    if (uploaded) saved = await trackerDrive.put(uploadLink.fileId, merged, remote.etag);
+    if (!canApplyDrive() || driveLink !== uploadLink || !trackerMerge.equal(fileDocument, snapshot)) {
+      if (uploaded) await rememberDriveUpload(uploadLink, snapshot);
+      return;
+    }
     setFileBusy(true);
     try { await applyDriveRecord(saved); } finally { setFileBusy(false); }
     document.querySelector('#drive-error').hidden = true;
