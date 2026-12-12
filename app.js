@@ -193,14 +193,17 @@ const homeGrid = document.querySelector(".home-grid");
 const homeSections = [...homeGrid.children];
 const homeColumns = [document.createElement("div"), document.createElement("div")];
 homeColumns.forEach(column => { column.className = "home-column"; });
-let homeUsesColumns = false;
+let homeColumnArrangement = "";
 function updateHomeColumns() {
   if (!homeGrid.getClientRects().length) return;
   const wide = getComputedStyle(homeGrid).gridTemplateColumns.split(" ").length === 2;
-  if (wide === homeUsesColumns) return;
-  homeUsesColumns = wide;
+  const visible = homeSections.filter(section => !section.hidden);
+  const arrangement = JSON.stringify([wide, ...visible.map(section => section.getAttribute("aria-labelledby"))]);
+  if (arrangement === homeColumnArrangement) return;
+  homeColumnArrangement = arrangement;
   if (wide) {
-    homeSections.forEach((section, index) => homeColumns[index % 2].append(section));
+    homeColumns.forEach((column, index) => column.replaceChildren(...visible.filter((_, position) => position % 2 === index)));
+    homeColumns[0].append(...homeSections.filter(section => section.hidden));
     homeGrid.replaceChildren(...homeColumns);
   } else homeGrid.replaceChildren(...homeSections);
 }
@@ -514,8 +517,9 @@ function renderHomeTasks(items, now = new Date()) {
       : name === "undated" ? "Keine Aufgaben ohne Termin." : "Keine kommenden Aufgaben.";
     document.querySelector(`#${name}-count`).textContent = active ? `${list.length} / ${allGroups[name].length}` : String(list.length);
     container.closest(".task-section").hidden = activeView !== "home" || filterStatus.value === "done" ||
-      (name === "undated" && allGroups.undated.length === 0);
+      list.length === 0;
   }
+  updateHomeColumns();
   return { visible, total, active };
 }
 
@@ -524,6 +528,7 @@ let homeRefreshTimer;
 function refreshHomeTasks() {
   clearTimeout(homeRefreshTimer);
   updateSearchToggle();
+  document.querySelector("#home-empty").hidden = true;
   document.querySelector("#home-layout").hidden = activeView !== "home" || filterStatus.value === "done";
   const now = new Date();
   const activeFilters = activeView === "trash" ? 0 : Number(filterStatus.value !== (activeView === "week" ? "all" : "open")) +
@@ -538,12 +543,17 @@ function refreshHomeTasks() {
       const total = (status === "done" ? 0 : open.total) + done.total;
       document.querySelector("#filter-summary").textContent = open.active || status !== "open"
         ? `${visible} von ${total} Aufgaben angezeigt` : "";
+      const empty = document.querySelector("#home-empty");
+      empty.hidden = visible > 0;
+      empty.textContent = !tasks.some(task => !task.deletedAt) ? "Noch keine Aufgaben vorhanden."
+        : open.active ? "Keine Aufgaben passen zu diesen Filtern."
+        : status === "done" ? "Keine erledigten Aufgaben." : status === "open" ? "Keine offenen Aufgaben." : "Keine Aufgaben.";
     }
     if (activeView === "trash") renderTrashTasks();
     renderTimePanel();
     if (activeView === "week") { updateWeekRange(); renderWeekTasks(now); }
   }
-  document.querySelector("#completed-section").hidden = activeView !== "home" || filterStatus.value === "open";
+  document.querySelector("#completed-section").hidden = activeView !== "home" || filterStatus.value === "open" || !document.querySelector("#completed-list").children.length;
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   homeRefreshTimer = setTimeout(refreshHomeTasks, midnight.getTime() - now.getTime() + 100);
 }

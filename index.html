@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="styles.css?v=smaller-home-layout-1">
     <script src="storage.js?v=unassigned-project-order-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=unified-home-layout-1" defer></script>
+    <script src="app.js?v=hide-empty-home-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -310,6 +310,7 @@
         <div class="empty-state" id="undated-empty"><p>Keine Aufgaben ohne Termin.</p></div>
       </section>
       </div></div>
+      <p class="filter-summary" id="home-empty" role="status" hidden></p>
       <section class="overview" id="completed-section" aria-labelledby="completed-title" hidden>
         <div class="section-heading"><div><h2 id="completed-title">Erledigt <span class="task-count" id="completed-count">0</span></h2><p class="section-description">Neueste Abschlüsse zuerst · Ältere Aufgaben ohne Abschlussdatum bleiben erhalten.</p></div></div>
         <ul class="task-list" id="completed-list" aria-labelledby="completed-title"></ul>
