@@ -418,7 +418,15 @@ function renderHomeTasks(items, now = new Date()) {
   const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   for (const [name, list] of Object.entries(groups)) {
     const container = document.querySelector(`#${name}-list`);
-    const rows = list.map(task => {
+    const projects = new Map();
+    for (const task of list) {
+      const key = projectKey(task);
+      if (!projects.has(key)) projects.set(key, { name: (task.project || "").trim() || "Ohne Projekt", tasks: [] });
+      projects.get(key).tasks.push(task);
+    }
+    const order = projectSortOrder();
+    const projectGroups = [...projects].sort(([aKey, a], [bKey, b]) => compareProjectEntries([aKey, a.name], [bKey, b.name], order));
+    const makeRow = task => {
       const row = document.createElement("li");
       row.className = "task-row";
       const title = createTaskOptionsButton(task);
@@ -446,8 +454,19 @@ function renderHomeTasks(items, now = new Date()) {
       row.append(summary, createTimeButton(task));
       bindTaskOptionsRow(row, task);
       return row;
-    });
-    container.replaceChildren(...rows);
+    };
+    container.replaceChildren(...projectGroups.map(([key, project], index) => {
+      const group = document.createElement("li"); group.className = "home-project-group"; group.dataset.projectKey = key;
+      const heading = document.createElement("h3"); heading.className = "home-project-heading"; heading.id = `${name}-project-${index}`;
+      const label = document.createElement("span"); label.textContent = project.name;
+      const count = document.createElement("span"); count.className = "task-count"; count.textContent = String(project.tasks.length);
+      heading.append(label, count);
+      const projectList = document.createElement("ul"); projectList.className = "task-list home-project-tasks";
+      projectList.setAttribute("aria-labelledby", heading.id);
+      projectList.replaceChildren(...project.tasks.map(makeRow));
+      group.append(heading, projectList);
+      return group;
+    }));
     const section = container.closest(".task-section");
     let showAll = section.querySelector(".home-show-all");
     if (!showAll) {
@@ -460,7 +479,7 @@ function renderHomeTasks(items, now = new Date()) {
       });
       container.after(showAll);
     }
-    showAll.hidden = list.length <= 4;
+    showAll.hidden = !projectGroups.some(([, project]) => project.tasks.length > 4);
     showAll.setAttribute("aria-expanded", String(section.classList.contains("is-expanded")));
     showAll.textContent = section.classList.contains("is-expanded") ? "Weniger anzeigen" : `Alle ${list.length} anzeigen`;
     container.hidden = list.length === 0;

@@ -280,13 +280,18 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .home-column { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .home-grid .task-section { min-width: 0; margin: 0; }
 .home-grid .task-summary { min-width: 0; }
+.home-project-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 14px 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.home-project-heading > span:first-child { min-width: 0; }
+.home-project-heading .task-count { flex-shrink: 0; margin: 0; }
+.home-project-group + .home-project-group { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 4px; }
+.home-project-tasks { padding-bottom: 2px; }
 .home-show-all { display: none; }
 /* Two readable task columns must fit inside the content area, including the sidebar. */
 @container home (min-width: 56rem) {
   .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
   .home-grid .section-heading { padding: 18px; }
   .home-grid .section-description { line-height: 1.5; }
-  .home-grid .task-section:not(.is-expanded) .task-list > :nth-child(n + 5) { display: none; }
+  .home-grid .task-section:not(.is-expanded) .home-project-tasks > :nth-child(n + 5) { display: none; }
   .home-grid .home-show-all { display: inline-flex; margin: 4px 12px 12px; }
   .home-grid .empty-state { min-height: 100px; padding: 24px 18px; }
   .home-grid .task-card { gap: 8px; padding: 12px; }
