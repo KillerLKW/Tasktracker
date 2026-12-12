@@ -1338,6 +1338,8 @@ function updateView() {
   activeView = location.hash === "#papierkorb" ? "trash" : location.hash === "#einstellungen" ? "settings" : location.hash === "#zeiterfassung" ? "time" : location.hash === "#woche" ? "week" : "home";
   document.querySelector(".welcome").classList.toggle("is-home-heading", ["home", "week"].includes(activeView));
   document.querySelector(".page").classList.toggle("is-week-view", activeView === "week");
+  document.querySelector(".page").classList.toggle("is-home-view", activeView === "home");
+  document.body.classList.toggle("is-home-page", activeView === "home");
   if (["home", "week"].includes(activeView)) document.querySelector(".heading-controls").insertBefore(filterSection, document.querySelector("#new-task"));
   else filterPosition.after(filterSection);
   filterStatus.value = viewStatusFilters[activeView] || "open";

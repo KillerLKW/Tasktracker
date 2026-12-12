@@ -292,17 +292,6 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .home-project-tasks { padding-bottom: 2px; }
 .home-preview-setting { display: grid; gap: 8px; margin-top: 16px; font-size: 14px; }
 .home-preview-setting select { width: min(100%, 240px); min-height: 44px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; color: inherit; background: var(--surface); }
-/* Stay single-column once the sidebar collapses; its freed space must not switch tiles back. */
-@media (width >= 1000px) {
-@container home (min-width: 56rem) {
-  .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-  .home-grid .section-heading { padding: 18px; }
-  .home-grid .section-description { line-height: 1.5; }
-  .home-grid .empty-state { min-height: 100px; padding: 24px 18px; }
-  .home-grid .task-card { gap: 8px; padding: 12px; }
-  .home-grid .task-time-button { padding: 8px; font-size: 12px; }
-}
-}
 .section-description { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .task-count { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 6px; background: var(--surface-soft); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .task-list { list-style: none; margin: 0; padding: 0; }
@@ -671,4 +660,45 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .editor-footer { padding: 10px 14px max(12px, env(safe-area-inset-bottom)); }
   .editor-footer .dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .editor-footer .dialog-actions .button { margin: 0; min-width: 0; font-size: 12px; padding: 9px 6px; }
+}
+
+/* Home has one coordinated layout change, shared with the sidebar at 1000px.
+   Keep card geometry stable instead of inheriting the older 600/760px layouts. */
+body.is-home-page .header-inner { min-height: 80px; padding: 16px 24px; gap: 12px; flex-wrap: nowrap; }
+body.is-home-page .brand { font-size: 21px; gap: 10px; }
+body.is-home-page .brand-logo { width: 40px; height: 40px; }
+body.is-home-page .sync-status { font-size: 14px; min-width: 0; }
+body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page.is-home-view { padding: 20px; --page-inset-top: 20px; }
+.page.is-home-view .welcome { margin-bottom: 16px; }
+.page.is-home-view .heading-controls { grid-template-columns: minmax(0, 1fr) 44px auto auto; gap: 12px; }
+.page.is-home-view h1 { grid-column: 1; grid-row: 1; font-size: 23px; }
+.page.is-home-view #new-task { grid-column: 4; grid-row: 1; justify-self: end; padding: 10px 16px; }
+.page.is-home-view .search-toggle { grid-column: 2; grid-row: 1; }
+.page.is-home-view .filter-bar .filter-toggle { grid-column: 3; grid-row: 1; }
+.page.is-home-view .filter-bar .filter-search { grid-row: 2; }
+.page.is-home-view .filters-expanded .filter-options { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+.page.is-home-view .filter-bar input, .page.is-home-view .filter-bar select { font-size: 16px; }
+.page.is-home-view .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.page.is-home-view .section-heading { padding: 18px; }
+.page.is-home-view .section-description { line-height: 1.5; }
+.page.is-home-view .empty-state { min-height: 100px; padding: 24px 18px; }
+.page.is-home-view .task-card { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 8px 12px; padding: 12px; }
+.page.is-home-view .task-card .task-summary { grid-column: 1; }
+.page.is-home-view .task-card .task-time-button { grid-column: 2; padding: 8px; font-size: 12px; margin-top: 0; }
+@media (width < 1000px) {
+  body.is-home-page .header-inner { min-height: 60px; padding: 8px 14px; }
+  body.is-home-page .brand { font-size: 19px; gap: 7px; }
+  body.is-home-page .brand-logo { width: 32px; height: 32px; }
+  body.is-home-page .header-brand { flex-shrink: 0; gap: 8px; }
+  body.is-home-page .sync-status { font-size: 12px; }
+  .page.is-home-view { padding: 14px; --page-inset-top: 14px; }
+  .page.is-home-view .home-grid { grid-template-columns: minmax(0, 1fr); }
+  .page.is-home-view .heading-controls { grid-template-columns: minmax(0, 1fr) 44px auto; }
+  .page.is-home-view h1 { grid-column: 1 / -1; grid-row: 1; font-size: 21px; }
+  .page.is-home-view #new-task { grid-column: 1; grid-row: 2; justify-self: start; padding-inline: 12px; }
+  .page.is-home-view .search-toggle { grid-column: 2; grid-row: 2; }
+  .page.is-home-view .filter-bar .filter-toggle { grid-column: 3; grid-row: 2; }
+  .page.is-home-view .filter-bar .filter-search { grid-row: 3; }
+  .page.is-home-view .filters-expanded .filter-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
