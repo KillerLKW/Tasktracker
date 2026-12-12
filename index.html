@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=popup-no-horizontal-scroll-1">
+    <link rel="stylesheet" href="styles.css?v=centered-icons-1">
     <script src="storage.js?v=unassigned-project-order-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=popup-task-editor-2" defer></script>
+    <script src="app.js?v=centered-icons-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -327,9 +327,9 @@
       <section class="week-view" id="week-view" aria-label="Aufgaben nach Woche und Projekt" hidden>
         <div class="week-toolbar">
           <div class="week-navigation">
-            <button class="icon-button" id="previous-week" type="button" aria-label="Vorheriger Zeitraum">←</button>
+            <button class="icon-button" id="previous-week" type="button" aria-label="Vorheriger Zeitraum"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
             <h2 id="week-range" aria-live="polite"></h2>
-            <button class="icon-button" id="next-week" type="button" aria-label="Nächster Zeitraum">→</button>
+            <button class="icon-button" id="next-week" type="button" aria-label="Nächster Zeitraum"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
             <button class="button" id="week-density" type="button" aria-pressed="false" aria-controls="week-board">Details</button>
           </div>
           <div class="week-options">
@@ -386,7 +386,7 @@
     </dialog>
     <dialog class="task-dialog task-options-dialog" id="task-options" aria-labelledby="task-options-title">
       <form id="task-options-form" class="editor-layout">
-        <div class="dialog-heading"><h2 id="task-options-title">Aufgabe bearbeiten</h2><button class="icon-button" id="options-close" type="button" aria-label="Schließen">×</button></div>
+        <div class="dialog-heading"><h2 id="task-options-title">Aufgabe bearbeiten</h2><button class="icon-button" id="options-close" type="button" aria-label="Schließen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
         <div class="editor-content">
           <div class="editor-draft" id="options-editor-draft" hidden></div>
           <section class="editor-section editor-summary" aria-label="Titel und Termine">
@@ -439,7 +439,7 @@
       <form id="task-form"><div class="editor-draft" id="task-editor-draft" hidden></div>
         <div class="dialog-heading">
           <h2 id="task-dialog-title">Neue Aufgabe</h2>
-          <button class="icon-button" id="close-task" type="button" aria-label="Schließen">×</button>
+          <button class="icon-button" id="close-task" type="button" aria-label="Schließen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
         <label for="task-title">Titel</label>
         <input id="task-title" name="title" type="text" maxlength="300" required autofocus autocomplete="off">

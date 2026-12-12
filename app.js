@@ -2433,7 +2433,8 @@ function renderOptionsChecklist() {
     text.required = true; text.maxLength = 2000; text.placeholder = "Was ist zu tun?";
     text.setAttribute("aria-label", "Unteraufgabe " + (index + 1));
     text.addEventListener("input", () => { item.text = text.value; text.setCustomValidity(""); });
-    const remove = document.createElement("button"); remove.type = "button"; remove.className = "icon-button"; remove.textContent = "×";
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "icon-button";
+    remove.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
     remove.setAttribute("aria-label", "Unteraufgabe " + (index + 1) + " entfernen");
     remove.addEventListener("click", () => {
       optionsChecklist.splice(index, 1); renderOptionsChecklist();

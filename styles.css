@@ -114,6 +114,8 @@ img { display: block; max-width: 100%; }
   cursor: pointer;
 }
 .icon-button:hover { background: var(--hover); }
+.icon-button { line-height: 1; }
+.icon-button > svg { display: block; flex-shrink: 0; }
 .icon-button:focus-visible, .menu-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .menu-toggle, .menu-close { display: none; }
 .side-menu {
