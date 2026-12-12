@@ -421,6 +421,7 @@ try {
 const homePreviewSelect = document.querySelector("#home-project-preview");
 homePreviewSelect.value = String(homeProjectPreview);
 const expandedHomeProjects = new Set();
+const quickSubtaskExpansion = new Set();
 function updateHomeProjectPreview(group, expanded) {
   group.querySelector(".home-project-toggle").setAttribute("aria-expanded", String(expanded));
   const list = group.querySelector(".home-project-tasks");
@@ -478,7 +479,7 @@ function renderHomeTasks(items, now = new Date()) {
       const summary = document.createElement("div"); summary.className = "task-summary";
       const heading = document.createElement("div"); heading.className = "task-completion-heading";
       heading.append(createCompletionCheckbox(task), title);
-      summary.append(heading, dates, createTaskProgress(task));
+      summary.append(heading, dates, createTaskCardExtras(task));
       row.classList.add('task-card');
       row.classList.toggle('is-overdue', isWeekTaskOverdue(task, localDateKey(now)));
       const timeButton = createTimeButton(task);
@@ -851,7 +852,7 @@ function createWeekTaskCard(task, now, dateFormat) {
       }
   footer.append(dates);
   if (!task.completed) footer.append(createTimeButton(task));
-      row.append(footer, createTaskProgress(task));
+      row.append(footer, createTaskCardExtras(task));
   bindTaskOptionsRow(row, task);
   return row;
 }
@@ -2515,6 +2516,72 @@ document.querySelector("#options-delete").addEventListener("click", async () => 
   }
 });
 
+
+function createTaskCardExtras(task) {
+  const fragment = document.createDocumentFragment();
+  const raw = fileDocument ? fileDocument.tasks.find(item => item.id === task.id) : task;
+  if (!raw || !taskDetails.valid(raw) || !Array.isArray(task.checklist) || !task.checklist.length) return createTaskProgress(task);
+  if (taskProgress.mode(task) !== "checklist") fragment.append(createTaskProgress(task));
+  const sourceDocument = fileDocument;
+  const expected = { ...taskDetails.values(raw), completed: task.completed };
+  if (sourceDocument) expected.projectId = raw.projectId || ""; else expected.project = raw.project || "";
+  const expansionKey = JSON.stringify([activeView, sourceDocument?.id || sourceDocument?.name || "browser", task.id]);
+  const details = document.createElement("details"); details.className = "quick-subtasks"; details.dataset.taskId = task.id;
+  details.open = quickSubtaskExpansion.has(expansionKey);
+  details.addEventListener("toggle", () => {
+    if (!details.isConnected) return;
+    if (details.open) quickSubtaskExpansion.add(expansionKey); else quickSubtaskExpansion.delete(expansionKey);
+  });
+  details.addEventListener("click", event => event.stopPropagation());
+  const summary = document.createElement("summary");
+  summary.textContent = `Unteraufgaben ${task.checklist.filter(item => item.done).length}/${task.checklist.length}`;
+  details.append(summary);
+  const list = document.createElement("ul"); list.className = "quick-subtask-list";
+  for (const item of task.checklist) {
+    const row = document.createElement("li"), label = document.createElement("label"), checkbox = document.createElement("input");
+    checkbox.type = "checkbox"; checkbox.className = "quick-subtask-check"; checkbox.checked = item.done;
+    checkbox.dataset.taskId = task.id; checkbox.dataset.subtaskId = item.id;
+    checkbox.disabled = task.completed || savingTask || fileBusy || trackerDraftPending() || !canChangeFile();
+    checkbox.addEventListener("change", () => saveQuickSubtask(task.id, item.id, checkbox.checked, expected, sourceDocument));
+    const text = document.createElement("span"); text.textContent = item.text;
+    label.append(checkbox, text); row.append(label); list.append(row);
+  }
+  const edit = document.createElement("button"); edit.type = "button"; edit.className = "quick-subtask-edit";
+  edit.textContent = "Bearbeiten / hinzufügen";
+  edit.disabled = savingTask || fileBusy || trackerDraftPending();
+  edit.addEventListener("click", () => {
+    openTaskOptions(task.id);
+    if (optionsDialog.open) document.querySelector("#options-add-subtask").focus();
+  });
+  details.append(list, edit); fragment.append(details); return fragment;
+}
+async function saveQuickSubtask(id, subtaskId, done, expected, sourceDocument) {
+  if (!tasksLoaded || savingTask || fileBusy || trackerDraftPending() || !canChangeFile()) { refreshHomeTasks(); return; }
+  savingTask = true; updateFileStatus();
+  document.querySelectorAll(".quick-subtask-check").forEach(input => { input.disabled = true; });
+  document.querySelector("#file-error").hidden = true;
+  try {
+    if (sourceDocument !== fileDocument) throw new Error("Der geöffnete Tracker wurde inzwischen gewechselt.");
+    if (expected.completed) throw new Error("Bitte die Aufgabe zuerst wieder öffnen.");
+    const details = taskDetails.values(expected);
+    const item = details.checklist.find(item => item.id === subtaskId);
+    if (!item) throw new Error("Die Unteraufgabe wurde inzwischen geändert.");
+    item.done = done;
+    if (fileDocument) {
+      const next = trackerFiles.updateDetails(fileDocument, id, expected, details);
+      await saveWorkingDraft(next);
+      if (completionUndo?.document === fileDocument) completionUndo.document = next;
+      fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
+    } else {
+      await taskStorage.updateDetails(id, expected, details, currentSemester());
+      tasks = await taskStorage.load();
+    }
+  } catch (error) { showFileError(error); }
+  finally {
+    savingTask = false; updateFileStatus(); refreshHomeTasks();
+    [...document.querySelectorAll(".quick-subtask-check")].find(input => input.dataset.taskId === id && input.dataset.subtaskId === subtaskId)?.focus({ preventScroll: true });
+  }
+}
 
 function createTaskProgress(task, { detailed = false } = {}) {
   const value = taskProgress.value(task), mode = taskProgress.mode(task);

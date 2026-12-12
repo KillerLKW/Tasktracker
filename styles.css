@@ -292,6 +292,15 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .home-project-tasks { padding-bottom: 2px; }
 .home-preview-setting { display: grid; gap: 8px; margin-top: 16px; font-size: 14px; }
 .home-preview-setting select { width: min(100%, 240px); min-height: 44px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; color: inherit; background: var(--surface); }
+.quick-subtasks { min-width: 0; margin-top: 4px; font-size: 12px; }
+.quick-subtasks > summary { min-height: 36px; padding-block: 8px; color: var(--accent); font-weight: 600; cursor: pointer; }
+.quick-subtasks > summary:focus-visible, .quick-subtask-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.quick-subtask-list { list-style: none; margin: 0; padding: 0; }
+.quick-subtask-list label { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding: 10px 0; cursor: pointer; }
+.quick-subtask-check { flex: 0 0 18px; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
+.quick-subtask-list span { min-width: 0; overflow-wrap: anywhere; }
+.quick-subtask-check:checked + span { text-decoration: line-through; color: var(--muted); }
+.quick-subtask-edit { min-height: 36px; padding: 6px 0; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
 .section-description { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .task-count { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 6px; background: var(--surface-soft); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .task-list { list-style: none; margin: 0; padding: 0; }
