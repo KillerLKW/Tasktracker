@@ -699,8 +699,9 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 .page.is-home-view .section-description { display: none; }
 .page.is-home-view .empty-state { min-height: 100px; padding: 24px 18px; }
 .page.is-home-view .home-project-group + .home-project-group { margin: 0; padding: 0; }
-.page.is-home-view .home-project-toggle { padding: 6px 12px; }
-.page.is-home-view .task-card { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 4px 8px; padding: 8px; }
+.page.is-home-view .home-project-toggle { padding: 8px 12px; }
+.page.is-home-view .home-project-tasks { display: grid; gap: 8px; padding: 8px; }
+.page.is-home-view .task-card { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 0; padding: 8px; }
 .page.is-home-view .task-card .task-summary { grid-column: 1; }
 .page.is-home-view .task-card .task-title { font-size: 14px; }
 .page.is-home-view .task-completion-heading { gap: 8px; }
