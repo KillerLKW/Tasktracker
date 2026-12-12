@@ -662,7 +662,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .editor-footer .dialog-actions .button { margin: 0; min-width: 0; font-size: 12px; padding: 9px 6px; }
 }
 
-/* Home has one coordinated layout change, shared with the sidebar at 1000px.
+/* Home has one coordinated layout change at 760px.
    Keep card geometry stable instead of inheriting the older 600/760px layouts. */
 body.is-home-page .header-inner { min-height: 80px; padding: 16px 24px; gap: 12px; flex-wrap: nowrap; }
 body.is-home-page .brand { font-size: 21px; gap: 10px; }
@@ -686,7 +686,7 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 .page.is-home-view .task-card { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 8px 12px; padding: 12px; }
 .page.is-home-view .task-card .task-summary { grid-column: 1; }
 .page.is-home-view .task-card .task-time-button { grid-column: 2; padding: 8px; font-size: 12px; margin-top: 0; }
-@media (width < 1000px) {
+@media (width < 760px) {
   body.is-home-page .header-inner { min-height: 60px; padding: 8px 14px; }
   body.is-home-page .brand { font-size: 19px; gap: 7px; }
   body.is-home-page .brand-logo { width: 32px; height: 32px; }
