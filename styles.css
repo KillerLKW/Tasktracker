@@ -881,3 +881,18 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
   .time-focus-card, .time-task-card { padding: 20px; }
   #time-view.is-pomodoro .time-display { width: 252px; }
 }
+
+/* Nested cards follow the same inset: 16px outside, 8px inside an 8px gap. */
+.page.is-home-view .task-section.overview { --section-tint: var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--surface) 96%, var(--section-tint)); border-color: color-mix(in srgb, var(--border) 80%, var(--section-tint)); }
+.page.is-home-view .task-section[aria-labelledby="today-title"] { --section-tint: #3157d5; }
+.page.is-home-view .task-section[aria-labelledby="overdue-title"] { --section-tint: #b04a4a; }
+.page.is-home-view .task-section[aria-labelledby="upcoming-title"] { --section-tint: #8062ad; }
+.page.is-home-view .task-section[aria-labelledby="undated-title"] { --section-tint: #437e69; }
+.page.is-home-view .task-section .section-heading { background: color-mix(in srgb, var(--surface) 92%, var(--section-tint)); }
+.page.is-home-view .task-section .task-count { background: color-mix(in srgb, var(--surface) 88%, var(--section-tint)); }
+.page.is-home-view .task-section .home-project-toggle:hover { background: color-mix(in srgb, var(--surface) 90%, var(--section-tint)); }
+.page.is-home-view .task-section .task-card { border-radius: 8px; background: var(--surface); }
+.page.is-home-view .task-card.is-overdue { background: color-mix(in srgb, var(--surface) 35%, var(--danger-bg)); }
+.page.is-home-view .task-card .quick-subtasks > summary,
+.page.is-home-view .task-card .quick-subtask-list label,
+.page.is-home-view .task-card .task-time-button { border-radius: 8px; }
