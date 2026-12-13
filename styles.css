@@ -839,7 +839,7 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 #time-task { display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 48px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: 12px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface); contain: paint; text-overflow: ellipsis; }
 .time-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .time-focus-card, .time-task-card { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-#time-view .time-display { position: relative; display: grid; place-items: center; padding: 0; margin: 0 auto 16px; min-height: 120px; }
+#time-view .time-display { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: normal; place-items: center; padding: 0; margin: 0 auto 16px; min-height: 120px; }
 .time-ring { display: none; width: 100%; height: auto; overflow: visible; }
 .time-ring circle { fill: none; stroke-width: 5; }
 .time-ring-track { stroke: var(--surface-alt); }
@@ -885,7 +885,7 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 /* Nested surfaces share one measured inset, including the enclosing border.
    control radius 4 + inset 8 + border 1 = task radius 13;
    task radius 13 + inset 8 + border 1 = group radius 22. */
-.page {
+:root {
   --box-inset: 8px;
   --box-border: 1px;
   --box-control-radius: 4px;
@@ -942,3 +942,69 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 .page.is-week-view .mobile-week .week-task-list { padding: 0; }
 .page.is-week-view .mobile-week.is-current-week .mobile-week-heading,
 .page.is-week-view .mobile-week .week-toggle-all { border-radius: var(--box-task-radius); }
+
+/* Reserve the scroll track so expanding details changes height, never columns. */
+.page { scrollbar-gutter: stable; }
+@supports not (scrollbar-gutter: stable) { .page { overflow-y: scroll; } }
+.home-layout, .home-grid, .home-column { width: 100%; min-width: 0; }
+
+/* The same radius equation applies to every bordered surface in the app. */
+.settings-card {
+  --settings-inset: 16px;
+  padding: var(--settings-inset);
+  border-radius: calc(var(--box-task-radius) + var(--settings-inset) + var(--box-border));
+}
+.settings-card :is(.button, input:not([type=checkbox]):not([type=radio]), select, .theme-choice) { border-radius: var(--box-task-radius); }
+.settings-card .theme-choice { padding: var(--box-inset); }
+.settings-card .theme-choice:has(input:checked) { padding: calc(var(--box-inset) - 1px); }
+.settings-card .theme-preview { border-radius: var(--box-control-radius); }
+
+#time-view .time-mode-tabs { border-radius: calc(var(--box-control-radius) + 4px + var(--box-border)); }
+#time-view .time-mode-tabs button { border-radius: var(--box-control-radius); }
+#time-view .time-focus-card, #time-view .time-task-card {
+  --timer-inset: 16px;
+  padding: var(--timer-inset);
+  border-radius: calc(var(--box-control-radius) + var(--timer-inset) + var(--box-border));
+}
+#time-view .time-actions .button, #time-view #time-edit-task,
+#time-view #time-task-extras .quick-subtask-list label { border-radius: var(--box-control-radius); }
+@container timer-workspace (min-width: 720px) {
+  #time-view .time-focus-card, #time-view .time-task-card { --timer-inset: 20px; }
+}
+
+.page:is(.is-home-view, .is-week-view) .heading-controls .filter-options { --filter-inset: 12px; padding: var(--filter-inset); border-radius: calc(var(--box-control-radius) + var(--filter-inset) + var(--box-border)); }
+.page .heading-controls .filter-options :is(input, select, .button) { border-radius: var(--box-control-radius); }
+.page.is-week-view .week-settings .week-options { border-radius: calc(var(--box-control-radius) + 12px + var(--box-border)); }
+.page.is-week-view .week-settings .week-options select { border-radius: var(--box-control-radius); }
+
+.task-dialog:not(#task-options) {
+  --dialog-inset: 24px;
+  --dialog-child-radius: var(--box-control-radius);
+  padding: var(--dialog-inset);
+  border-radius: calc(var(--dialog-child-radius) + var(--dialog-inset) + var(--box-border));
+}
+.task-dialog:not(#task-options) :is(input:not([type=checkbox]):not([type=radio]), select, textarea, .button, .icon-button) { border-radius: var(--dialog-child-radius); }
+@media (max-width: 760px) { .task-dialog:not(#task-options) { --dialog-inset: 16px; } }
+.task-dialog#sync-conflicts { --dialog-child-radius: var(--box-task-radius); }
+#sync-conflicts fieldset { padding: var(--box-inset); border-radius: var(--box-task-radius); }
+#sync-conflicts .sync-conflict-choice { border-radius: var(--box-control-radius); }
+
+#task-options {
+  --editor-inset: 14px;
+  --editor-section-radius: calc(var(--box-control-radius) + var(--editor-inset));
+  border-radius: calc(var(--editor-section-radius) + var(--editor-inset) + var(--box-border));
+}
+#task-options .editor-content { padding-inline: var(--editor-inset); }
+#task-options .editor-section, #task-options .editor-notes, #task-options .editor-work > section { padding: var(--editor-inset); border-radius: var(--editor-section-radius); }
+#task-options .editor-work { padding: 0; border-radius: 0; }
+#task-options :is(.editor-section, .editor-notes) :is(input:not([type=checkbox]), select, textarea, .button, .options-subtask, .icon-button) { border-radius: var(--box-control-radius); }
+#task-options .dialog-heading > .icon-button, #task-options .editor-footer .dialog-actions > .button,
+#task-options .editor-actions-menu > summary { border-radius: var(--editor-section-radius); }
+.editor-actions-panel { border-radius: calc(var(--box-control-radius) + 6px + var(--box-border)); }
+#task-options .editor-actions-panel .button { border-radius: var(--box-control-radius); }
+#task-options .editor-draft { padding: calc(var(--editor-inset) - 1px); border-radius: var(--editor-section-radius); }
+#task-options .editor-draft .button { border-radius: var(--box-control-radius); }
+@media (max-width: 360px) {
+  .page.is-home-view .heading-controls { column-gap: 8px; }
+  .page.is-home-view #new-task { padding-inline: 10px; white-space: nowrap; }
+}
