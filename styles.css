@@ -906,3 +906,16 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 .page.is-week-view .week-task .quick-subtask-list label,
 .page.is-week-view .week-task .task-time-button,
 .page.is-week-view .mobile-week.is-current-week .mobile-week-heading { border-radius: 8px; }
+
+/* Subtask controls sit inside an 8px task card with smaller, matching corners. */
+.page.is-home-view .task-card { row-gap: 8px; }
+.page.is-home-view .task-card > .quick-subtasks { margin-top: 0; }
+.page.is-week-view .week-task > .quick-subtasks { margin-top: 8px; }
+.page.is-home-view .task-card .quick-subtasks > summary,
+.page.is-week-view .week-task .quick-subtasks > summary { border-radius: 4px; padding: 8px; }
+.page.is-home-view .task-card .quick-subtask-list,
+.page.is-week-view .week-task .quick-subtask-list { display: grid; gap: 6px; margin-top: 8px; }
+.page.is-home-view .task-card .quick-subtask-list label,
+.page.is-week-view .week-task .quick-subtask-list label { margin-top: 0; padding: 8px; border-radius: 4px; }
+.page.is-home-view .task-card .quick-subtask-edit,
+.page.is-week-view .week-task .quick-subtask-edit { margin-top: 6px; padding-inline: 8px; }
