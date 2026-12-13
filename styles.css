@@ -896,3 +896,13 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
 .page.is-home-view .task-card .quick-subtasks > summary,
 .page.is-home-view .task-card .quick-subtask-list label,
 .page.is-home-view .task-card .task-time-button { border-radius: 8px; }
+
+/* Apply the same outer/inner corner hierarchy to both week layouts. */
+.page.is-week-view .week-board:not(.is-stacked),
+.page.is-week-view .week-view .mobile-week { border-radius: 16px; }
+.page.is-week-view .week-view .week-task,
+.page.is-week-view .week-view.is-mobile-layout .mobile-week .week-task,
+.page.is-week-view .week-task .quick-subtasks > summary,
+.page.is-week-view .week-task .quick-subtask-list label,
+.page.is-week-view .week-task .task-time-button,
+.page.is-week-view .mobile-week.is-current-week .mobile-week-heading { border-radius: 8px; }
