@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=global-nested-radii-1">
-    <script src="storage.js?v=unassigned-project-order-1" defer></script>
+    <link rel="stylesheet" href="styles.css?v=custom-pomodoro-1">
+    <script src="storage.js?v=custom-pomodoro-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=global-nested-radii-1" defer></script>
+    <script src="app.js?v=custom-pomodoro-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -217,6 +217,20 @@
             <div class="time-actions"><button class="button button-primary" id="time-toggle" type="button">Starten</button><button class="button" id="time-stop" type="button">Beenden</button></div>
             <ol class="time-phases" aria-label="Pomodoro-Phasen" hidden><li data-phase="focus">Fokus<span>25 min</span></li><li data-phase="short">Pause<span>5 min</span></li><li data-phase="long">Lange Pause<span>15 min</span></li></ol>
             <p class="time-phase-hint" id="time-phase-hint" hidden>Jede Phase wird von dir gestartet.</p>
+            <details class="time-pomodoro-settings" id="time-pomodoro-settings" hidden>
+              <summary>Pomodoro einstellen</summary>
+              <form id="time-config-form">
+                <div class="time-config-fields">
+                  <label for="time-config-focus">Fokus (Minuten)<input id="time-config-focus" name="focus" type="number" min="1" max="180" step="1" value="25" required inputmode="numeric"></label>
+                  <label for="time-config-short">Kurze Pause (Minuten)<input id="time-config-short" name="short" type="number" min="1" max="180" step="1" value="5" required inputmode="numeric"></label>
+                  <label for="time-config-long">Lange Pause (Minuten)<input id="time-config-long" name="long" type="number" min="1" max="180" step="1" value="15" required inputmode="numeric"></label>
+                  <label for="time-config-rounds">Runden bis zur langen Pause<input id="time-config-rounds" name="rounds" type="number" min="1" max="12" step="1" value="4" required inputmode="numeric"></label>
+                </div>
+                <p id="time-config-hint">Gilt für den ausgewählten Timer. Änderungen werden automatisch gespeichert.</p>
+                <div class="time-config-actions"><button class="button" id="time-config-reset" type="button">Standardwerte</button><button class="button button-primary" type="submit">Übernehmen</button></div>
+                <p id="time-config-status" role="status"></p>
+              </form>
+            </details>
           </section>
           <section class="time-task-card" id="time-task-card" aria-label="Aktuelle Aufgabe">
             <div class="time-task-heading"><div><span id="time-task-project"></span><h3 id="time-task-title">Ohne Aufgabe</h3></div><button type="button" class="button" id="time-edit-task">Bearbeiten</button></div>
@@ -229,7 +243,7 @@
           <details class="time-details">
             <summary>Details &amp; Zeitprotokoll</summary>
           <p id="time-status" role="status">Wähle eine Aufgabe aus.</p>
-          <p class="time-help">Standard: zählt aufwärts. Pomodoro: 25 Minuten Fokus, 5 Minuten Pause; nach vier Fokusphasen 15 Minuten Pause. Jede Phase wird von dir gestartet. Nur Arbeitszeit zählt. Beenden setzt die Sitzung zurück; erfasste Zeiten bleiben erhalten.</p>
+          <p class="time-help">Standard: zählt aufwärts. Pomodoro: Fokus und Pausen wechseln sich ab. Zeiten und Runden stellst du unter „Pomodoro einstellen“ ein. Jede Phase wird von dir gestartet. Nur Arbeitszeit zählt. Beenden setzt die Sitzung zurück; erfasste Zeiten und Einstellungen bleiben erhalten.</p>
           <p id="time-total">Erfasste Arbeitszeit: 00:00:00</p>
           <ul id="time-history" aria-label="Zeiteinträge"></ul>
           </details>

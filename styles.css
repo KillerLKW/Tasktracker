@@ -1008,3 +1008,13 @@ body.is-home-page #sync-status-text { white-space: nowrap; overflow: hidden; tex
   .page.is-home-view .heading-controls { column-gap: 8px; }
   .page.is-home-view #new-task { padding-inline: 10px; white-space: nowrap; }
 }
+.time-pomodoro-settings { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 8px; }
+.time-pomodoro-settings > summary { min-height: 44px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.time-config-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.time-config-fields label { min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; color: var(--muted); font-size: 12px; }
+.time-config-fields input { min-width: 0; width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--control-border); border-radius: var(--box-control-radius); background: var(--surface-soft); color: var(--text); font: inherit; font-size: 16px; }
+.time-config-fields input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.time-config-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#time-view .time-config-actions .button { min-width: 0; padding: 10px 6px; min-height: 44px; font-size: 13px; border-radius: var(--box-control-radius); }
+#time-config-hint, #time-config-status { font-size: 12px; color: var(--muted); line-height: 1.5; }
+#time-config-status:empty { display: none; }

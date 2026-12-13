@@ -2132,6 +2132,41 @@ const timeTaskOrder = new Intl.Collator("de", { numeric: true, sensitivity: "bas
 const timeTaskDueFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 const timeTaskSelect = document.querySelector("#time-task");
 const timeModeSelect = document.querySelector("#time-mode");
+const timeConfigForm = document.querySelector("#time-config-form");
+let timeConfigSignature = "", timeConfigTarget = null, timeConfigExpected = null;
+function renderTimeConfig(current, locked, task) {
+  const config = taskTime.settings(current), signature = JSON.stringify([task?.id, config]);
+  if (signature !== timeConfigSignature && (timeConfigTarget !== task?.id || !timeConfigForm.contains(document.activeElement))) {
+    for (const key of ["focus", "short", "long", "rounds"]) timeConfigForm.elements.namedItem(key).value = config[key];
+    timeConfigExpected = structuredClone(config); timeConfigSignature = signature; timeConfigTarget = task?.id;
+    document.querySelector("#time-config-status").textContent = "";
+  }
+  const active = current.startedAt !== null || current.elapsedMs > 0 || current.rounds > 0 || current.phase !== "focus";
+  const disabled = locked || !task || task.completed || active;
+  timeConfigForm.querySelectorAll("input, button").forEach(control => { control.disabled = disabled; });
+  document.querySelector("#time-pomodoro-settings").hidden = current.mode !== "pomodoro";
+  document.querySelector("#time-config-hint").textContent = active ? "Zum Ändern die aktuelle Sitzung beenden. Erfasste Arbeitszeit bleibt erhalten." :
+    task?.completed ? "Erledigte Aufgaben sind schreibgeschützt." : "Gilt für den ausgewählten Timer. Änderungen werden automatisch gespeichert.";
+}
+timeConfigForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!timeConfigForm.reportValidity()) return;
+  const config = Object.fromEntries(["focus", "short", "long", "rounds"].map(key => [key, Number(timeConfigForm.elements.namedItem(key).value)]));
+  const task = timeTargets().find(t => t.id === selectedTimeTask), status = document.querySelector("#time-config-status");
+  if (!taskTime.validSettings(config)) { status.textContent = "Bitte ganze Minuten von 1 bis 180 und 1 bis 12 Runden eingeben."; return; }
+  if (!trackerMerge.equal(taskTime.settings(task?.timeTracking), timeConfigExpected)) { status.textContent = "Die Einstellungen wurden inzwischen geändert. Schließe das Formular und öffne es erneut."; return; }
+  const success = await changeTime("configure", selectedTimeTask, undefined, config);
+  if (success) { timeConfigTarget = null; renderTimePanel(); }
+  status.textContent = success ? "Pomodoro-Einstellungen gespeichert." : document.querySelector("#time-error").textContent || "Die Einstellungen konnten gerade nicht gespeichert werden.";
+});
+document.querySelector("#time-config-reset").addEventListener("click", () => {
+  const defaults = taskTime.settings();
+  for (const key of ["focus", "short", "long", "rounds"]) timeConfigForm.elements.namedItem(key).value = defaults[key];
+  document.querySelector("#time-config-status").textContent = "Standardwerte eingetragen. Mit Übernehmen speichern.";
+});
+document.querySelector("#time-pomodoro-settings").addEventListener("toggle", event => {
+  if (event.currentTarget.open) { timeConfigTarget = null; renderTimePanel(); }
+});
 const timeWorkspaceSeen = new Set();
 let timeWorkspaceSignature = "";
 let timeWorkspaceDocument;
@@ -2271,22 +2306,26 @@ function renderTimePanel() {
     button.setAttribute("aria-pressed", String(button.dataset.timeMode === timeModeSelect.value));
   });
   const pomodoro = current.mode === "pomodoro";
+  const pomodoroConfig = taskTime.settings(current);
   document.querySelector("#time-view").classList.toggle("is-pomodoro", pomodoro);
   document.querySelector(".time-phases").hidden = !pomodoro;
   document.querySelector("#time-phase-hint").hidden = !pomodoro;
   document.querySelector("#time-ring-progress").style.strokeDashoffset = String(pomodoro ? Math.min(100, elapsed / taskTime.limit(current) * 100) : 0);
   document.querySelectorAll(".time-phases li").forEach(item => {
+    item.querySelector("span").textContent = pomodoroConfig[item.dataset.phase] + " min";
     if (item.dataset.phase === current.phase) item.setAttribute("aria-current", "step"); else item.removeAttribute("aria-current");
   });
+  renderTimeConfig(current, locked, task);
   renderTimeWorkspace(task);
   document.querySelector("#time-edit-task").disabled = locked;
   document.querySelector("#time-toggle").disabled = locked || !task || task.completed;
   document.querySelector("#time-stop").disabled = locked || !task || task.completed || !state || (!running && !state.elapsedMs && !state.rounds && state.phase === "focus");
   document.querySelector("#time-toggle").textContent = running ? "Pause" : current.elapsedMs ? "Fortsetzen" : "Starten";
   const phase = current.mode === "standard" ? "Arbeitszeit" :
-    ({ focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[current.phase]) + " · Runde " + (current.phase === "focus" ? current.rounds % 4 + 1 : (current.rounds % 4 || 4)) + " von 4";
+    ({ focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[current.phase]) + " · Runde " + (current.phase === "focus" ? current.rounds % pomodoroConfig.rounds + 1 : (current.rounds % pomodoroConfig.rounds || pomodoroConfig.rounds)) + " von " + pomodoroConfig.rounds;
   document.querySelector("#time-phase").textContent = phase;
-  document.querySelector("#time-clock").textContent = pomodoro ? timeClock(Math.max(0, taskTime.limit(current) - elapsed)).slice(3) : timeClock(elapsed);
+  const remainingSeconds = Math.floor(Math.max(0, taskTime.limit(current) - elapsed) / 1000);
+  document.querySelector("#time-clock").textContent = pomodoro ? String(Math.floor(remainingSeconds / 60)).padStart(2, "0") + ":" + String(remainingSeconds % 60).padStart(2, "0") : timeClock(elapsed);
   const statusText = !task ? "Wähle eine Aufgabe aus." : task.completed ? "Erledigt · Erfasste Zeiten bleiben erhalten · " + task.title :
     (running ? "Läuft" : current.mode === "pomodoro" && current.rounds && !current.elapsedMs ? "Phase abgeschlossen · Nächste Phase bereit" : "Bereit / unterbrochen") + " · " + task.title;
   const statusOutput = document.querySelector("#time-status");
@@ -2304,14 +2343,15 @@ function renderTimePanel() {
     }));
   }
 }
-async function changeTime(action, id = selectedTimeTask, mode) {
-  if (timeBusy || savingTask || fileBusy || !tasksLoaded || trackerDraftPending()) return;
+async function changeTime(action, id = selectedTimeTask, mode, configuration) {
+  if (timeBusy || savingTask || fileBusy || !tasksLoaded || trackerDraftPending()) return false;
   const task = timeTargets().find(t => t.id === id);
-  if (!task || task.completed) return;
+  if (!task || task.completed) return false;
   const errorOutput = document.querySelector("#time-error");
   errorOutput.hidden = true;
   timeBusy = true; savingTask = true;
   updateFileStatus();
+  let success = false;
   try {
     if (action === "start") {
       if (task.completed) throw new Error("Erledigte Aufgaben können keine neue Zeit erfassen.");
@@ -2320,7 +2360,7 @@ async function changeTime(action, id = selectedTimeTask, mode) {
     const state = task.timeTracking;
     const timestamp = action === "finish" && piRevision
       ? state.startedAt + taskTime.limit(state) - state.elapsedMs : Date.now();
-    const nextState = taskTime.transition(state, action, timestamp, mode || timeModeSelect.value);
+    const nextState = taskTime.transition(state, action, timestamp, mode || timeModeSelect.value, configuration);
     if (fileDocument) {
       const next = structuredClone(fileDocument);
       if (id === "") next.freeTimeTracking = nextState;
@@ -2335,6 +2375,7 @@ async function changeTime(action, id = selectedTimeTask, mode) {
       const saved = await taskStorage.updateTime(id, task.timeTracking, nextState);
       tasks = tasks.map(t => t.id === id ? saved : t);
     }
+    success = true;
   } catch (error) {
     errorOutput.textContent = error.message || "Zeit konnte nicht gespeichert werden.";
     errorOutput.hidden = false;
@@ -2342,6 +2383,7 @@ async function changeTime(action, id = selectedTimeTask, mode) {
     timeBusy = false; savingTask = false;
     updateFileStatus(); renderTimePanel();
   }
+  return success;
 }
 document.querySelector("#timer-visibility").addEventListener("click", () => {
   timerMiniVisible = !timerMiniVisible;

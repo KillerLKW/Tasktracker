@@ -75,8 +75,16 @@ const trackerMerge = (() => {
 
 // Independent, versioned time records; legacy timer fields remain untouched.
 const taskTime = (() => {
-  function fresh(mode = "standard") {
-    return { version: 1, mode, phase: "focus", rounds: 0, elapsedMs: 0, startedAt: null, totalMs: 0, entries: [] };
+  const defaults = Object.freeze({ focus: 25, short: 5, long: 15, rounds: 4 });
+  function validSettings(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value) &&
+      ["focus", "short", "long"].every(key => Number.isInteger(value[key]) && value[key] >= 1 && value[key] <= 180) &&
+      Number.isInteger(value.rounds) && value.rounds >= 1 && value.rounds <= 12;
+  }
+  function settings(state) { return state?.pomodoroSettings || defaults; }
+  function fresh(mode = "standard", configuration) {
+    return { version: 1, mode, phase: "focus", rounds: 0, elapsedMs: 0, startedAt: null, totalMs: 0, entries: [],
+      ...(configuration ? { pomodoroSettings: structuredClone(configuration) } : {}) };
   }
   function valid(s) {
     return !!s && s.version === 1 && ["standard", "pomodoro"].includes(s.mode) &&
@@ -85,16 +93,22 @@ const taskTime = (() => {
       (s.startedAt === null || (typeof s.startedAt === "number" && Number.isFinite(s.startedAt) && s.startedAt >= 0)) &&
       Array.isArray(s.entries) && s.entries.every(e => e && typeof e.id === "string" &&
         Number.isFinite(e.at) && Number.isFinite(e.durationMs) && e.durationMs >= 0 && ["standard", "pomodoro"].includes(e.mode)) &&
+      (s.pomodoroSettings === undefined || validSettings(s.pomodoroSettings)) &&
       (s.mode !== "pomodoro" || s.elapsedMs <= limit(s));
   }
-  function limit(s) { return (s.phase === "focus" ? 25 : s.phase === "short" ? 5 : 15) * 60000; }
+  function limit(s) { return settings(s)[s.phase] * 60000; }
   function elapsed(s, now = Date.now()) {
     const ms = s.elapsedMs + (s.startedAt === null ? 0 : Math.max(0, now - s.startedAt));
     return s.mode === "pomodoro" ? Math.min(limit(s), ms) : ms;
   }
-  function transition(value, action, now = Date.now(), mode) {
+  function transition(value, action, now = Date.now(), mode, configuration) {
     if (value != null && !valid(value)) throw new Error("Ungültige Zeiterfassung. Die Daten bleiben erhalten.");
     const s = structuredClone(value || fresh(mode));
+    if (action === "configure") {
+      if (!validSettings(configuration)) throw new Error("Bitte ganze Minuten von 1 bis 180 und 1 bis 12 Runden eingeben.");
+      if (s.startedAt !== null || s.elapsedMs > 0 || s.rounds > 0 || s.phase !== "focus") throw new Error("Bitte die aktuelle Sitzung zuerst beenden. Erfasste Arbeitszeit bleibt erhalten.");
+      return { ...s, pomodoroSettings: structuredClone(configuration) };
+    }
     const current = elapsed(s, now);
     const finished = s.mode === "pomodoro" && current >= limit(s);
     if (s.startedAt !== null) {
@@ -110,18 +124,18 @@ const taskTime = (() => {
       s.startedAt = null;
     }
     if (finished) {
-      if (s.phase === "focus") { s.rounds++; s.phase = s.rounds % 4 === 0 ? "long" : "short"; }
+      if (s.phase === "focus") { s.rounds++; s.phase = s.rounds % settings(s).rounds === 0 ? "long" : "short"; }
       else s.phase = "focus";
       s.elapsedMs = 0;
     }
     if (action === "stop" || action === "mode") {
-      return { ...fresh(action === "mode" ? mode : s.mode), totalMs: s.totalMs, entries: s.entries };
+      return { ...fresh(action === "mode" ? mode : s.mode, s.pomodoroSettings), totalMs: s.totalMs, entries: s.entries };
     }
     // Reaching a phase boundary always waits for a separate, conscious start.
     if (action === "start" && !finished) s.startedAt = now;
     return s;
   }
-  return { fresh, valid, limit, elapsed, transition };
+  return { fresh, valid, limit, elapsed, transition, settings, validSettings };
 })();
 
 const taskProgress = {
