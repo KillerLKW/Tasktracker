@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=uniform-header-1">
-    <script src="storage.js?v=uniform-header-1" defer></script>
+    <link rel="stylesheet" href="styles.css?v=project-progress-1">
+    <script src="storage.js?v=project-progress-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=uniform-header-1" defer></script>
+    <script src="app.js?v=project-progress-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -439,7 +439,7 @@
             <summary>Weitere Optionen</summary>
             <div id="options-repeat-controls"></div>
             <div class="options-dates"><div><label for="options-progress-mode">Fortschritt berechnen</label><select id="options-progress-mode"><option value="checklist">Aus Unteraufgaben</option><option value="manual">Manuell in Prozent</option></select></div><div><label for="options-progress">Fortschritt (%)</label><input id="options-progress" type="number" min="0" max="100" step="any" required></div></div>
-            <p class="storage-note">100 % Fortschritt ändert den Aufgabenstatus nicht automatisch. Beim Abschließen wird ein laufender Timer angehalten.</p>
+            <p class="storage-note">Mit Unteraufgaben wird der Fortschritt automatisch aus den erledigten Schritten berechnet. Ohne Unteraufgaben ist eine manuelle Angabe möglich. 100 % ändert den Aufgabenstatus nicht automatisch.</p>
           </details>
         </div><div class="editor-footer">        <p class="storage-note" id="options-storage-note"></p><p class="form-error" id="options-error" role="alert" hidden></p>
         <div class="dialog-actions">

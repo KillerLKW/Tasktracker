@@ -504,7 +504,7 @@ function renderHomeTasks(items, now = new Date()) {
       const label = document.createElement("span"); label.textContent = project.name;
       const count = document.createElement("span"); count.className = "task-count"; count.textContent = String(project.tasks.length);
       const chevron = document.createElement("span"); chevron.className = "home-project-chevron"; chevron.textContent = "›"; chevron.setAttribute("aria-hidden", "true");
-      toggle.append(label, count, chevron); heading.append(toggle);
+      toggle.append(label, createProjectProgress(key, project.name), count, chevron); heading.append(toggle);
       const projectList = document.createElement("ul"); projectList.className = "task-list home-project-tasks";
       projectList.id = `${name}-project-tasks-${index}`;
       projectList.setAttribute("aria-labelledby", heading.id);
@@ -1120,7 +1120,7 @@ function createMobileWeeks(rows, columns, now, dateFormat, weeks) {
       const open = items.filter(task => !task.completed).length;
       const done = items.length - open;
       count.textContent = [open ? open + " offen" : "", done ? done + " erledigt" : ""].filter(Boolean).join(" · ");
-      summary.append(name, count);
+      summary.append(name, createProjectProgress(columns[index].key, columns[index].project), count);
       project.append(summary, createWeekTaskList(items, now, dateFormat));
       section.append(project);
     });
@@ -1158,6 +1158,7 @@ function createWeekTable(rows, columns, now, dateFormat, weeks) {
     const heading = document.createElement("th");
     heading.scope = "col";
     heading.textContent = column.project || "Ohne Projekt";
+    heading.append(createProjectProgress(column.key, column.project));
     headings.append(heading);
   }
   thead.append(headings);
@@ -2658,7 +2659,6 @@ function createTaskCardExtras(task) {
   const fragment = document.createDocumentFragment();
   const raw = fileDocument ? fileDocument.tasks.find(item => item.id === task.id) : task;
   if (!raw || !taskDetails.valid(raw) || !Array.isArray(task.checklist) || !task.checklist.length) return createTaskProgress(task);
-  if (taskProgress.mode(task) !== "checklist") fragment.append(createTaskProgress(task));
   const sourceDocument = fileDocument;
   const expected = { ...taskDetails.values(raw), completed: task.completed };
   if (sourceDocument) expected.projectId = raw.projectId || ""; else expected.project = raw.project || "";
@@ -2672,7 +2672,17 @@ function createTaskCardExtras(task) {
   details.addEventListener("click", event => event.stopPropagation());
   details.addEventListener("pointerdown", () => { quickSubtaskTouchUntil = Date.now() + 600; });
   const summary = document.createElement("summary");
-  summary.textContent = `Unteraufgaben ${task.checklist.filter(item => item.done).length}/${task.checklist.length}`;
+  const summaryLabel = document.createElement("span"); summaryLabel.className = "quick-subtask-label";
+  const percentage = document.createElement("span"); percentage.className = "quick-subtask-percentage";
+  const progress = document.createElement("progress"); progress.className = "quick-subtask-progress"; progress.max = 100;
+  progress.setAttribute("aria-label", "Unteraufgaben-Fortschritt von „" + task.title + "“");
+  const updateSummary = count => {
+    const value = Math.round(count / task.checklist.length * 100);
+    summaryLabel.textContent = `Unteraufgaben ${count}/${task.checklist.length}`;
+    percentage.textContent = " " + value + " %"; progress.value = value;
+  };
+  updateSummary(task.checklist.filter(item => item.done).length);
+  summary.append(summaryLabel, percentage, progress);
   details.append(summary);
   const list = document.createElement("ul"); list.className = "quick-subtask-list";
   for (const item of task.checklist) {
@@ -2681,7 +2691,7 @@ function createTaskCardExtras(task) {
     checkbox.dataset.taskId = task.id; checkbox.dataset.subtaskId = item.id;
     checkbox.disabled = task.completed || (savingTask && !quickSubtaskSaving) || fileBusy || trackerDraftPending();
     checkbox.addEventListener("change", () => {
-      summary.textContent = `Unteraufgaben ${list.querySelectorAll("input:checked").length}/${task.checklist.length}`;
+      updateSummary(list.querySelectorAll("input:checked").length);
       saveQuickSubtask(task.id, item.id, checkbox.checked, expected, sourceDocument);
     });
     const text = document.createElement("span"); text.textContent = item.text;
@@ -2735,21 +2745,34 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceDocument) {
   }
 }
 
+function createProjectProgress(key, name) {
+  const projectTasks = tasks.filter(task => !task.deletedAt && projectKey(task) === key);
+  const value = taskProgress.aggregate(projectTasks);
+  const group = document.createElement("span"); group.className = "project-progress"; group.dataset.projectKey = key;
+  group.title = `Gesamtfortschritt · ${name || "Ohne Projekt"}: ${value} % · Alle ${projectTasks.length} Aufgaben, unabhängig von Filtern. Jede Aufgabe zählt gleich viel.`;
+  const label = document.createElement("span"); label.textContent = value + " %";
+  const bar = document.createElement("progress"); bar.max = 100; bar.value = value;
+  bar.setAttribute("aria-label", "Gesamtfortschritt von „" + (name || "Ohne Projekt") + "“");
+  group.append(label, bar); return group;
+}
 function createTaskProgress(task, { detailed = false } = {}) {
   const value = taskProgress.value(task), mode = taskProgress.mode(task);
   const group = document.createElement("div"); group.className = "task-progress";
   const label = document.createElement("span"); label.className = "task-progress-label";
   const list = Array.isArray(task.checklist) ? task.checklist : [];
-  const steps = mode === 'checklist' && list.length > 0;
+  const steps = list.length > 0;
   if (!detailed && (task.completed || task.status === 'done' || (!steps && value === 0))) return document.createDocumentFragment();
-  label.textContent = steps ? list.filter(item => item?.done === true).length + '/' + list.length + ' Schritte' : value + ' %';
+  label.textContent = steps ? list.filter(item => item?.done === true).length + '/' + list.length + ' Schritte · ' + value + ' %' : value + ' %';
   if (!detailed && (steps || value === 100)) { group.classList.add('is-text-only'); group.append(label); return group; }
   const bar = document.createElement("progress"); bar.max = 100; bar.value = value;
   bar.setAttribute("aria-label", "Fortschritt von „" + task.title + "“");
   group.append(label, bar); return group;
 }
 function updateOptionsProgress() {
-  const mode = document.querySelector("#options-progress-mode").value;
+  const modeSelect = document.querySelector("#options-progress-mode");
+  modeSelect.disabled = optionsChecklist.length > 0;
+  if (optionsChecklist.length) modeSelect.value = "checklist";
+  const mode = modeSelect.value;
   const input = document.querySelector("#options-progress");
   input.disabled = mode === "checklist";
   const task = { title: document.querySelector("#options-title").value || "Aufgabe", completed: optionsCompleted,

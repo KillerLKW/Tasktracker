@@ -140,14 +140,15 @@ const taskTime = (() => {
 
 const taskProgress = {
   mode(t) { return t.progressMode || (t.progress === undefined ? "checklist" : "manual"); },
-  value(t) {
-    if (t.completed || t.status === "done") return 100;
-    if (this.mode(t) === "checklist") {
-      const list = Array.isArray(t.checklist) ? t.checklist : [];
-      return list.length ? Math.round(list.filter(item => item?.done === true).length / list.length * 100) : 0;
-    }
-    return Number.isFinite(t.progress) ? Math.max(0, Math.min(100, t.progress)) : 0;
+  fraction(t) {
+    if (t.completed || t.status === "done") return 1;
+    const list = Array.isArray(t.checklist) ? t.checklist : [];
+    if (list.length) return list.filter(item => item?.done === true).length / list.length;
+    if (this.mode(t) === "checklist") return 0;
+    return Number.isFinite(t.progress) ? Math.max(0, Math.min(100, t.progress)) / 100 : 0;
   },
+  value(t) { return t.checklist?.length ? Math.round(this.fraction(t) * 100) : this.fraction(t) * 100; },
+  aggregate(items) { const active = items.filter(t => !t.deletedAt); return active.length ? Math.round(active.reduce((sum, t) => sum + this.fraction(t), 0) / active.length * 100) : 0; },
   valid(t) { return (t.progress === undefined || (Number.isFinite(t.progress) && t.progress >= 0 && t.progress <= 100)) &&
     (t.progressMode === undefined || ["manual", "checklist"].includes(t.progressMode)); }
 };

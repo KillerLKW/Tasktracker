@@ -2,6 +2,8 @@
 
 Statische Web-App für Aufgaben, Projekte, Wochen- und Semesterplanung sowie Standard- und Pomodoro-Zeiterfassung.
 
+Bei Aufgaben mit Unteraufgaben wird der Fortschritt automatisch aus dem Anteil erledigter Schritte berechnet. Projektüberschriften zeigen den Gesamtfortschritt als Durchschnitt aller nicht gelöschten Aufgaben des Projekts, unabhängig von Ansichtsfiltern. Jede Aufgabe zählt gleich viel; erledigte Aufgaben zählen zu 100 %. Ohne Unteraufgaben ist weiterhin eine manuelle Fortschrittsangabe möglich. Ein Fortschritt von 100 % erledigt die Aufgabe nicht automatisch.
+
 Die Zeiterfassung verbindet Pomodoro-Fokusring und Aufgabenbereich: Unteraufgaben lassen sich bei laufendem Timer abhaken, Notizen sind direkt erreichbar. Bei genügend Platz stehen Timer und Aufgabe nebeneinander, sonst untereinander. Standardtimer und Pomodoro funktionieren auch ohne Aufgabe; Zeitprotokoll und gespeicherte Zeiten bleiben beim Moduswechsel erhalten.
 
 Unter „Pomodoro einstellen“ lassen sich Fokuszeit, kurze und lange Pause sowie die Runden bis zur langen Pause festlegen. Diese Einstellungen gehören zum ausgewählten Aufgaben- oder freien Timer und werden mit der Trackerdatei synchronisiert. Zum Ändern muss die Sitzung beendet sein; erfasste Arbeitszeit bleibt erhalten.
