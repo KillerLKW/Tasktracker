@@ -782,15 +782,12 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .page.is-week-view .week-settings .week-options { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 0; width: 100%; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 @media (prefers-reduced-motion: no-preference) {
   .editor-actions-panel { transform-origin: left bottom; }
-  #week-options-panel { transform-origin: right top; }
 
-  .editor-actions-menu:not([open])::details-content {
-    transition: content-visibility 100ms allow-discrete;
-  }
+  :is(#week-options-panel, #filter-options, #filter-search-field) { transform-origin: right top; }
+  .animate-project-preview :is(.project-tasks-panel, .project-task-extra) { transform-origin: left top; }
 
-  .editor-actions-menu:not([open]) > .editor-actions-panel { pointer-events: none; }
-
-  .editor-actions-panel, #week-options-panel {
+  .editor-actions-panel, #week-options-panel, #filter-options, #filter-search-field,
+  .animate-project-preview :is(.project-tasks-panel, .project-task-extra) {
     --menu-duration: 100ms;
     --menu-easing: ease-in;
     opacity: 0;
@@ -801,7 +798,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   }
 
   .editor-actions-menu[open] > .editor-actions-panel,
-  #week-options-panel:not([hidden]) {
+  #week-options-panel:not([hidden]), #filter-options:not([inert]), #filter-search-field:not([inert]),
+  .animate-project-preview :is(.project-tasks-panel, .project-task-extra):not([hidden]) {
     --menu-duration: 150ms;
     --menu-easing: ease-out;
     opacity: 1;
@@ -810,6 +808,49 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
     @starting-style {
       opacity: 0;
       transform: scale(.97);
+    }
+  }
+
+  details:not([open])::details-content {
+    pointer-events: none;
+    transition: content-visibility 100ms allow-discrete;
+  }
+
+  details:not(.editor-actions-menu)::details-content {
+    transform-origin: left top;
+    opacity: 0;
+    transform: scale(.97);
+    transition: opacity 100ms ease-in, transform 100ms ease-in, content-visibility 100ms allow-discrete;
+  }
+
+  details[open]:not(.editor-actions-menu)::details-content {
+    opacity: 1;
+    transform: none;
+    transition: opacity 150ms ease-out, transform 150ms ease-out;
+  }
+
+  @media (width < 1000px) {
+    .side-menu {
+      flex-direction: column;
+      transform-origin: left top;
+      opacity: 0;
+      transform: scale(.97);
+      transition: opacity 100ms ease-in, transform 100ms ease-in,
+        display 100ms allow-discrete, overlay 100ms allow-discrete;
+    }
+
+    .side-menu:not([open]), .side-menu:not([open])::backdrop { pointer-events: none; }
+
+    .side-menu[open] {
+      opacity: 1;
+      transform: none;
+      transition: opacity 150ms ease-out, transform 150ms ease-out,
+        display 150ms allow-discrete, overlay 150ms allow-discrete;
+
+      @starting-style {
+        opacity: 0;
+        transform: scale(.97);
+      }
     }
   }
 }

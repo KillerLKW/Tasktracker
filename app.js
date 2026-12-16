@@ -51,12 +51,14 @@ const mobileLayout = window.matchMedia("(width < 1000px)");
 function closeMobileMenu() {
   if (!mobileLayout.matches || !menu.open) return;
   menu.close();
+  menu.inert = true;
   menuToggle.setAttribute("aria-expanded", "false");
   menuToggle.focus({ preventScroll: true });
 }
 
 menuToggle.addEventListener("click", () => {
   if (!mobileLayout.matches || menu.open) return;
+  menu.inert = false;
   menu.showModal();
   menuToggle.setAttribute("aria-expanded", "true");
   menuClose.focus({ preventScroll: true });
@@ -88,6 +90,7 @@ function updateMenuLayout() {
   const focusWasInMenu = menu.contains(document.activeElement);
   const focusWasOnToggle = document.activeElement === menuToggle;
   if (menu.open) menu.close();
+  menu.inert = mobileLayout.matches;
   menuToggle.setAttribute("aria-expanded", "false");
   pointerStartedOutside = false;
   if (!mobileLayout.matches) {
@@ -102,6 +105,19 @@ function updateMenuLayout() {
 
 mobileLayout.addEventListener("change", updateMenuLayout);
 updateMenuLayout();
+
+// A closing disclosure can still be painted while its controls are inactive.
+document.addEventListener("toggle", event => {
+  const details = event.target;
+  if (details.tagName !== "DETAILS" || details.classList.contains("editor-actions-menu")) return;
+  const summary = details.querySelector(":scope > summary");
+  if (!details.open && details.contains(document.activeElement) && !summary?.contains(document.activeElement)) {
+    summary?.focus({ preventScroll: true });
+  }
+  for (const child of details.children) {
+    if (child !== summary) child.inert = !details.open;
+  }
+}, true);
 
 let tasks = [];
 let browserFreeTime;
@@ -222,6 +238,16 @@ const filterDue = document.querySelector("#filter-due");
 const filterPlanned = document.querySelector("#filter-planned");
 const filterToggle = document.querySelector("#filter-toggle");
 const searchToggle = document.querySelector("#search-toggle");
+const filterOptions = document.querySelector("#filter-options");
+const searchField = document.querySelector("#filter-search-field");
+const compactFilters = window.matchMedia("(max-width: 760px)");
+
+function updateFilterInteractivity() {
+  const headingFilters = activeView === "home" || activeView === "week";
+  filterOptions.inert = (headingFilters || compactFilters.matches) && !filterForm.classList.contains("filters-expanded");
+  searchField.inert = headingFilters && !filterForm.classList.contains("search-expanded");
+}
+
 function updateSearchToggle() {
   const expanded = filterForm.classList.contains("search-expanded");
   const query = filterSearch.value.trim();
@@ -229,6 +255,7 @@ function updateSearchToggle() {
   searchToggle.classList.toggle("has-query", !!query);
   const label = (expanded ? "Suche schließen" : "Suche öffnen") + (query ? ` (aktiv: ${query})` : "");
   searchToggle.setAttribute("aria-label", label); searchToggle.title = label;
+  updateFilterInteractivity();
 }
 searchToggle.addEventListener("click", () => {
   const expanded = filterForm.classList.toggle("search-expanded");
@@ -244,9 +271,11 @@ filterSearch.addEventListener("keydown", event => {
 const filterSection = filterForm.closest(".filters");
 const filterPosition = document.createComment("Aufgabenfilter");
 filterSection.before(filterPosition);
+compactFilters.addEventListener("change", updateFilterInteractivity);
 filterToggle.addEventListener("click", () => {
   const expanded = filterForm.classList.toggle("filters-expanded");
   filterToggle.setAttribute("aria-expanded", String(expanded));
+  updateFilterInteractivity();
 });
 touchWeekLayout.addEventListener("change", () => {
   if (weekLayoutMode !== 'auto') return;
@@ -434,8 +463,15 @@ let quickSubtaskTouchUntil = 0;
 function updateHomeProjectPreview(group, expanded) {
   group.querySelector(".home-project-toggle").setAttribute("aria-expanded", String(expanded));
   const list = group.querySelector(".home-project-tasks");
+  list.classList.toggle("project-tasks-panel", homeProjectPreview === 0);
   list.hidden = !expanded && homeProjectPreview === 0;
-  [...list.children].forEach((row, index) => { row.hidden = !expanded && index >= homeProjectPreview; });
+  list.inert = list.hidden;
+  [...list.children].forEach((row, index) => {
+    const extra = homeProjectPreview > 0 && index >= homeProjectPreview;
+    row.classList.toggle("project-task-extra", extra);
+    row.hidden = !expanded && extra;
+    row.inert = row.hidden;
+  });
 }
 homePreviewSelect.addEventListener("change", () => {
   const value = Number(homePreviewSelect.value);
@@ -515,6 +551,7 @@ function renderHomeTasks(items, now = new Date()) {
       const expansionKey = JSON.stringify([fileDocument?.id || fileDocument?.name || "browser", name, key]);
       updateHomeProjectPreview(group, expandedHomeProjects.has(expansionKey));
       toggle.addEventListener("click", () => {
+        group.classList.add("animate-project-preview");
         const expanded = !expandedHomeProjects.has(expansionKey);
         if (expanded) expandedHomeProjects.add(expansionKey); else expandedHomeProjects.delete(expansionKey);
         updateHomeProjectPreview(group, expanded);
@@ -1378,6 +1415,7 @@ function updateView() {
   document.querySelector("#time-view").hidden = activeView !== "time";
   document.querySelector("#settings-view").hidden = activeView !== "settings";
   document.querySelector(".filters").hidden = ["time", "settings"].includes(activeView);
+  updateFilterInteractivity();
   document.querySelector("#new-task").hidden = ["time", "settings", "trash"].includes(activeView);
   const title = activeView === "trash" ? "Papierkorb" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
   document.querySelector("#welcome-title").textContent = title;
@@ -2451,7 +2489,10 @@ optionsDialog.addEventListener("pointerdown", event => { if (!optionsActions.con
 optionsDialog.addEventListener("close", () => closeOptionsActions());
 optionsForm.addEventListener('invalid', event => {
   const details = event.target.closest('details');
-  if (details) details.open = true;
+  if (details) {
+    details.open = true;
+    event.target.closest('details > [inert]')?.removeAttribute('inert');
+  }
 }, true);
 let optionsTaskId = null, optionsExpected = null, optionsChecklist = [];
 let optionsTaskSnapshot = null;
