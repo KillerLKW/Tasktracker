@@ -48,11 +48,17 @@ const menuToggle = document.querySelector(".menu-toggle");
 const menuClose = document.querySelector(".menu-close");
 const mobileLayout = window.matchMedia("(width < 1000px)");
 
-function closeMobileMenu() {
-  if (!mobileLayout.matches || !menu.open) return;
-  menu.close();
+async function closeMobileMenu() {
+  if (!mobileLayout.matches || !menu.open || menu.inert) return;
   menu.inert = true;
   menuToggle.setAttribute("aria-expanded", "false");
+  // Without overlay transitions, close() removes the dialog before it can fade out.
+  if (!CSS.supports("overlay: auto")) {
+    const fade = menu.getAnimations().find(animation => animation.transitionProperty === "opacity");
+    if (fade) await fade.finished.catch(() => {});
+    if (!mobileLayout.matches || !menu.open || !menu.inert) return;
+  }
+  menu.close();
   menuToggle.focus({ preventScroll: true });
 }
 
