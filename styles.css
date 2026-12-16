@@ -780,7 +780,39 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .week-settings > #week-settings-toggle > svg { display: block; flex-shrink: 0; }
 .week-settings.is-open > #week-settings-toggle { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .page.is-week-view .week-settings .week-options { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 0; width: 100%; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-.week-settings:not(.is-open) .week-options { display: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .editor-actions-panel { transform-origin: left bottom; }
+  #week-options-panel { transform-origin: right top; }
+
+  .editor-actions-menu:not([open])::details-content {
+    transition: content-visibility 100ms allow-discrete;
+  }
+
+  .editor-actions-menu:not([open]) > .editor-actions-panel { pointer-events: none; }
+
+  .editor-actions-panel, #week-options-panel {
+    --menu-duration: 100ms;
+    --menu-easing: ease-in;
+    opacity: 0;
+    transform: scale(.97);
+    transition: opacity var(--menu-duration) var(--menu-easing),
+      transform var(--menu-duration) var(--menu-easing),
+      display var(--menu-duration) allow-discrete;
+  }
+
+  .editor-actions-menu[open] > .editor-actions-panel,
+  #week-options-panel:not([hidden]) {
+    --menu-duration: 150ms;
+    --menu-easing: ease-out;
+    opacity: 1;
+    transform: none;
+
+    @starting-style {
+      opacity: 0;
+      transform: scale(.97);
+    }
+  }
+}
 .page.is-week-view .week-settings .week-field > span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
 .page.is-week-view .week-settings #week-layout,
 .page.is-week-view .week-settings #week-count { width: 100%; min-width: 0; contain: paint; min-height: 44px; }

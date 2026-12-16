@@ -147,10 +147,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) weekT
 const weekDensity = document.querySelector("#week-density");
 const weekSettings = document.querySelector("#week-settings");
 const weekSettingsToggle = document.querySelector("#week-settings-toggle");
+const weekOptionsPanel = document.querySelector("#week-options-panel");
 function setWeekSettingsOpen(open) {
   weekSettings.classList.toggle("is-open", open);
   weekSettingsToggle.setAttribute("aria-expanded", String(open));
-  document.querySelector("#week-options-panel").hidden = !open;
+  weekOptionsPanel.inert = !open;
+  weekOptionsPanel.hidden = !open;
 }
 weekSettingsToggle.addEventListener("click", () => setWeekSettingsOpen(!weekSettings.classList.contains("is-open")));
 document.addEventListener("pointerdown", event => {
@@ -2428,15 +2430,25 @@ window.addEventListener("resize", scheduleTaskEditorViewport);
 window.visualViewport?.addEventListener("resize", scheduleTaskEditorViewport);
 window.visualViewport?.addEventListener("scroll", scheduleTaskEditorViewport);
 const optionsActions = document.querySelector("#options-actions");
-optionsActions.addEventListener("keydown", event => {
+const optionsActionsTrigger = optionsActions.querySelector("summary");
+const optionsActionsPanel = document.querySelector("#options-actions-panel");
+
+function closeOptionsActions(restoreFocus = false) {
+  if (!optionsActions.open) return;
+  if (restoreFocus) optionsActionsTrigger.focus({ preventScroll: true });
+  optionsActionsPanel.inert = true;
+  optionsActions.open = false;
+}
+
+optionsActions.addEventListener("toggle", () => { optionsActionsPanel.inert = !optionsActions.open; });
+optionsDialog.addEventListener("keydown", event => {
   if (event.key === "Escape" && optionsActions.open) {
-    event.preventDefault(); event.stopPropagation(); optionsActions.open = false;
-    optionsActions.querySelector("summary").focus();
+    event.preventDefault(); event.stopPropagation(); closeOptionsActions(true);
   }
 });
-optionsActions.addEventListener("click", event => { if (event.target.closest("button")) optionsActions.open = false; });
-optionsDialog.addEventListener("pointerdown", event => { if (!optionsActions.contains(event.target)) optionsActions.open = false; });
-optionsDialog.addEventListener("close", () => { optionsActions.open = false; });
+optionsActions.addEventListener("click", event => { if (event.target.closest("button")) closeOptionsActions(true); });
+optionsDialog.addEventListener("pointerdown", event => { if (!optionsActions.contains(event.target)) closeOptionsActions(); });
+optionsDialog.addEventListener("close", () => closeOptionsActions());
 optionsForm.addEventListener('invalid', event => {
   const details = event.target.closest('details');
   if (details) details.open = true;

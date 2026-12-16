@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=project-progress-1">
+    <link rel="stylesheet" href="styles.css?v=menu-motion-1">
     <script src="storage.js?v=project-progress-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=project-progress-1" defer></script>
+    <script src="app.js?v=menu-motion-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -355,7 +355,7 @@
           </div>
           <div class="week-settings" id="week-settings">
           <button class="button" id="week-settings-toggle" type="button" aria-expanded="false" aria-controls="week-options-panel"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h2m4 0h10"/><circle cx="14" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Ansicht</button>
-          <div class="week-options" id="week-options-panel" hidden>
+          <div class="week-options" id="week-options-panel" hidden inert>
             <label class="week-field week-layout-control" for="week-layout"><span>Ansicht</span><select id="week-layout" aria-controls="week-board"><option value="auto">Automatisch</option><option value="mobile">Mobile Ansicht</option><option value="standard">Standardansicht</option></select></label>
             <label class="week-field" for="week-count"><span>Zeitraum</span>
             <select id="week-count">
@@ -443,7 +443,7 @@
           </details>
         </div><div class="editor-footer">        <p class="storage-note" id="options-storage-note"></p><p class="form-error" id="options-error" role="alert" hidden></p>
         <div class="dialog-actions">
-          <details class="editor-actions-menu" id="options-actions"><summary aria-label="Weitere Aufgabenaktionen" title="Weitere Aufgabenaktionen"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary><div class="editor-actions-panel"><button class="button" id="options-timer" type="button">Zeiterfassung</button><button class="button" id="options-delete" type="button">In den Papierkorb</button></div></details>
+          <details class="editor-actions-menu" id="options-actions"><summary aria-label="Weitere Aufgabenaktionen" title="Weitere Aufgabenaktionen" aria-controls="options-actions-panel"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary><div class="editor-actions-panel" id="options-actions-panel" inert><button class="button" id="options-timer" type="button">Zeiterfassung</button><button class="button" id="options-delete" type="button">In den Papierkorb</button></div></details>
           <button class="button" id="options-cancel" type="button">Abbrechen</button><button class="button button-primary" id="options-save" type="submit">Speichern</button>
         </div>
 </div>
