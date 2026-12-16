@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=menu-motion-4">
+    <link rel="stylesheet" href="styles.css?v=menu-motion-5">
     <script src="storage.js?v=project-progress-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=menu-motion-4" defer></script>
+    <script src="app.js?v=menu-motion-5" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -102,12 +102,14 @@
           <h2 id="drive-title">Google Drive</h2>
           <p id="drive-status" role="status">Trackerdateien ohne Pi und VPN synchronisieren.</p>
           <details id="drive-setup"><summary>Google-Anbindung einrichten</summary>
-            <p class="settings-hint">Einmalige Einrichtung für diese Website: <a href="DRIVE-EINRICHTUNG.md" target="_blank" rel="noopener">Anleitung öffnen</a>. Die Verbindung dieses Chats gilt nicht automatisch für die Website.</p>
-            <form id="drive-config-form" class="drive-form">
-              <label>OAuth-Client-ID<input id="drive-client-id" type="text" required autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></label>
-              <label>Öffentlicher API-Key für die Dateiauswahl<input id="drive-api-key" type="text" required autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
-              <button class="button" type="submit">Einrichtung speichern</button>
-            </form>
+            <div>
+              <p class="settings-hint">Einmalige Einrichtung für diese Website: <a href="DRIVE-EINRICHTUNG.md" target="_blank" rel="noopener">Anleitung öffnen</a>. Die Verbindung dieses Chats gilt nicht automatisch für die Website.</p>
+              <form id="drive-config-form" class="drive-form">
+                <label>OAuth-Client-ID<input id="drive-client-id" type="text" required autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></label>
+                <label>Öffentlicher API-Key für die Dateiauswahl<input id="drive-api-key" type="text" required autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
+                <button class="button" type="submit">Einrichtung speichern</button>
+              </form>
+            </div>
           </details>
           <div class="file-actions">
             <button class="button button-primary" id="drive-login" type="button" hidden>Google-Anmeldung laden</button>
@@ -123,8 +125,10 @@
               <button class="button" id="drive-sync" type="button" hidden>Jetzt synchronisieren</button>
             </div>
             <details id="drive-create-details"><summary>Aktuellen Tracker als neue Drive-Datei speichern</summary>
-              <label for="drive-new-name">Dateiname</label><input id="drive-new-name" type="text" value="Tracker.json" maxlength="200">
-              <button class="button" id="drive-create" type="button">Neue Drive-Datei erstellen</button>
+              <div>
+                <label for="drive-new-name">Dateiname</label><input id="drive-new-name" type="text" value="Tracker.json" maxlength="200">
+                <button class="button" id="drive-create" type="button">Neue Drive-Datei erstellen</button>
+              </div>
             </details>
           </div>
           <p class="settings-hint">Die gewählte Datei bleibt eine normale JSON-Datei in deinem Drive. Änderungen werden auf geöffneten Geräten automatisch abgeglichen. Bei abgelaufener Google-Anmeldung bleibt dein Arbeitsstand hier gesichert; über „Google-Verbindung erneuern“ setzt du den Abgleich fort.</p>
@@ -242,10 +246,12 @@
           <button class="timer-visibility" id="timer-visibility" type="button" aria-controls="timer-mini" aria-expanded="false">Timer einblenden</button>
           <details class="time-details">
             <summary>Details &amp; Zeitprotokoll</summary>
-          <p id="time-status" role="status">Wähle eine Aufgabe aus.</p>
-          <p class="time-help">Standard: zählt aufwärts. Pomodoro: Fokus und Pausen wechseln sich ab. Zeiten und Runden stellst du unter „Pomodoro einstellen“ ein. Jede Phase wird von dir gestartet. Nur Arbeitszeit zählt. Beenden setzt die Sitzung zurück; erfasste Zeiten und Einstellungen bleiben erhalten.</p>
-          <p id="time-total">Erfasste Arbeitszeit: 00:00:00</p>
-          <ul id="time-history" aria-label="Zeiteinträge"></ul>
+            <div>
+              <p id="time-status" role="status">Wähle eine Aufgabe aus.</p>
+              <p class="time-help">Standard: zählt aufwärts. Pomodoro: Fokus und Pausen wechseln sich ab. Zeiten und Runden stellst du unter „Pomodoro einstellen“ ein. Jede Phase wird von dir gestartet. Nur Arbeitszeit zählt. Beenden setzt die Sitzung zurück; erfasste Zeiten und Einstellungen bleiben erhalten.</p>
+              <p id="time-total">Erfasste Arbeitszeit: 00:00:00</p>
+              <ul id="time-history" aria-label="Zeiteinträge"></ul>
+            </div>
           </details>
           <p id="time-error" class="form-error" role="alert" hidden></p>
         </div>
@@ -253,36 +259,40 @@
       <section class="filters" aria-label="Aufgaben filtern">
         <form id="task-filters" class="filter-bar" role="search">
           <button class="button search-toggle" id="search-toggle" type="button" aria-label="Suche öffnen" title="Suche öffnen" aria-expanded="false" aria-controls="filter-search-field"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
-          <label class="filter-search" id="filter-search-field" for="filter-search"><span class="filter-search-label">Suche</span>
-            <input id="filter-search" name="search" type="search" placeholder="Aufgaben durchsuchen" autocomplete="off">
-          </label>
+          <div class="menu-slot search-slot">
+            <label class="filter-search" id="filter-search-field" for="filter-search"><span class="filter-search-label">Suche</span>
+              <input id="filter-search" name="search" type="search" placeholder="Aufgaben durchsuchen" autocomplete="off">
+            </label>
+          </div>
           <button class="button filter-toggle" id="filter-toggle" type="button" aria-expanded="false" aria-controls="filter-options">Filter</button>
-          <div class="filter-options" id="filter-options">
-          <label for="filter-status">Status
-            <select id="filter-status" name="status">
-              <option value="open">Offen</option>
-              <option value="done">Erledigt</option>
-              <option value="all">Alle Aufgaben</option>
-            </select>
-          </label>
-          <label for="filter-due">Frist
-            <select id="filter-due" name="due">
-              <option value="all">Alle Fristen</option>
-              <option value="past">Überfällig</option>
-              <option value="today">Heute</option>
-              <option value="week">Nächste 7 Tage inkl. heute</option>
-            </select>
-          </label>
-          <label for="filter-planned">Geplante Bearbeitung
-            <select id="filter-planned" name="planned">
-              <option value="all">Alle Termine</option>
-              <option value="none">Ohne Bearbeitungsdatum</option>
-              <option value="past">Vor heute</option>
-              <option value="today">Heute</option>
-              <option value="week">Nächste 7 Tage inkl. heute</option>
-            </select>
-          </label>
-          <button class="button" id="reset-filters" type="button">Zurücksetzen</button>
+          <div class="menu-slot filter-slot">
+            <div class="filter-options" id="filter-options">
+            <label for="filter-status">Status
+              <select id="filter-status" name="status">
+                <option value="open">Offen</option>
+                <option value="done">Erledigt</option>
+                <option value="all">Alle Aufgaben</option>
+              </select>
+            </label>
+            <label for="filter-due">Frist
+              <select id="filter-due" name="due">
+                <option value="all">Alle Fristen</option>
+                <option value="past">Überfällig</option>
+                <option value="today">Heute</option>
+                <option value="week">Nächste 7 Tage inkl. heute</option>
+              </select>
+            </label>
+            <label for="filter-planned">Geplante Bearbeitung
+              <select id="filter-planned" name="planned">
+                <option value="all">Alle Termine</option>
+                <option value="none">Ohne Bearbeitungsdatum</option>
+                <option value="past">Vor heute</option>
+                <option value="today">Heute</option>
+                <option value="week">Nächste 7 Tage inkl. heute</option>
+              </select>
+            </label>
+            <button class="button" id="reset-filters" type="button">Zurücksetzen</button>
+            </div>
           </div>
         </form>
         <p class="filter-summary" id="filter-summary" role="status"></p>
@@ -355,18 +365,20 @@
           </div>
           <div class="week-settings" id="week-settings">
           <button class="button" id="week-settings-toggle" type="button" aria-expanded="false" aria-controls="week-options-panel"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h2m4 0h10"/><circle cx="14" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Ansicht</button>
-          <div class="week-options" id="week-options-panel" hidden inert>
-            <label class="week-field week-layout-control" for="week-layout"><span>Ansicht</span><select id="week-layout" aria-controls="week-board"><option value="auto">Automatisch</option><option value="mobile">Mobile Ansicht</option><option value="standard">Standardansicht</option></select></label>
-            <label class="week-field" for="week-count"><span>Zeitraum</span>
-            <select id="week-count">
-              <option value="1">1 Woche</option>
-              <option value="4" selected>4 Wochen</option>
-              <option value="6">6 Wochen</option>
-              <option value="8">8 Wochen</option>
-              <option value="semester">Semester</option>
-            </select></label>
-            <button class="button" id="edit-semester" type="button">Semester einstellen</button>
-            <button class="button" id="week-density" type="button" aria-pressed="false" aria-controls="week-board"><span>Aufgabendetails</span><span class="week-detail-switch" aria-hidden="true"></span></button>
+          <div class="menu-slot week-slot">
+            <div class="week-options" id="week-options-panel" hidden inert>
+              <label class="week-field week-layout-control" for="week-layout"><span>Ansicht</span><select id="week-layout" aria-controls="week-board"><option value="auto">Automatisch</option><option value="mobile">Mobile Ansicht</option><option value="standard">Standardansicht</option></select></label>
+              <label class="week-field" for="week-count"><span>Zeitraum</span>
+              <select id="week-count">
+                <option value="1">1 Woche</option>
+                <option value="4" selected>4 Wochen</option>
+                <option value="6">6 Wochen</option>
+                <option value="8">8 Wochen</option>
+                <option value="semester">Semester</option>
+              </select></label>
+              <button class="button" id="edit-semester" type="button">Semester einstellen</button>
+              <button class="button" id="week-density" type="button" aria-pressed="false" aria-controls="week-board"><span>Aufgabendetails</span><span class="week-detail-switch" aria-hidden="true"></span></button>
+            </div>
           </div>
           </div>
           <button class="button" id="current-week" type="button" aria-label="Ab dieser Woche"><span class="current-week-full">Ab dieser Woche</span><span class="current-week-short" aria-hidden="true">Heute</span></button>
@@ -437,9 +449,11 @@
           </section>
           <details class="editor-section editor-more" id="options-more">
             <summary>Weitere Optionen</summary>
-            <div id="options-repeat-controls"></div>
-            <div class="options-dates"><div><label for="options-progress-mode">Fortschritt berechnen</label><select id="options-progress-mode"><option value="checklist">Aus Unteraufgaben</option><option value="manual">Manuell in Prozent</option></select></div><div><label for="options-progress">Fortschritt (%)</label><input id="options-progress" type="number" min="0" max="100" step="any" required></div></div>
-            <p class="storage-note">Mit Unteraufgaben wird der Fortschritt automatisch aus den erledigten Schritten berechnet. Ohne Unteraufgaben ist eine manuelle Angabe möglich. 100 % ändert den Aufgabenstatus nicht automatisch.</p>
+            <div>
+              <div id="options-repeat-controls"></div>
+              <div class="options-dates"><div><label for="options-progress-mode">Fortschritt berechnen</label><select id="options-progress-mode"><option value="checklist">Aus Unteraufgaben</option><option value="manual">Manuell in Prozent</option></select></div><div><label for="options-progress">Fortschritt (%)</label><input id="options-progress" type="number" min="0" max="100" step="any" required></div></div>
+              <p class="storage-note">Mit Unteraufgaben wird der Fortschritt automatisch aus den erledigten Schritten berechnet. Ohne Unteraufgaben ist eine manuelle Angabe möglich. 100 % ändert den Aufgabenstatus nicht automatisch.</p>
+            </div>
           </details>
         </div><div class="editor-footer">        <p class="storage-note" id="options-storage-note"></p><p class="form-error" id="options-error" role="alert" hidden></p>
         <div class="dialog-actions">

@@ -412,7 +412,9 @@ function renderTrashTasks() {
     for (const entry of task.timeTracking?.entries || []) {
       const li = document.createElement("li"); li.textContent = new Date(entry.at).toLocaleString("de-DE") + " · " + timeClock(entry.durationMs); history.append(li);
     }
-    details.append(summary, notes, checklist, dates, time, history);
+    const content = document.createElement("div");
+    content.append(notes, checklist, dates, time, history);
+    details.append(summary, content);
     const actions = document.createElement("div"); actions.className = "trash-actions";
     for (const [action, label] of [["restore", "Wiederherstellen"], ["purge", "Endgültig löschen"]]) {
       const button = document.createElement("button"); button.type = "button";
@@ -556,11 +558,29 @@ function renderHomeTasks(items, now = new Date()) {
       group.append(heading, projectList);
       const expansionKey = JSON.stringify([fileDocument?.id || fileDocument?.name || "browser", name, key]);
       updateHomeProjectPreview(group, expandedHomeProjects.has(expansionKey));
+      let collapse;
       toggle.addEventListener("click", () => {
         group.classList.add("animate-project-preview");
         const expanded = !expandedHomeProjects.has(expansionKey);
         if (expanded) expandedHomeProjects.add(expansionKey); else expandedHomeProjects.delete(expansionKey);
+        collapse?.cancel();
         updateHomeProjectPreview(group, expanded);
+        if (!expanded) {
+          // Shrink the group by exactly the rows leaving the preview, including their gaps.
+          const panel = projectList.querySelector(".project-task-extra") || projectList;
+          const fade = panel.getAnimations().find(animation => animation.transitionProperty === "opacity");
+          if (!fade) return;
+          const last = projectList.lastElementChild;
+          const kept = panel === projectList ? null : panel.previousElementSibling;
+          const removed = kept
+            ? last.offsetTop + last.offsetHeight - kept.offsetTop - kept.offsetHeight
+            : projectList.offsetHeight;
+          const height = group.offsetHeight;
+          const { duration, easing } = fade.effect.getTiming();
+          collapse = group.animate({
+            height: [height + "px", (height - removed) + "px"], overflow: ["clip", "clip"]
+          }, { duration, easing });
+        }
       });
       return group;
     }));
@@ -2763,7 +2783,9 @@ function createTaskCardExtras(task) {
     openTaskOptions(task.id);
     if (optionsDialog.open) document.querySelector("#options-add-subtask").focus();
   });
-  details.append(list, edit); fragment.append(details); return fragment;
+  const content = document.createElement("div");
+  content.append(list, edit);
+  details.append(content); fragment.append(details); return fragment;
 }
 async function saveQuickSubtask(id, subtaskId, done, expected, sourceDocument) {
   if (!tasksLoaded || (savingTask && !quickSubtaskSaving) || fileBusy || trackerDraftPending()) { refreshHomeTasks(); return; }
