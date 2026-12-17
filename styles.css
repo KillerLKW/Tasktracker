@@ -720,6 +720,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .page.is-home-view .home-project-group + .home-project-group { margin: 0; padding: 0; }
 .page.is-home-view .home-project-toggle { padding: 8px 12px; }
 .page.is-home-view .home-project-tasks { display: grid; gap: 8px; padding: 8px; }
+.page.is-home-view .home-project-extra-list { display: grid; gap: 8px; min-width: 0; }
 .page.is-home-view .task-card { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 0; padding: 8px; }
 .page.is-home-view .task-card .task-summary { grid-column: 1; }
 .page.is-home-view .task-card .task-title { font-size: 14px; }
@@ -831,6 +832,14 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 
 @media (prefers-reduced-motion: no-preference) {
   :root { --menu-duration: 220ms; --menu-easing: ease-in-out; }
+  @media (hover: none) and (pointer: coarse) {
+    /* Keep fading content on rendering layers through the transition on touch devices. */
+    :is(.editor-actions-panel, #week-options-panel, #filter-options, #filter-search-field),
+    .animate-project-preview :is(.project-tasks-panel, .project-task-extra) {
+      will-change: opacity, transform;
+    }
+    details:not(.editor-actions-menu)::details-content { will-change: opacity, transform; }
+  }
   .menu-slot {
     overflow: clip;
     overflow-clip-margin: 5px;
@@ -904,6 +913,11 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
       opacity: 0;
       transition: opacity var(--menu-duration) var(--menu-easing),
         display var(--menu-duration) allow-discrete, overlay var(--menu-duration) allow-discrete;
+    }
+
+    @media (hover: none) and (pointer: coarse) {
+      .side-menu { will-change: opacity, transform; }
+      .side-menu::backdrop { will-change: opacity; }
     }
 
     .side-menu[inert], .side-menu[inert]::backdrop { pointer-events: none; }

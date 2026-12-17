@@ -271,7 +271,13 @@ function updateHomeColumns() {
     homeGrid.replaceChildren(...homeColumns);
   } else homeGrid.replaceChildren(...homeSections);
 }
-const homeLayoutObserver = new ResizeObserver(updateHomeColumns);
+let observedHomeWidth;
+const homeLayoutObserver = new ResizeObserver(([entry]) => {
+  const width = entry.contentRect.width;
+  if (width === observedHomeWidth) return;
+  observedHomeWidth = width;
+  updateHomeColumns();
+});
 homeLayoutObserver.observe(document.querySelector("#home-layout"));
 const filterSearch = document.querySelector("#filter-search");
 const filterStatus = document.querySelector("#filter-status");
@@ -511,12 +517,11 @@ function updateHomeProjectPreview(group, expanded) {
   list.classList.toggle("project-tasks-panel", homeProjectPreview === 0);
   list.hidden = !expanded && homeProjectPreview === 0;
   list.inert = list.hidden;
-  [...list.children].forEach((row, index) => {
-    const extra = homeProjectPreview > 0 && index >= homeProjectPreview;
-    row.classList.toggle("project-task-extra", extra);
-    row.hidden = !expanded && extra;
-    row.inert = row.hidden;
-  });
+  const extra = list.querySelector(".project-task-extra");
+  if (extra) {
+    extra.hidden = !expanded;
+    extra.inert = !expanded;
+  }
 }
 homePreviewSelect.addEventListener("change", () => {
   const value = Number(homePreviewSelect.value);
@@ -591,7 +596,15 @@ function renderHomeTasks(items, now = new Date()) {
       const projectList = document.createElement("ul"); projectList.className = "task-list home-project-tasks";
       projectList.id = `${name}-project-tasks-${index}`;
       projectList.setAttribute("aria-labelledby", heading.id);
-      projectList.replaceChildren(...project.tasks.map(makeRow));
+      const rows = project.tasks.map(makeRow);
+      if (homeProjectPreview > 0 && rows.length > homeProjectPreview) {
+        const extra = document.createElement("li"); extra.className = "project-task-extra";
+        const extraList = document.createElement("ul"); extraList.className = "task-list home-project-extra-list";
+        extraList.setAttribute("aria-label", "Weitere Aufgaben");
+        extraList.append(...rows.slice(homeProjectPreview));
+        extra.append(extraList);
+        projectList.append(...rows.slice(0, homeProjectPreview), extra);
+      } else projectList.append(...rows);
       group.append(heading, projectList);
       const expansionKey = JSON.stringify([fileDocument?.id || fileDocument?.name || "browser", name, key]);
       updateHomeProjectPreview(group, expandedHomeProjects.has(expansionKey));
@@ -607,7 +620,10 @@ function renderHomeTasks(items, now = new Date()) {
         const panel = projectList.querySelector(".project-task-extra") || projectList;
         const transitions = panel.getAnimations();
         const fade = transitions.find(animation => animation.transitionProperty === "opacity");
-        if (!fade) return;
+        if (!fade) {
+          group.classList.remove("animate-project-preview");
+          return;
+        }
         let to = group.getBoundingClientRect().height;
         if (!expanded) {
           // Closing rows still participate in layout until their display transition ends.
@@ -625,7 +641,10 @@ function renderHomeTasks(items, now = new Date()) {
         // height until both transitions finish, then let the content size itself again.
         const motion = resize;
         Promise.allSettled([motion, ...transitions].map(animation => animation.finished))
-          .then(() => motion.cancel());
+          .then(() => {
+            motion.cancel();
+            if (resize === motion) group.classList.remove("animate-project-preview");
+          });
       });
       return group;
     }));
@@ -1176,7 +1195,7 @@ function updateStickyWeekHeader() {
 }
 let stickyWeekFrame = 0;
 function scheduleStickyWeekHeader() {
-  if (stickyWeekFrame) return;
+  if (activeView !== 'week' || useMobileWeekLayout() || stickyWeekFrame) return;
   stickyWeekFrame = requestAnimationFrame(() => { stickyWeekFrame = 0; updateStickyWeekHeader(); });
 }
 document.querySelector('.page').addEventListener('scroll', scheduleStickyWeekHeader, { passive: true });
