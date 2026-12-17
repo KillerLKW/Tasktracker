@@ -9,10 +9,10 @@
     <title>Startseite · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=menu-motion-7">
+    <link rel="stylesheet" href="styles.css?v=menu-motion-settings-1">
     <script src="storage.js?v=project-progress-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=menu-motion-7" defer></script>
+    <script src="app.js?v=menu-motion-settings-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -97,6 +97,18 @@
           </label>
           <p class="settings-hint">Über die Projektüberschrift klappst du jede Gruppe einzeln auf und zu. Die Anzahl wird auf diesem Gerät gespeichert; nach dem Neuladen sind alle Projekte eingeklappt.</p>
           <p id="home-preview-status" class="settings-hint" role="status"></p>
+        </section>
+        <section class="settings-card" aria-labelledby="settings-animation-title">
+          <h2 id="settings-animation-title">Animationsgeschwindigkeit</h2>
+          <div class="animation-setting">
+            <label for="menu-animation-duration">Dauer pro Animation</label>
+            <output id="menu-animation-value" for="menu-animation-duration" aria-hidden="true">220 ms</output>
+            <input id="menu-animation-duration" type="range" min="0" max="600" step="10" value="220" aria-describedby="menu-animation-hint" aria-valuetext="220 Millisekunden">
+            <div class="animation-range-labels" aria-hidden="true"><span>Sofort</span><span>Langsam</span></div>
+          </div>
+          <p id="menu-animation-hint" class="settings-hint">Gilt für Öffnen und Schließen. Die Einstellung wird in diesem Browser gespeichert. Bei „Bewegung reduzieren“ sind Animationen deaktiviert.</p>
+          <button class="button" id="menu-animation-reset" type="button">Standard (220 ms)</button>
+          <p id="menu-animation-status" class="settings-hint" role="status" hidden></p>
         </section>
         <section class="settings-card" aria-labelledby="drive-title">
           <h2 id="drive-title">Google Drive</h2>

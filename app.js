@@ -43,6 +43,43 @@ document.querySelectorAll('input[name="color-theme"]').forEach(input => {
 });
 
 
+const menuDurationKey = "tasktracker-v2-menu-duration";
+const menuDurationInput = document.querySelector("#menu-animation-duration");
+const menuDurationValue = document.querySelector("#menu-animation-value");
+const menuDurationStatus = document.querySelector("#menu-animation-status");
+
+function applyMenuDuration(persist = false) {
+  const duration = menuDurationInput.valueAsNumber;
+  document.documentElement.style.setProperty("--menu-duration", duration + "ms");
+  menuDurationValue.value = duration ? duration + " ms" : "Aus";
+  menuDurationInput.setAttribute("aria-valuetext", duration ? duration + " Millisekunden" : "Aus");
+  if (persist) {
+    menuDurationStatus.hidden = true;
+    try { localStorage.setItem(menuDurationKey, String(duration)); }
+    catch {
+      menuDurationStatus.textContent = "Die Einstellung konnte nicht gespeichert werden und gilt für diese Sitzung.";
+      menuDurationStatus.hidden = false;
+    }
+  }
+}
+
+try {
+  const saved = localStorage.getItem(menuDurationKey);
+  if (saved !== null && /^\d+$/.test(saved)) {
+    const duration = Number(saved);
+    if (duration >= Number(menuDurationInput.min) && duration <= Number(menuDurationInput.max) && duration % Number(menuDurationInput.step) === 0) {
+      menuDurationInput.value = String(duration);
+    }
+  }
+} catch {}
+applyMenuDuration();
+menuDurationInput.addEventListener("input", () => applyMenuDuration(true));
+document.querySelector("#menu-animation-reset").addEventListener("click", () => {
+  menuDurationInput.value = menuDurationInput.defaultValue;
+  applyMenuDuration(true);
+});
+
+
 const menu = document.querySelector("#side-menu");
 const menuToggle = document.querySelector(".menu-toggle");
 const menuClose = document.querySelector(".menu-close");

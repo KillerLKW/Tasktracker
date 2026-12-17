@@ -498,6 +498,11 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .settings-card .settings-hint { color: var(--muted); font-size: 13px; }
 .settings-card .button { min-height: 44px; white-space: normal; text-align: left; }
 .settings-card a.button { text-decoration: none; }
+.animation-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; max-width: 440px; font-size: 14px; }
+.animation-setting output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.animation-setting input[type=range] { grid-column: 1 / -1; width: 100%; min-width: 0; min-height: 44px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.animation-setting input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.animation-range-labels { grid-column: 1 / -1; display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
 @media(max-width:600px) { .settings-card { padding: 18px; } .file-actions { grid-template-columns: minmax(0, 1fr); } }
 
 :root[data-color-theme="green"] { --accent: #21734b; --accent-soft: #e8f4ed; --canvas: #f5f9f6; --surface-soft: #eef5f0; --surface-alt: #e7efe9; --hover: #e6f0e9; }
