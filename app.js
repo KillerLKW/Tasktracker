@@ -50,7 +50,9 @@ const menuDurationStatus = document.querySelector("#menu-animation-status");
 
 function applyMenuDuration(persist = false) {
   const duration = menuDurationInput.valueAsNumber;
-  document.documentElement.style.setProperty("--menu-duration", duration + "ms");
+  const root = document.documentElement;
+  root.style.setProperty("--menu-duration", duration + "ms");
+  root.toggleAttribute("data-fast-menu-motion", duration > 0 && duration <= 220);
   menuDurationValue.value = duration ? duration + " ms" : "Aus";
   menuDurationInput.setAttribute("aria-valuetext", duration ? duration + " Millisekunden" : "Aus");
   if (persist) {

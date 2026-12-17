@@ -833,6 +833,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) {
   :root { --menu-duration: 220ms; --menu-easing: ease-in-out; }
   @media (hover: none) and (pointer: coarse) {
+    /* Distribute short transitions more evenly across the available display frames. */
+    :root[data-fast-menu-motion] { --menu-easing: cubic-bezier(.25, .15, .75, .85); }
     /* Keep fading content on rendering layers through the transition on touch devices. */
     :is(.editor-actions-panel, #week-options-panel, #filter-options, #filter-search-field),
     .animate-project-preview :is(.project-tasks-panel, .project-task-extra) {
