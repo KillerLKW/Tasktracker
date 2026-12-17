@@ -558,29 +558,37 @@ function renderHomeTasks(items, now = new Date()) {
       group.append(heading, projectList);
       const expansionKey = JSON.stringify([fileDocument?.id || fileDocument?.name || "browser", name, key]);
       updateHomeProjectPreview(group, expandedHomeProjects.has(expansionKey));
-      let collapse;
+      let resize;
       toggle.addEventListener("click", () => {
         group.classList.add("animate-project-preview");
         const expanded = !expandedHomeProjects.has(expansionKey);
         if (expanded) expandedHomeProjects.add(expansionKey); else expandedHomeProjects.delete(expansionKey);
-        collapse?.cancel();
+        const from = group.getBoundingClientRect().height;
+        resize?.cancel();
         updateHomeProjectPreview(group, expanded);
+        // Match the card fade, including when a second click reverses the motion.
+        const panel = projectList.querySelector(".project-task-extra") || projectList;
+        const transitions = panel.getAnimations();
+        const fade = transitions.find(animation => animation.transitionProperty === "opacity");
+        if (!fade) return;
+        let to = group.getBoundingClientRect().height;
         if (!expanded) {
-          // Shrink the group by exactly the rows leaving the preview, including their gaps.
-          const panel = projectList.querySelector(".project-task-extra") || projectList;
-          const fade = panel.getAnimations().find(animation => animation.transitionProperty === "opacity");
-          if (!fade) return;
+          // Closing rows still participate in layout until their display transition ends.
           const last = projectList.lastElementChild;
           const kept = panel === projectList ? null : panel.previousElementSibling;
-          const removed = kept
+          to -= kept
             ? last.offsetTop + last.offsetHeight - kept.offsetTop - kept.offsetHeight
             : projectList.offsetHeight;
-          const height = group.offsetHeight;
-          const { duration, easing } = fade.effect.getTiming();
-          collapse = group.animate({
-            height: [height + "px", (height - removed) + "px"], overflow: ["clip", "clip"]
-          }, { duration, easing });
         }
+        const { duration, easing } = fade.effect.getTiming();
+        resize = group.animate({
+          height: [from + "px", to + "px"], overflow: ["clip", "clip"]
+        }, { duration, easing, fill: "forwards" });
+        // A reversed fade can finish before display switches to none. Keep the final
+        // height until both transitions finish, then let the content size itself again.
+        const motion = resize;
+        Promise.allSettled([motion, ...transitions].map(animation => animation.finished))
+          .then(() => motion.cancel());
       });
       return group;
     }));

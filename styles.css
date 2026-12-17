@@ -825,12 +825,14 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .is-home-heading .menu-slot:has(> [inert]), .week-slot:has(> [inert]) { margin-top: 0; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .menu-slot:has(> [inert]) {
+  :root { --menu-duration: 220ms; --menu-easing: ease-in-out; }
+  .menu-slot {
     overflow: clip;
-    grid-template-rows: minmax(0, 0fr);
-    transition: grid-template-rows var(--menu-duration) ease-in, margin-top var(--menu-duration) ease-in;
+    overflow-clip-margin: 5px;
+    transition: grid-template-rows var(--menu-duration) var(--menu-easing),
+      margin-top var(--menu-duration) var(--menu-easing);
   }
-  :root { --menu-duration: 220ms; }
+  .menu-slot:has(> [inert]) { grid-template-rows: minmax(0, 0fr); }
   .editor-actions-panel { transform-origin: left bottom; }
 
   :is(#week-options-panel, #filter-options, #filter-search-field) { transform-origin: right top; }
@@ -838,7 +840,6 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 
   .editor-actions-panel, #week-options-panel, #filter-options, #filter-search-field,
   .animate-project-preview :is(.project-tasks-panel, .project-task-extra) {
-    --menu-easing: ease-in;
     opacity: 0;
     transform: scale(.97);
     transition: opacity var(--menu-duration) var(--menu-easing),
@@ -849,7 +850,6 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .editor-actions-menu[open] > .editor-actions-panel,
   #week-options-panel:not([hidden]), #filter-options:not([inert]), #filter-search-field:not([inert]),
   .animate-project-preview :is(.project-tasks-panel, .project-task-extra):not([hidden]) {
-    --menu-easing: ease-out;
     opacity: 1;
     transform: none;
 
@@ -869,19 +869,20 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
     grid-template-rows: minmax(0, 0fr);
     align-items: start;
     overflow: clip;
+    overflow-clip-margin: 5px;
     transform-origin: left top;
     opacity: 0;
     transform: scale(.97);
-    transition: opacity var(--menu-duration) ease-in, transform var(--menu-duration) ease-in,
-      grid-template-rows var(--menu-duration) ease-in, content-visibility var(--menu-duration) allow-discrete;
+    transition: opacity var(--menu-duration) var(--menu-easing), transform var(--menu-duration) var(--menu-easing),
+      grid-template-rows var(--menu-duration) var(--menu-easing), content-visibility var(--menu-duration) allow-discrete;
   }
 
   details[open]:not(.editor-actions-menu)::details-content {
     grid-template-rows: minmax(0, 1fr);
-    overflow: visible;
     opacity: 1;
     transform: none;
-    transition: opacity var(--menu-duration) ease-out, transform var(--menu-duration) ease-out;
+    transition: opacity var(--menu-duration) var(--menu-easing), transform var(--menu-duration) var(--menu-easing),
+      grid-template-rows var(--menu-duration) var(--menu-easing);
   }
 
   @media (width < 1000px) {
@@ -890,13 +891,13 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
       transform-origin: left top;
       opacity: 0;
       transform: scale(.97);
-      transition: opacity var(--menu-duration) ease-in, transform var(--menu-duration) ease-in,
+      transition: opacity var(--menu-duration) var(--menu-easing), transform var(--menu-duration) var(--menu-easing),
         display var(--menu-duration) allow-discrete, overlay var(--menu-duration) allow-discrete;
     }
 
     .side-menu::backdrop {
       opacity: 0;
-      transition: opacity var(--menu-duration) ease-in,
+      transition: opacity var(--menu-duration) var(--menu-easing),
         display var(--menu-duration) allow-discrete, overlay var(--menu-duration) allow-discrete;
     }
 
@@ -904,15 +905,12 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 
     .side-menu[open]:not([inert])::backdrop {
       opacity: 1;
-      transition-timing-function: ease-out;
       @starting-style { opacity: 0; }
     }
 
     .side-menu[open]:not([inert]) {
       opacity: 1;
       transform: none;
-      transition: opacity var(--menu-duration) ease-out, transform var(--menu-duration) ease-out,
-        display var(--menu-duration) allow-discrete, overlay var(--menu-duration) allow-discrete;
 
       @starting-style {
         opacity: 0;
