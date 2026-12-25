@@ -1,5 +1,2381 @@
 "use strict";
 
+function createWeekView(app, views) {
+  let selectedWeek = startOfWeek(new Date());
+  const touchWeekLayout = window.matchMedia("(hover: none) and (pointer: coarse)");
+  let weekLayoutMode = 'auto';
+  try { const saved = localStorage.getItem('tasktracker-v2-week-layout'); if (['auto', 'mobile', 'standard'].includes(saved)) weekLayoutMode = saved; } catch {}
+  function useMobileWeekLayout() { return weekLayoutMode === 'mobile' || (weekLayoutMode === 'auto' && touchWeekLayout.matches); }
+  let selectedWeekCount = useMobileWeekLayout() ? 1 : 4;
+  let mobileWeekDetails = false;
+  const weekProjectExpansion = new Map();
+  let weekTaskDrag = null;
+  const weekDensity = document.querySelector("#week-density");
+  const weekSettings = document.querySelector("#week-settings");
+  const weekSettingsToggle = document.querySelector("#week-settings-toggle");
+  const weekOptionsPanel = document.querySelector("#week-options-panel");
+  function setWeekSettingsOpen(open) {
+    weekSettings.classList.toggle("is-open", open);
+    weekSettingsToggle.setAttribute("aria-expanded", String(open));
+    weekOptionsPanel.inert = !open;
+    weekOptionsPanel.hidden = !open;
+  }
+  const weekLayoutSelect = document.querySelector('#week-layout');
+  function applyWeekLayout() {
+    document.querySelector('#week-view').classList.toggle('is-mobile-layout', useMobileWeekLayout());
+    weekDensity.hidden = !useMobileWeekLayout();
+  }
+  let semesterMode = true;
+
+  function startOfWeek(value) {
+    const start = new Date(value);
+    start.setHours(12, 0, 0, 0);
+    start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+    return start;
+  }
+
+  function isWeekTaskOverdue(task, today) {
+    const deadline = task.dueDate || task.plannedDate;
+    return !task.completed && !!deadline && deadline < today;
+  }
+
+  function weekTaskDate(task) {
+    // Keep the calendar position stable when tasks become overdue or are completed.
+    return task.plannedDate || task.dueDate;
+  }
+
+  function groupWeekTasks(items, week, weekCount = 1, knownProjects = [], now = new Date()) {
+    const start = startOfWeek(week);
+    const end = new Date(start);
+    end.setDate(end.getDate() + weekCount * 7 - 1);
+    const firstDay = app.localDateKey(start);
+    const lastDay = app.localDateKey(end);
+    const projects = new Map();
+    for (const project of knownProjects) {
+      projects.set(`id:${project.id}`, { project: project.name, tasks: [] });
+    }
+    for (const task of items) {
+      if (task.deletedAt) continue;
+      const project = (task.project || "").trim();
+      const key = task.projectId ? `id:${task.projectId}` : `name:${project}`;
+      if (!projects.has(key)) projects.set(key, { project, tasks: [] });
+      const date = weekTaskDate(task);
+      if (!date || date < firstDay || date > lastDay) continue;
+      projects.get(key).tasks.push(task);
+    }
+    if (!projects.size) projects.set("name:", { project: "", tasks: [] });
+    const order = views.home.projectSortOrder();
+    return [...projects].sort(([aKey, a], [bKey, b]) =>
+      views.home.compareProjectEntries([aKey, a.project], [bKey, b.project], order)
+    ).map(([key, { project, tasks: items }]) => ({ key, project, tasks: items.sort((a, b) =>
+      (a.plannedDate || a.dueDate).localeCompare(b.plannedDate || b.dueDate) || a.title.localeCompare(b.title, "de")) }));
+  }
+
+  function buildWeekRows(columns, start, count, now = new Date()) {
+    return Array.from({ length: count }, (_, index) => {
+      const first = startOfWeek(start);
+      first.setDate(first.getDate() + index * 7);
+      const last = new Date(first);
+      last.setDate(last.getDate() + 6);
+      const firstKey = app.localDateKey(first), lastKey = app.localDateKey(last);
+      return { start: first, end: last, cells: columns.map(column => column.tasks.filter(task => {
+        const date = weekTaskDate(task);
+        return date >= firstKey && date <= lastKey;
+      })) };
+    });
+  }
+
+  function isoWeekNumber(date) {
+    const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
+    const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
+    return Math.ceil(((day - yearStart) / 86400000 + 1) / 7);
+  }
+
+  function createWeekTaskCard(task, now, dateFormat) {
+        const row = document.createElement("li");
+        row.className = `week-task${task.completed ? " is-completed" : ""}`;
+        row.classList.toggle('is-overdue', isWeekTaskOverdue(task, app.localDateKey(now)));
+        const title = document.createElement("div");
+        title.className = "week-task-title";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "task-complete";
+        checkbox.checked = !!task.completed;
+        checkbox.dataset.taskId = task.id;
+        checkbox.disabled = !app.canChangeFile() || app.hasPendingDraft();
+        checkbox.setAttribute("aria-label", `„${task.title}“ ${task.completed ? "wieder öffnen" : "als erledigt markieren"}`);
+        checkbox.addEventListener("change", () => app.completeTask(task.id, checkbox));
+        const titleText = views.editor.createTaskButton(task);
+        const grip = document.createElement('button'); grip.type = 'button'; grip.className = 'week-task-drag-handle';
+        const dots = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        dots.setAttribute('viewBox', '0 0 16 20'); dots.setAttribute('width', '14'); dots.setAttribute('height', '18');
+        dots.setAttribute('aria-hidden', 'true'); dots.setAttribute('focusable', 'false');
+        for (const x of [5, 11]) for (const y of [4, 10, 16]) {
+          const dot = document.createElementNS(dots.namespaceURI, 'circle');
+          dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', '1.5'); dots.append(dot);
+        }
+        grip.append(dots);
+        grip.title = 'In eine andere Woche ziehen · Pfeil ↑/↓: eine Woche zurück/vor';
+        grip.setAttribute('aria-label', '„' + task.title + '“ verschieben; Pfeil nach oben oder unten für eine andere Woche');
+        grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+        grip.disabled = !app.canChangeFile() || app.hasPendingDraft();
+        bindWeekTaskDrag(grip, row, task.id);
+        title.append(checkbox, titleText, grip);
+        row.append(title);
+        const footer = document.createElement("div"); footer.className = "week-task-footer";
+        const dates = document.createElement("div"); dates.className = "week-task-dates";
+        for (const [label, date] of [["Geplant", task.plannedDate], ["Frist", task.dueDate]]) {
+          if (!date) continue;
+          const time = document.createElement("time");
+          time.dateTime = date;
+          const overdue = (label === "Frist" || !task.dueDate) && isWeekTaskOverdue(task, app.localDateKey(now));
+          if (overdue) time.className = "task-date-overdue";
+          const dateLabel = document.createElement("span");
+          dateLabel.className = "week-date-label";
+          dateLabel.textContent = (overdue ? "Überfällig" : label) + ":";
+          const dateValue = document.createElement("span");
+          dateValue.className = "week-date-value";
+          dateValue.textContent = dateFormat.format(new Date(`${date}T12:00:00`));
+          time.append(dateLabel, dateValue);
+          dates.append(time);
+        }
+    footer.append(dates);
+    if (!task.completed) footer.append(views.timer.createTaskButton(task));
+        row.append(footer, views.home.createTaskCardExtras(task));
+    views.editor.bindTaskRow(row, task);
+    return row;
+  }
+
+  function weekMoveTargetDate(task, targetWeek) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetWeek)) throw new Error('Ungültige Zielwoche.');
+    const source = new Date(weekTaskDate(task) + 'T12:00:00'), target = new Date(targetWeek + 'T12:00:00');
+    if (!Number.isFinite(source.getTime()) || !Number.isFinite(target.getTime()) || target.getDay() !== 1 || app.localDateKey(target) !== targetWeek) throw new Error('Ungültige Zielwoche.');
+    target.setDate(target.getDate() + (source.getDay() + 6) % 7);
+    return app.localDateKey(target);
+  }
+
+  async function moveWeekTask(id, targetWeek, expected, sourceRevision = app.documentRevision()) {
+    if (!app.loaded || !app.canChangeFile() || app.hasPendingDraft() || weekTaskDrag) return;
+    const output = document.querySelector('#week-move-feedback');
+    let success = false;
+    try {
+      if (sourceRevision !== app.documentRevision()) throw new Error('Der geöffnete Tracker wurde inzwischen gewechselt.');
+      const task = app.tasks.find(item => item.id === id);
+      const raw = app.readTask(id);
+      if (!task || !raw || raw.deletedAt) throw new Error('Die Aufgabe ist nicht mehr verfügbar.');
+      const plannedDate = weekMoveTargetDate(task, targetWeek);
+      if (app.localDateKey(startOfWeek(new Date(weekTaskDate(task) + 'T12:00:00'))) === targetWeek) return;
+      const snapshot = expected || structuredClone(raw);
+      if (!trackerMerge.equal(raw, snapshot)) throw new Error('Die Aufgabe wurde inzwischen geändert. Bitte erneut verschieben.');
+      app.beginTaskSave(); app.updateFileStatus();
+      await app.persistPlannedDate(id, snapshot, plannedDate);
+      weekProjectExpansion.set(JSON.stringify([targetWeek, views.home.projectKey(task)]), true);
+      output.classList.remove('is-error');
+      output.textContent = '„' + task.title + '“ für ' + new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' }).format(new Date(plannedDate + 'T12:00:00')) + ' geplant. Die Frist bleibt unverändert.';
+      success = true;
+    } catch (error) { output.classList.add('is-error'); output.textContent = error.message || 'Die Aufgabe konnte nicht verschoben werden.'; }
+    finally { app.endTaskSave(); if (success) app.refreshTasks(); app.updateFileStatus(); }
+    if (success) document.querySelector('#week-board .week-task-drag-handle[data-task-id="' + CSS.escape(id) + '"]')?.focus({ preventScroll: true });
+  }
+
+  function bindWeekTaskDrag(grip, row, id) {
+    grip.dataset.taskId = id;
+    const clear = () => {
+      if (!weekTaskDrag || weekTaskDrag.grip !== grip) return null;
+      const state = weekTaskDrag; weekTaskDrag = null; cancelAnimationFrame(state.frame);
+      row.classList.remove('is-dragging'); document.querySelectorAll('.week-drop-target').forEach(el => el.classList.remove('week-drop-target'));
+      return state;
+    };
+    const updateTarget = () => {
+      const state = weekTaskDrag;
+      if (!state || state.grip !== grip || !state.moved) return;
+      if (!row.isConnected) { clear(); return; }
+      const page = document.querySelector('.page'), bounds = page.getBoundingClientRect();
+      if (state.y < bounds.top + 48) page.scrollTop -= 12;
+      else if (state.y > bounds.bottom - 48) page.scrollTop += 12;
+      const board = document.querySelector('#week-board'), boardBounds = board.getBoundingClientRect();
+      if (!useMobileWeekLayout()) {
+        if (state.x < boardBounds.left + 32) board.scrollLeft -= 10;
+        else if (state.x > boardBounds.right - 32) board.scrollLeft += 10;
+      }
+      const header = document.querySelector('.week-sticky-viewport');
+      const covered = !header.hidden && state.y < header.getBoundingClientRect().bottom;
+      const zone = covered ? null : document.elementFromPoint(state.x, state.y)?.closest('[data-week-start]');
+      document.querySelectorAll('.week-drop-target').forEach(el => el.classList.remove('week-drop-target'));
+      state.target = zone?.dataset.weekStart || null;
+      if (zone) zone.classList.add('week-drop-target');
+      state.frame = requestAnimationFrame(updateTarget);
+    };
+    grip.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || !app.canChangeFile() || app.hasPendingDraft() || weekTaskDrag) return;
+      const raw = app.readTask(id);
+      if (!raw) return;
+      weekTaskDrag = { grip, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false,
+        expected: structuredClone(raw), sourceRevision: app.documentRevision(), target: null, frame: 0, cancel: clear };
+      grip.setPointerCapture(event.pointerId);
+    });
+    grip.addEventListener('pointermove', event => {
+      const state = weekTaskDrag; if (!state || state.grip !== grip) return;
+      state.x = event.clientX; state.y = event.clientY;
+      if (!state.moved && Math.hypot(state.x - state.startX, state.y - state.startY) >= 6) {
+        state.moved = true; row.classList.add('is-dragging'); updateTarget();
+      }
+    });
+    grip.addEventListener('pointerup', event => {
+      if (weekTaskDrag?.grip === grip && weekTaskDrag.moved) {
+        const header = document.querySelector('.week-sticky-viewport');
+        const covered = !header.hidden && event.clientY < header.getBoundingClientRect().bottom;
+        weekTaskDrag.target = covered ? null : document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-week-start]')?.dataset.weekStart || null;
+      }
+      const state = clear();
+      if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+      if (state?.moved && state.target) moveWeekTask(id, state.target, state.expected, state.sourceRevision);
+    });
+    for (const type of ['pointercancel', 'lostpointercapture']) grip.addEventListener(type, clear);
+    grip.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); });
+    grip.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { clear(); return; }
+      if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault(); const task = app.tasks.find(item => item.id === id); if (!task) return;
+      const week = startOfWeek(new Date(weekTaskDate(task) + 'T12:00:00'));
+      week.setDate(week.getDate() + (event.key === 'ArrowUp' ? -7 : 7));
+      moveWeekTask(id, app.localDateKey(week));
+    });
+  }
+
+  function renderWeekTasks(now = new Date()) {
+    const filters = views.home.getFilters();
+    const knownProjects = [...app.projectLabels()].map(([id, name]) => ({ id, name }));
+    const { start, count, weeks } = weekPeriod();
+    const allColumns = groupWeekTasks(app.tasks, start, count, knownProjects, now);
+    const weekTasks = allColumns.flatMap(column => column.tasks);
+    const columns = allColumns.map(column => ({ ...column, total: column.tasks.length,
+      tasks: views.home.filterTasks(column.tasks, filters, now).filter(task =>
+        filters.status === "all" || !!task.completed === (filters.status === "done")) }));
+    const filtered = columns.flatMap(column => column.tasks);
+    const board = document.querySelector("#week-board");
+    const dateFormat = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
+    const rows = buildWeekRows(columns, start, count, now);
+    const mobile = useMobileWeekLayout();
+    board.setAttribute("aria-label", mobile ? "Wochen und Projekte" : "Projektspalten – seitlich scrollbar");
+    board.tabIndex = mobile ? -1 : 0;
+    board.classList.toggle("is-stacked", mobile);
+    board.classList.toggle("is-compact", mobile && !mobileWeekDetails);
+    board.replaceChildren(mobile ? createMobileWeeks(rows, columns, now, dateFormat, weeks)
+      : createWeekTable(rows, columns, now, dateFormat, weeks));
+    board.hidden = columns.length === 0;
+    refreshStickyWeekHeader();
+    const empty = document.querySelector("#week-empty");
+    empty.hidden = columns.length > 0;
+    empty.textContent = weekTasks.length ? "Keine Aufgaben passen zu diesen Filtern." : "Keine Aufgaben für diesen Zeitraum.";
+    const active = filters.status !== "all" || filters.search.trim() || filters.due !== "all" || filters.planned !== "all" || !!filters.project;
+    document.querySelector("#filter-summary").textContent = active ? `${filtered.length} von ${weekTasks.length} Aufgaben dieses Zeitraums angezeigt` : "";
+  }
+
+  const weekShortDate = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
+  function appendWeekLabel(label, week, isCurrentWeek, weeks, compact = false) {
+    const number = document.createElement("strong");
+    number.textContent = "KW " + isoWeekNumber(week.start);
+    const range = document.createElement("span");
+    range.className = "week-row-range";
+    range.textContent = weekShortDate.format(week.start) + (compact ? '–' : ' – ') + weekShortDate.format(week.end);
+    label.append(number, range);
+    if (weeks) {
+      const semesterLabel = document.createElement("span");
+      semesterLabel.className = "semester-week-label";
+      const weekNumber = weeks.get(app.localDateKey(week.start));
+      const full = weekNumber === 0 ? 'Semesterpause' : 'Semesterwoche ' + weekNumber;
+      semesterLabel.textContent = compact ? weekNumber === 0 ? 'Pause' : 'SW ' + weekNumber : full;
+      semesterLabel.title = full;
+      semesterLabel.setAttribute('aria-label', full);
+      label.append(semesterLabel);
+    }
+    if (isCurrentWeek) {
+      const current = document.createElement("span");
+      current.className = "current-week-label";
+      current.textContent = "Diese Woche";
+      label.append(current);
+    }
+  }
+  function createWeekTaskList(items, now, dateFormat) {
+    const list = document.createElement("ul");
+    list.className = "week-task-list";
+    for (const task of items) list.append(createWeekTaskCard(task, now, dateFormat));
+    return list;
+  }
+
+  // The board scrolls horizontally while .page scrolls vertically. A normal sticky
+  // table cell would stick to the board's overflow container, not to .page.
+  // Keep an inert header copy outside that container and mirror its horizontal offset.
+  function refreshStickyWeekHeader() {
+    const board = document.querySelector('#week-board');
+    const viewport = document.querySelector('#week-sticky-header > .week-sticky-viewport');
+    const table = board.querySelector('.week-table');
+    viewport.replaceChildren();
+    if (table && !board.hidden) {
+      const copy = document.createElement('table');
+      copy.className = 'week-table';
+      copy.setAttribute('role', 'presentation');
+      copy.append(table.querySelector('colgroup').cloneNode(true), table.querySelector('thead').cloneNode(true));
+      viewport.append(copy);
+    }
+    updateStickyWeekHeader();
+  }
+  function updateStickyWeekHeader() {
+    const board = document.querySelector('#week-board');
+    const viewport = document.querySelector('#week-sticky-header > .week-sticky-viewport');
+    const table = board.querySelector('.week-table'), copy = viewport.firstElementChild;
+    if (app.view !== 'week' || board.hidden || !table || !copy) { viewport.hidden = true; return; }
+    const pageTop = document.querySelector('.page').getBoundingClientRect().top;
+    const head = table.tHead.getBoundingClientRect(), bounds = board.getBoundingClientRect();
+    viewport.hidden = head.top >= pageTop || bounds.bottom <= pageTop;
+    if (viewport.hidden) return;
+    copy.style.width = table.getBoundingClientRect().width + 'px';
+    viewport.style.width = board.clientWidth + 'px';
+    viewport.scrollLeft = board.scrollLeft;
+    viewport.style.transform = 'translateY(' + Math.min(0, bounds.bottom - pageTop - head.height) + 'px)';
+  }
+  let stickyWeekFrame = 0;
+  function scheduleStickyWeekHeader() {
+    if (app.view !== 'week' || useMobileWeekLayout() || stickyWeekFrame) return;
+    stickyWeekFrame = requestAnimationFrame(() => { stickyWeekFrame = 0; updateStickyWeekHeader(); });
+  }
+  const stickyWeekResize = new ResizeObserver(scheduleStickyWeekHeader);
+  function createMobileWeeks(rows, columns, now, dateFormat, weeks) {
+    const result = document.createDocumentFragment();
+    const currentWeek = app.localDateKey(startOfWeek(now));
+    for (const week of rows) {
+      const section = document.createElement("section");
+      const isCurrentWeek = app.localDateKey(week.start) === currentWeek;
+      section.className = `mobile-week${isCurrentWeek ? " is-current-week" : ""}`;
+      section.dataset.weekStart = app.localDateKey(week.start);
+      if (isCurrentWeek) section.setAttribute("aria-current", "date");
+      const heading = document.createElement("h3");
+      heading.className = "mobile-week-heading";
+      appendWeekLabel(heading, week, isCurrentWeek, weeks);
+      const header = document.createElement('div'); header.className = 'mobile-week-header';
+      header.append(heading); section.append(header);
+      const groups = [];
+      const toggleAll = document.createElement('button'); toggleAll.type = 'button'; toggleAll.className = 'button week-toggle-all';
+      function updateToggleAll() {
+        const allOpen = groups.length > 0 && groups.every(({ project }) => project.open);
+        toggleAll.textContent = allOpen ? 'Alle zuklappen' : 'Alle aufklappen';
+        toggleAll.setAttribute('aria-expanded', String(allOpen));
+        toggleAll.setAttribute('aria-label', 'Alle Aufgaben der KW ' + isoWeekNumber(week.start) + (allOpen ? ' zuklappen' : ' aufklappen'));
+      }
+      toggleAll.addEventListener('click', () => {
+        const open = !groups.every(({ project }) => project.open);
+        for (const { project, key } of groups) { project.open = open; weekProjectExpansion.set(key, open); }
+        updateToggleAll();
+      });
+      week.cells.forEach((items, index) => {
+        if (!items.length) return;
+        const project = document.createElement("details");
+        project.className = "mobile-week-project";
+        const key = JSON.stringify([app.localDateKey(week.start), views.home.projectKey(items[0])]);
+        project.id = 'week-project-' + app.localDateKey(week.start) + '-' + index;
+        groups.push({ project, key });
+        project.open = weekProjectExpansion.get(key) ?? false;
+        project.addEventListener("toggle", () => {
+          if (project.isConnected) { weekProjectExpansion.set(key, project.open); updateToggleAll(); }
+        });
+        const summary = document.createElement("summary");
+        const name = document.createElement("span");
+        name.textContent = columns[index].project || "Ohne Projekt";
+        const count = document.createElement("span");
+        count.className = "mobile-week-project-count";
+        const open = items.filter(task => !task.completed).length;
+        const done = items.length - open;
+        count.textContent = [open ? open + " offen" : "", done ? done + " erledigt" : ""].filter(Boolean).join(" · ");
+        summary.append(name, views.home.createProjectProgress(columns[index].key, columns[index].project), count);
+        project.append(summary, createWeekTaskList(items, now, dateFormat));
+        section.append(project);
+      });
+      if (groups.length) {
+        toggleAll.setAttribute('aria-controls', groups.map(({ project }) => project.id).join(' '));
+        updateToggleAll(); header.append(toggleAll);
+      }
+      if (!week.cells.some(items => items.length)) {
+        const empty = document.createElement("p");
+        empty.className = "mobile-week-empty";
+        empty.textContent = "Keine Aufgaben für diese Woche.";
+        section.append(empty);
+      }
+      result.append(section);
+    }
+    return result;
+  }
+  function createWeekTable(rows, columns, now, dateFormat, weeks) {
+    const table = document.createElement("table");
+    table.className = "week-table";
+    table.setAttribute("aria-label", "Wochen und Projekte");
+    table.style.minWidth = (88 + columns.length * 300) + "px";
+    const colgroup = document.createElement("colgroup");
+    const weekColumn = document.createElement("col");
+    weekColumn.className = "week-label-column";
+    colgroup.append(weekColumn);
+    for (const column of columns) colgroup.append(document.createElement("col"));
+    const thead = document.createElement("thead");
+    const headings = document.createElement("tr");
+    const corner = document.createElement("th");
+    corner.scope = "col";
+    corner.textContent = "Woche";
+    headings.append(corner);
+    for (const column of columns) {
+      const heading = document.createElement("th");
+      heading.scope = "col";
+      heading.textContent = column.project || "Ohne Projekt";
+      heading.append(views.home.createProjectProgress(column.key, column.project));
+      headings.append(heading);
+    }
+    thead.append(headings);
+    const tbody = document.createElement("tbody");
+    for (const week of rows) {
+      const tr = document.createElement("tr");
+      tr.dataset.weekStart = app.localDateKey(week.start);
+      const isCurrentWeek = app.localDateKey(week.start) === app.localDateKey(startOfWeek(now));
+      if (isCurrentWeek) tr.className = "current-week-row";
+      const label = document.createElement("th");
+      label.scope = "row";
+      appendWeekLabel(label, week, isCurrentWeek, weeks, true);
+      tr.append(label);
+      for (const cellTasks of week.cells) {
+        const cell = document.createElement("td");
+        if (cellTasks.length) {
+          cell.append(createWeekTaskList(cellTasks, now, dateFormat));
+        } else {
+          const emptyCell = document.createElement("span");
+          emptyCell.className = "week-cell-empty";
+          emptyCell.textContent = "–";
+          emptyCell.setAttribute("aria-label", "Keine Aufgaben in dieser Woche für die gewählten Filter");
+          cell.append(emptyCell);
+        }
+        tr.append(cell);
+      }
+      tbody.append(tr);
+    }
+    table.append(colgroup, thead, tbody);
+    return table;
+  }
+
+  function updateWeekRange() {
+    const semester = app.currentSemester();
+    const showSemester = semesterMode && !!semester;
+    const { start, count } = weekPeriod();
+    document.querySelector("#week-count").value = showSemester ? "semester" : String(selectedWeekCount);
+    const end = new Date(start);
+    end.setDate(end.getDate() + count * 7 - 1);
+    for (const id of ["previous-week", "next-week", "current-week"]) document.getElementById(id).hidden = showSemester;
+    const note = document.querySelector("#semester-note");
+    note.hidden = !showSemester;
+    if (showSemester) {
+      const year = semester.start.slice(0, 4);
+      note.textContent = semester.type === "summer" ? "Sommersemester " + year : "Wintersemester " + year + "/" + (Number(year) + 1);
+    }
+    const format = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+    const range = document.querySelector("#week-range");
+    const fullRange = `${format.format(start)} – ${format.format(end)}`;
+    range.textContent = useMobileWeekLayout() ? `${weekShortDate.format(start)} – ${weekShortDate.format(end)}` : fullRange;
+    range.setAttribute("aria-label", fullRange);
+  }
+
+  function weekPeriod() {
+    const semester = app.currentSemester();
+    if (!semester || !semesterMode) return { start: selectedWeek, count: selectedWeekCount };
+    const start = startOfWeek(new Date(semester.start + "T12:00:00"));
+    const week = new Date(start), weeks = new Map();
+    let number = 0;
+    while (number < semester.length) {
+      const first = app.localDateKey(week);
+      const last = new Date(week);
+      last.setDate(last.getDate() + 6);
+      const lastKey = app.localDateKey(last);
+      const paused = semester.pauses.some(pause => pause.from <= lastKey && pause.to >= first);
+      weeks.set(first, paused ? 0 : ++number);
+      week.setDate(week.getDate() + 7);
+    }
+    return { start, count: weeks.size, weeks };
+  }
+
+  function showWeeks(start, count) {
+    selectedWeek = startOfWeek(start);
+    selectedWeekCount = count;
+    semesterMode = false;
+    updateWeekRange();
+    app.refreshTasks();
+  }
+
+  function initWeekView() {
+    window.addEventListener('blur', () => weekTaskDrag?.cancel());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) weekTaskDrag?.cancel(); });
+
+    weekSettingsToggle.addEventListener("click", () => setWeekSettingsOpen(!weekSettings.classList.contains("is-open")));
+    document.addEventListener("pointerdown", event => {
+      if (weekSettings.classList.contains("is-open") && !weekSettings.contains(event.target) && !document.querySelector("dialog:modal")) setWeekSettingsOpen(false);
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && weekSettings.classList.contains("is-open") && !document.querySelector("dialog:modal")) {
+        setWeekSettingsOpen(false);
+        weekSettingsToggle.focus();
+        event.preventDefault();
+      }
+    });
+
+    weekLayoutSelect.value = weekLayoutMode;
+
+    applyWeekLayout();
+    weekLayoutSelect.addEventListener('change', () => {
+      weekLayoutMode = ['auto', 'mobile', 'standard'].includes(weekLayoutSelect.value) ? weekLayoutSelect.value : 'auto';
+      try { localStorage.setItem('tasktracker-v2-week-layout', weekLayoutMode); } catch {}
+      applyWeekLayout(); updateWeekRange();
+      if (app.loaded) renderWeekTasks();
+    });
+    try { mobileWeekDetails = localStorage.getItem("tasktracker-v2-mobile-week-details") === "1"; } catch {}
+    weekDensity.setAttribute("aria-pressed", String(mobileWeekDetails));
+    weekDensity.addEventListener("click", () => {
+      mobileWeekDetails = !mobileWeekDetails;
+      weekDensity.setAttribute("aria-pressed", String(mobileWeekDetails));
+      document.querySelector("#week-board").classList.toggle("is-compact", !mobileWeekDetails);
+      try { localStorage.setItem("tasktracker-v2-mobile-week-details", mobileWeekDetails ? "1" : "0"); } catch {}
+    });
+
+    touchWeekLayout.addEventListener("change", () => {
+      if (weekLayoutMode !== 'auto') return;
+      applyWeekLayout();
+      if (app.view === "week") {
+        updateWeekRange();
+        if (app.loaded) renderWeekTasks();
+      }
+    });
+
+    document.querySelector('.page').addEventListener('scroll', scheduleStickyWeekHeader, { passive: true });
+    document.querySelector('#week-board').addEventListener('scroll', scheduleStickyWeekHeader, { passive: true });
+
+    stickyWeekResize.observe(document.querySelector('.page'));
+    stickyWeekResize.observe(document.querySelector('#week-board'));
+
+    document.querySelector("#previous-week").addEventListener("click", () => {
+      selectedWeek.setDate(selectedWeek.getDate() - selectedWeekCount * 7);
+      updateWeekRange();
+      app.refreshTasks();
+    });
+    document.querySelector("#next-week").addEventListener("click", () => {
+      selectedWeek.setDate(selectedWeek.getDate() + selectedWeekCount * 7);
+      updateWeekRange();
+      app.refreshTasks();
+    });
+    document.querySelector("#current-week").addEventListener("click", () => {
+      selectedWeek = startOfWeek(new Date());
+      updateWeekRange();
+      app.refreshTasks();
+    });
+    document.querySelector("#week-count").addEventListener("change", event => {
+      if (event.target.value === "semester") {
+        if (!app.currentSemester()) {
+          event.target.value = String(selectedWeekCount);
+          app.openSemesterDialog();
+          return;
+        }
+        semesterMode = true;
+        updateWeekRange();
+        app.refreshTasks();
+        return;
+      }
+      const count = Number(event.target.value);
+      if (![1, 4, 6, 8].includes(count)) return;
+      showWeeks(selectedWeek, count);
+    });
+  }
+
+  return Object.freeze({
+    init: initWeekView, updateRange: updateWeekRange, render: renderWeekTasks,
+    moveTask: moveWeekTask, targetDate: weekMoveTargetDate, isDragging: () => !!weekTaskDrag, isTaskOverdue: isWeekTaskOverdue,
+    enableSemesterMode: () => { semesterMode = true; },
+    selectedWeekDate: () => app.localDateKey(selectedWeek), showWeeks, startOfWeek
+  });
+}
+
+"use strict";
+
+function createTimerView(app, views) {
+  let timeControlsReady = false;
+  let selectedTimeTask = null;
+  let timerMiniVisible = false;
+  let timeOptionSignature = "";
+  const timeTaskOrder = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
+  const timeTaskDueFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const timeTaskSelect = document.querySelector("#time-task");
+  const timeModeSelect = document.querySelector("#time-mode");
+  const timeConfigForm = document.querySelector("#time-config-form");
+  let timeConfigSignature = "", timeConfigTarget = null, timeConfigExpected = null;
+  function renderTimeConfig(current, locked, task) {
+    const config = taskTime.settings(current), signature = JSON.stringify([task?.id, config]);
+    if (signature !== timeConfigSignature && (timeConfigTarget !== task?.id || !timeConfigForm.contains(document.activeElement))) {
+      for (const key of ["focus", "short", "long", "rounds"]) timeConfigForm.elements.namedItem(key).value = config[key];
+      timeConfigExpected = structuredClone(config); timeConfigSignature = signature; timeConfigTarget = task?.id;
+      document.querySelector("#time-config-status").textContent = "";
+    }
+    const active = current.startedAt !== null || current.elapsedMs > 0 || current.rounds > 0 || current.phase !== "focus";
+    const disabled = locked || !task || task.completed || active;
+    timeConfigForm.querySelectorAll("input, button").forEach(control => { control.disabled = disabled; });
+    document.querySelector("#time-pomodoro-settings").hidden = current.mode !== "pomodoro";
+    document.querySelector("#time-config-hint").textContent = active ? "Zum Ändern die aktuelle Sitzung beenden. Erfasste Arbeitszeit bleibt erhalten." :
+      task?.completed ? "Erledigte Aufgaben sind schreibgeschützt." : "Gilt für den ausgewählten Timer. Änderungen werden automatisch gespeichert.";
+  }
+  const timeWorkspaceSeen = new Set();
+  let timeWorkspaceSignature = "";
+  let timeWorkspaceRevision;
+  function renderTimeWorkspace(task) {
+    if (app.view !== "time") return;
+    const raw = task?.id ? app.readTask(task.id) : null;
+    const signature = JSON.stringify([task?.id, task?.project, task?.completed, raw ? taskDetails.values(raw) : null]);
+    const revision = app.documentRevision();
+    if (signature === timeWorkspaceSignature && timeWorkspaceRevision === revision) return;
+    if (app.savingSubtasks || views.home.checklistRefreshDelay()) return;
+    timeWorkspaceSignature = signature; timeWorkspaceRevision = revision;
+    document.querySelector("#time-task-title").textContent = task?.title || "Ohne Aufgabe";
+    document.querySelector("#time-task-project").textContent = task?.id ? task.project || "Ohne Projekt" : "Freie Zeiterfassung";
+    document.querySelector("#time-task-project").title = task?.project || "";
+    const extras = document.querySelector("#time-task-extras");
+    const focusedSubtask = extras.contains(document.activeElement) ? document.activeElement.dataset.subtaskId : null;
+    extras.replaceChildren();
+    if (raw) {
+      const key = JSON.stringify([app.documentKey(), task.id]);
+      // Open the checklist on its first visit; subsequent renders retain the user's choice.
+      if (!timeWorkspaceSeen.has(key)) { views.home.expandChecklist(task.id); timeWorkspaceSeen.add(key); }
+      extras.append(views.home.createTaskCardExtras(task));
+    }
+    if (focusedSubtask) [...extras.querySelectorAll("input")].find(input => input.dataset.subtaskId === focusedSubtask)?.focus({ preventScroll: true });
+    document.querySelector("#time-edit-task").hidden = !raw;
+    document.querySelector("#time-task-empty").hidden = !!raw && !!(task.checklist?.length || task.description);
+    document.querySelector("#time-task-empty").textContent = raw ? "Noch keine Unteraufgaben oder Notizen. Über Bearbeiten kannst du sie ergänzen." : "Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.";
+    document.querySelector("#time-task-notes").hidden = !task?.description;
+    document.querySelector("#time-task-description").textContent = task?.description || "";
+  }
+  function timeClock(ms) {
+    const seconds = Math.floor(ms / 1000);
+    return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(n => String(n).padStart(2, "0")).join(":");
+  }
+  function createTimeButton(task) {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "button task-time-button";
+    button.textContent = "Zeit erfassen";
+    button.setAttribute("aria-label", "Zeit für „" + task.title + "“ erfassen");
+    button.addEventListener("click", () => {
+      if (!app.canChangeFile()) return;
+      openForTask(task.id);
+    });
+    return button;
+  }
+  function selectTask(id) {
+    selectedTimeTask = id;
+    renderTimePanel();
+  }
+
+  function openForTask(id) {
+    selectTask(id);
+    openTimeControls();
+  }
+
+  function openTimeControls() {
+    app.closeMobileMenu();
+    location.hash = "#zeiterfassung";
+    app.updateView();
+    document.querySelector("#time-task").focus({ preventScroll: true });
+  }
+  function renderTimeMini(selectedTask) {
+    // The running task stays visible even while another task is selected in the menu.
+    const candidates = app.timeTargets().filter(t => !t.completed);
+    const task = candidates.find(t => t.timeTracking?.startedAt != null) ||
+      (selectedTask?.timeTracking ? selectedTask : candidates.find(t => t.timeTracking &&
+        (t.timeTracking.elapsedMs > 0 || t.timeTracking.rounds > 0)));
+    const mini = document.querySelector("#timer-mini");
+    mini.hidden = !timerMiniVisible;
+    const visibility = document.querySelector("#timer-visibility");
+    visibility.textContent = timerMiniVisible ? "Timer ausblenden" : "Timer einblenden";
+    visibility.setAttribute("aria-expanded", String(timerMiniVisible));
+    if (!task) {
+      delete mini.dataset.taskId;
+      mini.classList.remove("is-running");
+      document.querySelector("#timer-mini-task").textContent = "Kein Timer gestartet";
+      document.querySelector("#timer-mini-clock").textContent = "00:00:00";
+      mini.title = "Zeiterfassung öffnen";
+      mini.setAttribute("aria-label", mini.title);
+      return;
+    }
+    const state = task.timeTracking, elapsed = taskTime.elapsed(state);
+    const clock = timeClock(state.mode === "pomodoro" ? Math.max(0, taskTime.limit(state) - elapsed) : elapsed);
+    const running = state.startedAt !== null;
+    const phase = state.mode === "standard" ? "Standard-Timer" : "Pomodoro · " +
+      ({ focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[state.phase]);
+    mini.dataset.taskId = task.id;
+    mini.classList.toggle("is-running", running);
+    document.querySelector("#timer-mini-task").textContent = task.title;
+    document.querySelector("#timer-mini-clock").textContent = clock;
+    mini.title = task.title + " · " + phase + " · " + (running ? "Läuft" : "Bereit / unterbrochen");
+    mini.setAttribute("aria-label", mini.title + " · " + clock + ". Zeiterfassung öffnen");
+  }
+  function renderTimePanel() {
+    if (!timeControlsReady) return;
+    const available = app.timeTargets().sort((a, b) => {
+      if (a.id === b.id) return 0;
+      if (a.id === "") return -1;
+      if (b.id === "") return 1;
+      const aProject = (a.project || "").trim(), bProject = (b.project || "").trim();
+      return Number(!aProject) - Number(!bProject) || timeTaskOrder.compare(aProject, bProject) ||
+        views.home.projectKey(a).localeCompare(views.home.projectKey(b)) || Number(!a.dueDate) - Number(!b.dueDate) ||
+        (a.dueDate || "").localeCompare(b.dueDate || "") || timeTaskOrder.compare(a.title, b.title) || a.id.localeCompare(b.id);
+    });
+    if (!available.some(t => t.id === selectedTimeTask)) selectedTimeTask = null;
+    if (selectedTimeTask === null) selectedTimeTask = available.find(t => t.timeTracking?.startedAt != null)?.id || "";
+    const signature = JSON.stringify(available.map(t => [t.id, t.title, views.home.projectKey(t), t.project, t.dueDate, t.completed, t.timeTracking?.startedAt != null]));
+    if (signature !== timeOptionSignature) {
+      timeOptionSignature = signature;
+      const groups = new Map(), children = [new Option("Ohne Aufgabe", "")];
+      for (const t of available) {
+        if (t.id === "") continue;
+        const key = views.home.projectKey(t);
+        if (!groups.has(key)) {
+          const group = document.createElement("optgroup");
+          group.label = (t.project || "").trim() || "Ohne Projekt";
+          groups.set(key, group); children.push(group);
+        }
+        const due = t.dueDate ? "Frist: " + timeTaskDueFormat.format(new Date(t.dueDate + "T12:00:00")) : "Keine Frist";
+        groups.get(key).append(new Option(t.title + (t.completed ? " · Erledigt" : "") + " · " + due + (t.timeTracking?.startedAt != null ? " · läuft" : ""), t.id));
+      }
+      timeTaskSelect.replaceChildren(...children);
+    }
+    timeTaskSelect.value = selectedTimeTask;
+    const task = app.timeTargets().find(t => t.id === selectedTimeTask), state = task?.timeTracking;
+    renderTimeMini(task);
+    const current = state || taskTime.fresh(timeModeSelect.value);
+    const running = current.startedAt !== null;
+    const elapsed = taskTime.elapsed(current);
+    if (state) timeModeSelect.value = state.mode;
+    const locked = !app.canChangeFile() || !app.loaded || app.hasPendingDraft();
+    timeTaskSelect.disabled = locked;
+    timeModeSelect.disabled = locked || !task || task.completed;
+    document.querySelectorAll("[data-time-mode]").forEach(button => {
+      button.disabled = timeModeSelect.disabled;
+      button.setAttribute("aria-pressed", String(button.dataset.timeMode === timeModeSelect.value));
+    });
+    const pomodoro = current.mode === "pomodoro";
+    const pomodoroConfig = taskTime.settings(current);
+    document.querySelector("#time-view").classList.toggle("is-pomodoro", pomodoro);
+    document.querySelector(".time-phases").hidden = !pomodoro;
+    document.querySelector("#time-phase-hint").hidden = !pomodoro;
+    document.querySelector("#time-ring-progress").style.strokeDashoffset = String(pomodoro ? Math.min(100, elapsed / taskTime.limit(current) * 100) : 0);
+    document.querySelectorAll(".time-phases li").forEach(item => {
+      item.querySelector("span").textContent = pomodoroConfig[item.dataset.phase] + " min";
+      if (item.dataset.phase === current.phase) item.setAttribute("aria-current", "step"); else item.removeAttribute("aria-current");
+    });
+    renderTimeConfig(current, locked, task);
+    renderTimeWorkspace(task);
+    document.querySelector("#time-edit-task").disabled = locked;
+    document.querySelector("#time-toggle").disabled = locked || !task || task.completed;
+    document.querySelector("#time-stop").disabled = locked || !task || task.completed || !state || (!running && !state.elapsedMs && !state.rounds && state.phase === "focus");
+    document.querySelector("#time-toggle").textContent = running ? "Pause" : current.elapsedMs ? "Fortsetzen" : "Starten";
+    const phase = current.mode === "standard" ? "Arbeitszeit" :
+      ({ focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[current.phase]) + " · Runde " + (current.phase === "focus" ? current.rounds % pomodoroConfig.rounds + 1 : (current.rounds % pomodoroConfig.rounds || pomodoroConfig.rounds)) + " von " + pomodoroConfig.rounds;
+    document.querySelector("#time-phase").textContent = phase;
+    const remainingSeconds = Math.floor(Math.max(0, taskTime.limit(current) - elapsed) / 1000);
+    document.querySelector("#time-clock").textContent = pomodoro ? String(Math.floor(remainingSeconds / 60)).padStart(2, "0") + ":" + String(remainingSeconds % 60).padStart(2, "0") : timeClock(elapsed);
+    const statusText = !task ? "Wähle eine Aufgabe aus." : task.completed ? "Erledigt · Erfasste Zeiten bleiben erhalten · " + task.title :
+      (running ? "Läuft" : current.mode === "pomodoro" && current.rounds && !current.elapsedMs ? "Phase abgeschlossen · Nächste Phase bereit" : "Bereit / unterbrochen") + " · " + task.title;
+    const statusOutput = document.querySelector("#time-status");
+    if (statusOutput.textContent !== statusText) statusOutput.textContent = statusText;
+    const unrecorded = running && (current.mode === "standard" || current.phase === "focus") ? Math.max(0, elapsed - current.elapsedMs) : 0;
+    document.querySelector("#time-total").textContent = "Erfasste Arbeitszeit: " + timeClock(current.totalMs + unrecorded);
+    const history = document.querySelector("#time-history");
+    const historyKey = task?.id + ":" + JSON.stringify(current.entries);
+    if (history.dataset.key !== historyKey) {
+      history.dataset.key = historyKey;
+      history.replaceChildren(...current.entries.slice().reverse().map(entry => {
+        const row = document.createElement("li");
+        row.textContent = new Date(entry.at).toLocaleString("de-DE") + " · " + timeClock(entry.durationMs) + " · " + (entry.mode === "pomodoro" ? "Pomodoro" : "Standard-Timer");
+        return row;
+      }));
+    }
+  }
+
+  async function changeTime(action, id = selectedTimeTask, mode = timeModeSelect.value, configuration) {
+    if (!app.canChangeFile() || !app.loaded || app.hasPendingDraft()) return false;
+    const task = app.timeTargets().find(item => item.id === id);
+    if (!task || task.completed) return false;
+    const errorOutput = document.querySelector("#time-error");
+    errorOutput.hidden = true;
+    try {
+      return await app.changeTime(action, id, mode, configuration);
+    } catch (error) {
+      errorOutput.textContent = error.message || "Zeit konnte nicht gespeichert werden.";
+      errorOutput.hidden = false;
+      return false;
+    }
+  }
+
+  function initTimerView() {
+    timeConfigForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!timeConfigForm.reportValidity()) return;
+      const config = Object.fromEntries(["focus", "short", "long", "rounds"].map(key => [key, Number(timeConfigForm.elements.namedItem(key).value)]));
+      const task = app.timeTargets().find(t => t.id === selectedTimeTask), status = document.querySelector("#time-config-status");
+      if (!taskTime.validSettings(config)) { status.textContent = "Bitte ganze Minuten von 1 bis 180 und 1 bis 12 Runden eingeben."; return; }
+      if (!trackerMerge.equal(taskTime.settings(task?.timeTracking), timeConfigExpected)) { status.textContent = "Die Einstellungen wurden inzwischen geändert. Schließe das Formular und öffne es erneut."; return; }
+      const success = await changeTime("configure", selectedTimeTask, undefined, config);
+      if (success) { timeConfigTarget = null; renderTimePanel(); }
+      status.textContent = success ? "Pomodoro-Einstellungen gespeichert." : document.querySelector("#time-error").textContent || "Die Einstellungen konnten gerade nicht gespeichert werden.";
+    });
+    document.querySelector("#time-config-reset").addEventListener("click", () => {
+      const defaults = taskTime.settings();
+      for (const key of ["focus", "short", "long", "rounds"]) timeConfigForm.elements.namedItem(key).value = defaults[key];
+      document.querySelector("#time-config-status").textContent = "Standardwerte eingetragen. Mit Übernehmen speichern.";
+    });
+    document.querySelector("#time-pomodoro-settings").addEventListener("toggle", event => {
+      if (event.currentTarget.open) { timeConfigTarget = null; renderTimePanel(); }
+    });
+
+    document.querySelector("#time-edit-task").addEventListener("click", () => { if (selectedTimeTask) views.editor.openTask(selectedTimeTask); });
+    document.querySelectorAll("[data-time-mode]").forEach(button => button.addEventListener("click", () => {
+      if (timeModeSelect.disabled || timeModeSelect.value === button.dataset.timeMode) return;
+      timeModeSelect.value = button.dataset.timeMode;
+      timeModeSelect.dispatchEvent(new Event("change"));
+    }));
+
+    document.querySelector("#timer-visibility").addEventListener("click", () => {
+      timerMiniVisible = !timerMiniVisible;
+      renderTimePanel();
+    });
+    document.querySelector("#timer-mini").addEventListener("click", () => {
+      selectedTimeTask = document.querySelector("#timer-mini").dataset.taskId ?? selectedTimeTask;
+      renderTimePanel();
+      openTimeControls();
+    });
+    timeTaskSelect.addEventListener("change", () => selectTask(timeTaskSelect.value));
+    timeModeSelect.addEventListener("change", () => changeTime("mode", selectedTimeTask, timeModeSelect.value));
+    document.querySelector("#time-toggle").addEventListener("click", () => {
+      const task = app.timeTargets().find(t => t.id === selectedTimeTask);
+      changeTime(task?.timeTracking?.startedAt != null ? "pause" : "start");
+    });
+    document.querySelector("#time-stop").addEventListener("click", () => changeTime("stop"));
+    timeControlsReady = true;
+    setInterval(() => {
+      renderTimePanel();
+      if (app.view === "today") views.today.tick();
+      const finished = app.timeTargets().find(t => !t.completed && t.timeTracking?.startedAt != null && t.timeTracking.mode === "pomodoro" &&
+        taskTime.elapsed(t.timeTracking) >= taskTime.limit(t.timeTracking));
+      if (finished && document.querySelector("#time-error").hidden) changeTime("finish", finished.id);
+    }, 500);
+    renderTimePanel();
+  }
+
+  return Object.freeze({
+    init: initTimerView, render: renderTimePanel, selectTask, openForTask,
+    createTaskButton: createTimeButton, formatTime: timeClock
+  });
+}
+
+"use strict";
+
+function createTaskEditor(app, views) {
+  const taskDialog = document.querySelector("#task-dialog");
+  const taskForm = document.querySelector("#task-form");
+  const taskTitle = document.querySelector("#task-title");
+  const taskDue = document.querySelector("#task-due");
+  const taskPlanned = document.querySelector("#task-planned");
+  const taskProject = document.querySelector("#task-project");
+  const taskNewProject = document.querySelector("#task-new-project");
+  function updateTaskNewProject() {
+    const creating = taskProject.value === "new";
+    document.querySelector("#task-new-project-row").hidden = !creating;
+    taskNewProject.disabled = !creating;
+    taskNewProject.required = creating;
+    taskNewProject.setCustomValidity("");
+  }
+  const taskError = document.querySelector("#task-error");
+  const saveTask = document.querySelector("#save-task");
+
+  function updateTaskProjectOptions(projects) {
+    const selected = taskProject.value;
+    taskProject.replaceChildren(new Option("Ohne Projekt", ""),
+      ...projects.filter(([key]) => key !== "name:").map(([key, name]) => new Option(name, key)),
+      new Option("Neues Projekt …", "new"));
+    taskProject.value = [...taskProject.options].some(option => option.value === selected) ? selected : "";
+  }
+
+  function setupRepeatControls(prefix) {
+    document.querySelector(`#${prefix}-repeat-controls`).innerHTML = `
+    <label for="${prefix}-repeat">Wiederholung</label>
+    <select id="${prefix}-repeat"><option value="none">Keine</option><option value="weekly">Wöchentlich</option><option value="daily">Täglich</option></select>
+    <div id="${prefix}-repeat-fields" hidden>
+      <div class="options-dates"><div><label for="${prefix}-repeat-interval">Abstand (Wochen / Tage)</label><input id="${prefix}-repeat-interval" type="number" min="1" max="52" value="1" required disabled></div>
+      <div><label for="${prefix}-repeat-total">Anzahl insgesamt</label><input id="${prefix}-repeat-total" type="number" min="1" max="1000" placeholder="Unbegrenzt" disabled></div></div>
+      <label for="${prefix}-repeat-pauses">Soll die Aufgabe Semesterpausen berücksichtigen?</label>
+      <select id="${prefix}-repeat-pauses" required disabled><option value="">Bitte auswählen</option><option value="yes">Ja, Pausenwochen überspringen</option><option value="no">Nein, auch während der Pausen</option></select>
+      <p class="storage-note">Mit Gesamtanzahl werden alle Termine sofort erstellt. Die Anzahl zählt diese Aufgabe mit. Leer bedeutet unbegrenzt; dann entsteht der nächste Termin beim Erledigen. Bereits erstellte Termine bleiben erhalten.</p>
+    </div>`;
+    document.querySelector(`#${prefix}-repeat`).addEventListener("change", () => updateRepeatControls(prefix));
+  }
+  function updateRepeatControls(prefix) {
+    const enabled = document.querySelector(`#${prefix}-repeat`).value !== "none";
+    const fields = document.querySelector(`#${prefix}-repeat-fields`);
+    fields.hidden = !enabled;
+    fields.querySelectorAll("input, select").forEach(input => { input.disabled = !enabled; });
+  }
+  function fillRepeatControls(prefix, rule) {
+    document.querySelector(`#${prefix}-repeat`).value = rule?.frequency || "none";
+    document.querySelector(`#${prefix}-repeat-interval`).value = rule?.interval || 1;
+    document.querySelector(`#${prefix}-repeat-total`).value = rule?.total == null ? "" : rule.total - rule.index;
+    document.querySelector(`#${prefix}-repeat-pauses`).value = rule ? rule.skipPauses ? "yes" : "no" : "";
+    updateRepeatControls(prefix);
+  }
+  function readRepeatControls(prefix, previous) {
+    const frequency = document.querySelector(`#${prefix}-repeat`).value;
+    if (frequency === "none") return null;
+    const planned = document.querySelector(`#${prefix}-planned`).value, due = document.querySelector(`#${prefix}-due`).value;
+    if (!planned && !due) throw new Error("Bitte für die Wiederholung ein Bearbeitungsdatum oder eine Frist angeben.");
+    const skipPauses = document.querySelector(`#${prefix}-repeat-pauses`).value === "yes";
+    if (skipPauses && !app.repeatSemester()) throw new Error("Bitte zuerst in der Wochenansicht das Semester und seine Pausen einstellen.");
+    const interval = Number(document.querySelector(`#${prefix}-repeat-interval`).value);
+    const value = document.querySelector(`#${prefix}-repeat-total`).value;
+    const total = value === "" ? null : Number(value);
+    if (previous && previous.frequency === frequency && previous.interval === interval && previous.skipPauses === skipPauses &&
+        (previous.total === null ? null : previous.total - previous.index) === total) return structuredClone(previous);
+    const rule = { version: 1, seriesId: crypto.randomUUID(), index: 0, frequency, interval, total, skipPauses };
+    if (!taskRepeat.valid(rule)) throw new Error("Bitte gültige Angaben zur Wiederholung machen.");
+    return rule;
+  }
+
+  function openNewTask() {
+    if (!app.canChangeFile() || app.hasPendingDraft()) return;
+    taskForm.reset();
+    if (app.view === "today") taskPlanned.value = app.localDateKey(new Date());
+    const project = app.view === "today" ? views.today.project() : views.home.getFilters().project;
+    taskProject.value = [...taskProject.options].some(option => option.value === project) ? project : "";
+    taskNewProject.value = "";
+    updateTaskNewProject();
+    fillRepeatControls("task", null);
+    taskTitle.setCustomValidity("");
+    taskError.hidden = true;
+    document.querySelector("#task-storage-note").textContent = app.editingStorageMessage();
+    taskDialog.showModal();
+    beginEditor("task");
+  }
+  function closeTaskDialog() { if (!app.saving) requestEditorClose("task"); }
+
+  async function submitNewTask(event) {
+    event.preventDefault();
+    if (editorSessions.get("task")?.pending) return;
+    if (!app.canChangeFile() || app.hasPendingDraft()) return;
+    taskTitle.setCustomValidity(taskTitle.value.trim() ? "" : "Bitte einen Titel eingeben.");
+    taskNewProject.setCustomValidity(taskProject.value === "new" && !taskNewProject.value.trim() ? "Bitte einen Projektnamen eingeben." : "");
+    if (!taskForm.reportValidity()) return;
+    app.beginTaskSave();
+    saveTask.disabled = true;
+    taskError.hidden = true;
+    try {
+      const projectChoice = taskProject.value;
+      const projectName = projectChoice === "new" ? taskNewProject.value.trim() : projectChoice.startsWith("id:")
+        ? app.projectLabels().get(projectChoice.slice(3)) || "" : projectChoice.startsWith("name:") ? projectChoice.slice(5) : projectChoice;
+      const task = {
+        id: crypto.randomUUID(), title: taskTitle.value.trim(), dueDate: taskDue.value,
+        plannedDate: taskPlanned.value, estimate: Number(document.querySelector("#task-estimate").value),
+        project: projectName,
+        ...(app.hasDocument && projectChoice.startsWith("id:") ? { projectId: projectChoice.slice(3) } : {}),
+        taskType: document.querySelector("#task-type").value, repeatRule: readRepeatControls("task"),
+        completed: false, createdAt: new Date().toISOString(),
+      };
+      await app.persistNewTask(task);
+      app.updateProjectOptions();
+      app.refreshTasks();
+      finishEditor("task"); taskDialog.close();
+    } catch (error) {
+      taskError.textContent = error.message || "Die Aufgabe konnte nicht gespeichert werden. Deine Eingaben bleiben erhalten.";
+      taskError.hidden = false;
+    } finally {
+      app.endTaskSave();
+      saveTask.disabled = false;
+      app.updateFileStatus();
+    }
+  }
+
+  const optionsDialog = document.querySelector("#task-options");
+  const optionsForm = document.querySelector("#task-options-form");
+  let editorViewportFrame = null;
+  function fitTaskEditorViewport() {
+    const viewport = window.visualViewport;
+    optionsDialog.style.setProperty("--editor-viewport-height", `${Math.floor(viewport?.height || window.innerHeight)}px`);
+    optionsDialog.style.setProperty("--editor-viewport-top", `${Math.max(0, viewport?.offsetTop || 0)}px`);
+  }
+  function scheduleTaskEditorViewport() {
+    if (!optionsDialog.open || editorViewportFrame !== null) return;
+    editorViewportFrame = requestAnimationFrame(() => { editorViewportFrame = null; fitTaskEditorViewport(); });
+  }
+  const optionsActions = document.querySelector("#options-actions");
+  const optionsActionsTrigger = optionsActions.querySelector("summary");
+  const optionsActionsPanel = document.querySelector("#options-actions-panel");
+
+  function closeOptionsActions(restoreFocus = false) {
+    if (!optionsActions.open) return;
+    if (restoreFocus) optionsActionsTrigger.focus({ preventScroll: true });
+    optionsActionsPanel.inert = true;
+    optionsActions.open = false;
+  }
+
+  let optionsTaskId = null, optionsExpected = null, optionsChecklist = [];
+  let optionsTaskSnapshot = null;
+  let optionsCompleted = false;
+  const optionsProject = document.querySelector("#options-project");
+  const optionsNewProject = document.querySelector("#options-new-project");
+  function updateOptionsNewProject() {
+    const creating = optionsProject.value === "new";
+    optionsNewProject.setCustomValidity("");
+    document.querySelector("#options-new-project-row").hidden = !creating;
+    optionsNewProject.disabled = !creating;
+    optionsNewProject.required = creating;
+  }
+
+  function createTaskOptionsButton(task) {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "task-open";
+    button.textContent = task.title; button.dataset.taskId = task.id;
+    const type = { lecture: "Vorlesung", tutorial: "Tutorium" }[task.taskType];
+    if (type) {
+      const badge = document.createElement("small"); badge.className = "task-type"; badge.textContent = type;
+      button.prepend(badge, " ");
+    }
+    if (task.repeatRule) button.title = "Wiederkehrend · " + (task.repeatRule.total === null ? "unbegrenzt" : `${task.repeatRule.index + 1} von ${task.repeatRule.total}`);
+    button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("click", () => openTaskOptions(task.id));
+    return button;
+  }
+  function bindTaskOptionsRow(row, task) {
+    row.addEventListener("click", event => {
+      if (!event.target.closest("button, input, label, a, select, textarea")) openTaskOptions(task.id);
+    });
+  }
+  function openTaskOptions(id) {
+    if (!app.loaded || !app.canChangeFile() || app.hasPendingDraft()) return;
+    const task = app.readTask(id);
+    if (!task || task.deletedAt) return;
+    if (!taskDetails.valid(task)) {
+      app.showFileError(new Error("Diese Aufgabe enthält noch nicht unterstützte Anmerkungen oder Unteraufgaben. Die Daten bleiben erhalten.")); return;
+    }
+    optionsTaskId = id; optionsExpected = taskDetails.values(task);
+    document.querySelector('#options-more').open = false;
+    document.querySelector("#options-type").value = optionsExpected.taskType;
+    fillRepeatControls("options", optionsExpected.repeatRule);
+    optionsExpected.completed = taskCompletion.isDone(task);
+    document.querySelector("#options-status").value = optionsExpected.completed ? "done" : "open";
+    if (app.hasDocument) optionsExpected.projectId = task.projectId || "";
+    else optionsExpected.project = task.project || "";
+    const projects = views.home.projectMenuEntries().filter(([key]) => key !== "name:");
+    optionsProject.replaceChildren(new Option("Ohne Projekt", ""),
+      ...projects.map(([key, name]) => new Option(name, key)), new Option("Neues Projekt …", "new"));
+    optionsProject.value = task.projectId || task.project ? views.home.projectKey(task) : "";
+    optionsNewProject.value = "";
+    updateOptionsNewProject();
+    optionsTaskSnapshot = JSON.stringify(task);
+    optionsChecklist = structuredClone(optionsExpected.checklist);
+    optionsCompleted = task.completed || task.status === "done";
+    document.querySelector("#options-progress-mode").value = optionsExpected.progressMode;
+    document.querySelector("#options-progress").value = optionsExpected.progress;
+    const title = document.querySelector("#options-title");
+    title.maxLength = app.hasDocument ? 1000 : 300;
+    title.value = optionsExpected.title; title.setCustomValidity("");
+    const estimate = document.querySelector("#options-estimate");
+    estimate.value = optionsExpected.estimate || "";
+    estimate.readOnly = task.estimate != null && optionsExpected.estimate === undefined;
+    estimate.placeholder = estimate.readOnly ? "Altes Format bleibt erhalten" : "z. B. 45";
+    document.querySelector("#options-planned").value = optionsExpected.plannedDate;
+    document.querySelector("#options-due").value = optionsExpected.dueDate;
+    document.querySelector("#options-notes").value = optionsExpected.description;
+    document.querySelector("#options-error").hidden = true;
+    document.querySelector("#options-storage-note").textContent = app.editingStorageMessage();
+    document.querySelector("#options-timer").textContent = optionsCompleted ? "Speichern & Zeiten ansehen" : "Speichern & Zeit erfassen";
+    renderOptionsChecklist();
+    fitTaskEditorViewport();
+    if (!optionsDialog.open) optionsDialog.showModal();
+    beginEditor("options");
+    if (window.matchMedia("(pointer: coarse)").matches) {
+      const heading = document.querySelector("#task-options-title"); heading.tabIndex = -1; heading.focus({ preventScroll: true });
+    } else title.focus();
+    optionsDialog.querySelector('.editor-content').scrollTop = 0;
+  }
+  function openChecklist(id) {
+    openTaskOptions(id);
+    if (optionsDialog.open) document.querySelector("#options-add-subtask").focus();
+  }
+
+  function renderOptionsChecklist() {
+    const rows = optionsChecklist.map((item, index) => {
+      const row = document.createElement("li"); row.className = "options-subtask";
+      row.classList.toggle("is-done", item.done);
+      const done = document.createElement("input"); done.type = "checkbox"; done.checked = item.done;
+      done.setAttribute("aria-label", "Unteraufgabe " + (index + 1) + " erledigt");
+      done.addEventListener("change", () => { item.done = done.checked; row.classList.toggle("is-done", item.done); updateOptionsProgress(); });
+      const text = document.createElement("input"); text.type = "text"; text.value = item.text;
+      text.required = true; text.maxLength = 2000; text.placeholder = "Was ist zu tun?";
+      text.setAttribute("aria-label", "Unteraufgabe " + (index + 1));
+      text.addEventListener("input", () => { item.text = text.value; text.setCustomValidity(""); });
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "icon-button";
+      remove.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+      remove.setAttribute("aria-label", "Unteraufgabe " + (index + 1) + " entfernen");
+      remove.addEventListener("click", () => {
+        optionsChecklist.splice(index, 1); renderOptionsChecklist();
+        const next = document.querySelectorAll("#options-subtasks input[type=text]")[Math.min(index, optionsChecklist.length - 1)];
+        (next || document.querySelector("#options-add-subtask")).focus();
+      });
+      row.append(done, text, remove); return row;
+    });
+    document.querySelector("#options-subtasks").replaceChildren(...rows);
+    updateOptionsProgress();
+    document.querySelector("#options-add-subtask").disabled = optionsChecklist.length >= 1000;
+  }
+  function closeTaskOptions() { if (!app.saving) requestEditorClose("options"); }
+
+  async function saveTaskOptions(openTimer = false) {
+    if (editorSessions.get("options")?.pending) return;
+    if (!app.canChangeFile() || app.hasPendingDraft()) return;
+    const title = document.querySelector("#options-title");
+    title.setCustomValidity(title.value.trim() ? "" : "Bitte einen Titel eingeben.");
+    optionsNewProject.setCustomValidity(optionsProject.value === "new" && !optionsNewProject.value.trim()
+      ? "Bitte einen Projektnamen eingeben." : "");
+    document.querySelectorAll("#options-subtasks input[type=text]").forEach(input => input.setCustomValidity(input.value.trim() ? "" : "Bitte eine Unteraufgabe eingeben oder die leere Zeile entfernen."));
+    if (!optionsForm.reportValidity()) return;
+    const details = { completed: document.querySelector("#options-status").value === "done", title: title.value.trim(), dueDate: document.querySelector("#options-due").value,
+      plannedDate: document.querySelector("#options-planned").value, description: document.querySelector("#options-notes").value,
+      checklist: optionsChecklist.map(item => ({ ...item, text: item.text.trim() })),
+      progress: Number(document.querySelector("#options-progress").value), progressMode: document.querySelector("#options-progress-mode").value };
+    const estimate = document.querySelector("#options-estimate");
+    if (!estimate.readOnly && (estimate.value || optionsExpected.estimate !== undefined)) details.estimate = Number(estimate.value);
+    const project = optionsProject.value;
+    if (project === "new") details.project = optionsNewProject.value.trim();
+    else if (app.hasDocument) details.projectId = project.slice(3);
+    else details.project = project.slice(5);
+    const errorOutput = document.querySelector("#options-error"); errorOutput.hidden = true;
+    try {
+      details.taskType = document.querySelector("#options-type").value;
+      details.repeatRule = readRepeatControls("options", optionsExpected.repeatRule);
+    } catch (error) { errorOutput.textContent = error.message; errorOutput.hidden = false; return; }
+    app.beginTaskSave(); app.updateFileStatus();
+    const controls = [...optionsForm.querySelectorAll("button, input, textarea, select")];
+    controls.forEach(control => { control.disabled = true; });
+    let saved = false;
+    try {
+      await app.persistTaskDetails(optionsTaskId, optionsExpected, details);
+      app.updateProjectOptions();
+      app.refreshTasks(); finishEditor("options"); optionsDialog.close(); saved = true;
+    } catch (error) {
+      errorOutput.textContent = error.message || "Speichern fehlgeschlagen. Deine Eingaben bleiben erhalten."; errorOutput.hidden = false;
+    } finally {
+      app.endTaskSave(); controls.forEach(control => { control.disabled = false; });
+      updateOptionsNewProject();
+      updateOptionsProgress();
+      updateRepeatControls("options");
+      document.querySelector("#options-add-subtask").disabled = optionsChecklist.length >= 1000;
+      app.updateFileStatus();
+    }
+    if (saved && openTimer) views.timer.openForTask(optionsTaskId);
+    else if (saved) [...document.querySelectorAll(".task-open")].find(button => button.dataset.taskId === optionsTaskId && button.getClientRects().length)?.focus({ preventScroll: true });
+  }
+
+  async function moveEditorTaskToTrash() {
+    if (!optionsDialog.open || !app.canChangeFile() || app.hasPendingDraft()) return;
+    const id = optionsTaskId;
+    const discardWarning = editorDirty("options") ? " Ungespeicherte Eingaben in diesem Formular werden dabei verworfen. Bereits gespeicherte Inhalte bleiben erhalten." : " Anmerkungen, Unteraufgaben und erfasste Zeiten bleiben erhalten.";
+    if (!window.confirm(`„${optionsExpected.title}“ in den Papierkorb verschieben?` + discardWarning)) return;
+    const errorOutput = document.querySelector("#options-error");
+    errorOutput.hidden = true;
+    const controls = [...optionsForm.querySelectorAll("button, input, textarea, select")];
+    const previousDisabled = controls.map(control => control.disabled);
+    controls.forEach(control => { control.disabled = true; });
+    app.beginTaskSave();
+    app.updateFileStatus();
+    try {
+      await app.trashTask(id, optionsTaskSnapshot);
+      app.updateProjectOptions();
+      app.refreshTasks();
+      finishEditor("options"); optionsDialog.close();
+    } catch (error) {
+      errorOutput.textContent = error.message || "Die Aufgabe konnte nicht gelöscht werden.";
+      errorOutput.hidden = false;
+    } finally {
+      app.endTaskSave();
+      controls.forEach((control, index) => { control.disabled = previousDisabled[index]; });
+      app.updateFileStatus();
+    }
+  }
+
+  function updateOptionsProgress() {
+    const modeSelect = document.querySelector("#options-progress-mode");
+    modeSelect.disabled = optionsChecklist.length > 0;
+    if (optionsChecklist.length) modeSelect.value = "checklist";
+    const mode = modeSelect.value;
+    const input = document.querySelector("#options-progress");
+    input.disabled = mode === "checklist";
+    const task = { title: document.querySelector("#options-title").value || "Aufgabe", completed: optionsCompleted,
+      progressMode: mode, progress: Number(input.value), checklist: optionsChecklist };
+    document.querySelector("#options-progress-preview").replaceChildren(views.home.createTaskProgress(task, { detailed: true }));
+  }
+
+  const editorSessions = new Map();
+  let closingEditor = null;
+  function editorElements(prefix) {
+    return { form: document.querySelector(prefix === "options" ? "#task-options-form" : "#task-form"), dialog: document.querySelector(prefix === "options" ? "#task-options" : "#task-dialog"), notice: document.querySelector(`#${prefix}-editor-draft`) };
+  }
+  function editorInput(prefix) {
+    const { form } = editorElements(prefix);
+    return { controls: [...form.querySelectorAll("input[id], select[id], textarea[id]")].map(input => ({ id: input.id, value: input.value, checked: input.checked, label: input.tagName === "SELECT" ? input.selectedOptions[0]?.textContent : undefined })),
+      ...(prefix === "options" ? { checklist: structuredClone(optionsChecklist) } : {}) };
+  }
+  function editorDirty(prefix) {
+    const session = editorSessions.get(prefix);
+    return !!session && editorElements(prefix).dialog.open && !trackerMerge.equal(editorInput(prefix), session.initial);
+  }
+  function persistEditor(prefix) {
+    const session = editorSessions.get(prefix);
+    if (!session || session.pending || !editorElements(prefix).dialog.open) return true;
+    try {
+      if (localStorage.getItem(session.key) !== session.stored) throw new Error("Concurrent draft");
+      if (!editorDirty(prefix)) { localStorage.removeItem(session.key); session.stored = null; return true; }
+      const text = JSON.stringify({ version: 1, input: editorInput(prefix), expected: session.expected });
+      localStorage.setItem(session.key, text); session.stored = text;
+      return true;
+    } catch {
+      const notice = editorElements(prefix).notice; notice.hidden = false;
+      notice.textContent = "Der Entwurf konnte nicht gesichert werden oder wurde in einem anderen Fenster geändert. Deine Eingaben bleiben hier. Bitte speichere die Aufgabe, bevor du diese Seite verlässt.";
+      return false;
+    }
+  }
+  function finishEditor(prefix) {
+    const session = editorSessions.get(prefix);
+    if (session) { try { if (localStorage.getItem(session.key) === session.stored) localStorage.removeItem(session.key); } catch {} }
+    editorSessions.delete(prefix);
+  }
+  function lockEditorDraft(prefix, locked) {
+    const session = editorSessions.get(prefix), { form, notice } = editorElements(prefix);
+    if (locked) {
+      session.locked = [...form.querySelectorAll("input, select, textarea, button")].filter(c => !notice.contains(c) && !["options-close", "options-cancel", "close-task", "cancel-task"].includes(c.id)).map(c => [c, c.disabled]);
+      session.locked.forEach(([c]) => { c.disabled = true; });
+    } else { session.locked?.forEach(([c, disabled]) => { c.disabled = disabled; }); session.locked = null; }
+  }
+  function beginEditor(prefix) {
+    const { notice } = editorElements(prefix);
+    const source = app.editorDraftScope();
+    const key = "tasktracker-editor-v1:" + JSON.stringify([...source, prefix, prefix === "options" ? optionsTaskId : "new"]);
+    const session = { key, initial: editorInput(prefix), expected: prefix === "options" ? structuredClone(optionsExpected) : null, pending: false, stored: null };
+    editorSessions.set(prefix, session); notice.hidden = true; notice.replaceChildren();
+    let saved;
+    try { session.stored = localStorage.getItem(key); saved = JSON.parse(session.stored); } catch { return; }
+    if (!saved || saved.version !== 1 || !Array.isArray(saved.input?.controls) || prefix === "options" && (!Array.isArray(saved.input.checklist) || !taskDetails.valid({ checklist: saved.input.checklist }))) return;
+    session.pending = true;
+    notice.hidden = false;
+    const message = document.createElement("p"); message.textContent = "Für diese Aufgabe liegt ein Bearbeitungsentwurf vor. Er wurde noch nicht in die Aufgabe übernommen.";
+    const restore = document.createElement("button"); restore.type = "button"; restore.className = "button"; restore.textContent = "Entwurf laden";
+    const discard = document.createElement("button"); discard.type = "button"; discard.className = "button"; discard.textContent = "Entwurf verwerfen";
+    restore.addEventListener("click", () => {
+      if (!trackerMerge.equal(session.expected, saved.expected) && !window.confirm("Die Aufgabe wurde seit diesem Entwurf geändert. Beim Laden werden die Felder im Formular durch deine früheren Eingaben ersetzt. Prüfe insbesondere Projekt, Termine und Notizen vor dem Speichern. Entwurf trotzdem laden?")) return;
+      lockEditorDraft(prefix, false);
+      for (const value of saved.input.controls) {
+        if (!value || typeof value.id !== "string") continue;
+        const input = document.getElementById(value.id);
+        if (!input || !editorElements(prefix).form.contains(input) || typeof value.value !== "string") continue;
+        if (input.tagName === "SELECT" && ![...input.options].some(o => o.value === value.value)) input.add(new Option(value.label || value.value, value.value));
+        input.value = value.value; if (typeof value.checked === "boolean") input.checked = value.checked;
+      }
+      if (prefix === "options") {
+        optionsChecklist = structuredClone(saved.input.checklist); optionsCompleted = document.querySelector("#options-status").value === "done";
+        renderOptionsChecklist(); updateOptionsNewProject();
+      }
+      if (prefix === "task") updateTaskNewProject();
+      updateRepeatControls(prefix); session.pending = false; notice.hidden = true; persistEditor(prefix);
+    });
+    discard.addEventListener("click", () => { try { if (localStorage.getItem(key) !== session.stored) throw new Error(); localStorage.removeItem(key); session.stored = null; session.pending = false; lockEditorDraft(prefix, false); notice.hidden = true; } catch { message.textContent = "Entwurf wurde in einem anderen Fenster geändert oder konnte nicht entfernt werden. Bitte erneut öffnen."; } });
+    notice.append(message, restore, discard);
+    lockEditorDraft(prefix, true);
+  }
+  function requestEditorClose(prefix) {
+    if (!editorDirty(prefix)) { lockEditorDraft(prefix, false); editorElements(prefix).dialog.close(); editorSessions.delete(prefix); return; }
+    persistEditor(prefix); closingEditor = prefix; document.querySelector("#editor-close-dialog").showModal();
+  }
+
+  function initTaskEditor() {
+    taskProject.addEventListener("change", updateTaskNewProject);
+    taskNewProject.addEventListener("input", () => taskNewProject.setCustomValidity(""));
+    setupRepeatControls("task");
+    setupRepeatControls("options");
+
+    document.querySelector("#new-task").addEventListener("click", openNewTask);
+    document.querySelector("#close-task").addEventListener("click", closeTaskDialog);
+    document.querySelector("#cancel-task").addEventListener("click", closeTaskDialog);
+    taskDialog.addEventListener("cancel", event => { event.preventDefault(); closeTaskDialog(); });
+    taskTitle.addEventListener("input", () => taskTitle.setCustomValidity(""));
+    taskForm.addEventListener("submit", submitNewTask);
+
+    window.addEventListener("resize", scheduleTaskEditorViewport);
+    window.visualViewport?.addEventListener("resize", scheduleTaskEditorViewport);
+    window.visualViewport?.addEventListener("scroll", scheduleTaskEditorViewport);
+    optionsActions.addEventListener("toggle", () => { optionsActionsPanel.inert = !optionsActions.open; });
+    optionsDialog.addEventListener("keydown", event => {
+      if (event.key === "Escape" && optionsActions.open) {
+        event.preventDefault(); event.stopPropagation(); closeOptionsActions(true);
+      }
+    });
+    optionsActions.addEventListener("click", event => { if (event.target.closest("button")) closeOptionsActions(true); });
+    optionsDialog.addEventListener("pointerdown", event => { if (!optionsActions.contains(event.target)) closeOptionsActions(); });
+    optionsDialog.addEventListener("close", () => closeOptionsActions());
+    optionsForm.addEventListener('invalid', event => {
+      const details = event.target.closest('details');
+      if (details) {
+        details.open = true;
+        event.target.closest('details > [inert]')?.removeAttribute('inert');
+      }
+    }, true);
+
+    optionsProject.addEventListener("change", updateOptionsNewProject);
+    optionsNewProject.addEventListener("input", () => optionsNewProject.setCustomValidity(""));
+    document.querySelector("#options-close").addEventListener("click", closeTaskOptions);
+    document.querySelector("#options-cancel").addEventListener("click", closeTaskOptions);
+    optionsDialog.addEventListener("cancel", e => { e.preventDefault(); closeTaskOptions(); });
+    document.querySelector("#options-title").addEventListener("input", e => e.target.setCustomValidity(""));
+    document.querySelector("#options-status").addEventListener("change", event => {
+      optionsCompleted = event.target.value === "done";
+      document.querySelector("#options-timer").textContent = optionsCompleted ? "Speichern & Zeiten ansehen" : "Speichern & Zeit erfassen";
+      updateOptionsProgress();
+    });
+    document.querySelector("#options-add-subtask").addEventListener("click", () => {
+      if (optionsChecklist.length >= 1000) return;
+      optionsChecklist.push({ id: crypto.randomUUID(), text: "", done: false }); renderOptionsChecklist();
+      document.querySelectorAll("#options-subtasks input[type=text]").item(optionsChecklist.length - 1).focus();
+    });
+    optionsForm.addEventListener("submit", event => { event.preventDefault(); saveTaskOptions(); });
+    document.querySelector("#options-timer").addEventListener("click", () => saveTaskOptions(true));
+    document.querySelector("#options-delete").addEventListener("click", moveEditorTaskToTrash);
+    document.querySelector("#options-progress-mode").addEventListener("change", updateOptionsProgress);
+    document.querySelector("#options-progress").addEventListener("input", updateOptionsProgress);
+
+    for (const prefix of ["task", "options"]) {
+      const { form } = editorElements(prefix);
+      for (const type of ["input", "change", "click"]) form.addEventListener(type, () => { setTimeout(() => persistEditor(prefix), 0); });
+    }
+    document.querySelector("#editor-continue").addEventListener("click", () => document.querySelector("#editor-close-dialog").close());
+    document.querySelector("#editor-discard").addEventListener("click", () => {
+      if (!closingEditor) return;
+      finishEditor(closingEditor); editorElements(closingEditor).dialog.close(); document.querySelector("#editor-close-dialog").close();
+    });
+    document.querySelector("#editor-keep").addEventListener("click", () => {
+      if (!closingEditor || !persistEditor(closingEditor)) return;
+      editorElements(closingEditor).dialog.close(); editorSessions.delete(closingEditor); document.querySelector("#editor-close-dialog").close();
+    });
+    window.addEventListener("beforeunload", () => { persistEditor("task"); persistEditor("options"); });
+  }
+
+  return Object.freeze({
+    init: initTaskEditor, openTask: openTaskOptions, openChecklist,
+    createTaskButton: createTaskOptionsButton, bindTaskRow: bindTaskOptionsRow,
+    updateProjectOptions: updateTaskProjectOptions,
+    isOpen: () => taskDialog.open || optionsDialog.open,
+    hasUnsavedInput: () => editorDirty("task") || editorDirty("options"),
+    persistDrafts: () => persistEditor("task") && persistEditor("options")
+  });
+}
+
+"use strict";
+
+function createHomeView(app, views) {
+  let selectedProjectKey = "";
+  const filterForm = document.querySelector("#task-filters");
+  const homeGrid = document.querySelector(".home-grid");
+  const homeSections = [...homeGrid.children];
+  const homeColumns = [document.createElement("div"), document.createElement("div")];
+  let homeColumnArrangement = "";
+  function updateHomeColumns() {
+    if (!homeGrid.getClientRects().length) return;
+    const wide = getComputedStyle(homeGrid).gridTemplateColumns.split(" ").length === 2;
+    const visible = homeSections.filter(section => !section.hidden);
+    const arrangement = JSON.stringify([wide, ...visible.map(section => section.getAttribute("aria-labelledby"))]);
+    if (arrangement === homeColumnArrangement) return;
+    homeColumnArrangement = arrangement;
+    if (wide) {
+      homeColumns.forEach((column, index) => column.replaceChildren(...visible.filter((_, position) => position % 2 === index)));
+      homeColumns[0].append(...homeSections.filter(section => section.hidden));
+      homeGrid.replaceChildren(...homeColumns);
+    } else homeGrid.replaceChildren(...homeSections);
+  }
+
+  const filterSearch = document.querySelector("#filter-search");
+  const filterStatus = document.querySelector("#filter-status");
+  const viewStatusFilters = { home: "open", week: "all" };
+  const filterDue = document.querySelector("#filter-due");
+  const filterPlanned = document.querySelector("#filter-planned");
+  const filterToggle = document.querySelector("#filter-toggle");
+  const searchToggle = document.querySelector("#search-toggle");
+  const filterOptions = document.querySelector("#filter-options");
+  const searchField = document.querySelector("#filter-search-field");
+  const compactFilters = window.matchMedia("(max-width: 760px)");
+
+  function updateFilterInteractivity() {
+    const headingFilters = app.view === "home" || app.view === "week";
+    filterOptions.inert = (headingFilters || compactFilters.matches) && !filterForm.classList.contains("filters-expanded");
+    searchField.inert = headingFilters && !filterForm.classList.contains("search-expanded");
+  }
+
+  function updateSearchToggle() {
+    const expanded = filterForm.classList.contains("search-expanded");
+    const query = filterSearch.value.trim();
+    searchToggle.setAttribute("aria-expanded", String(expanded));
+    searchToggle.classList.toggle("has-query", !!query);
+    const label = (expanded ? "Suche schließen" : "Suche öffnen") + (query ? ` (aktiv: ${query})` : "");
+    searchToggle.setAttribute("aria-label", label); searchToggle.title = label;
+    updateFilterInteractivity();
+  }
+  const filterSection = filterForm.closest(".filters");
+  const filterPosition = document.createComment("Aufgabenfilter");
+
+  function updateTaskFiltersForView() {
+    if (["home", "week"].includes(app.view)) document.querySelector(".heading-controls").insertBefore(filterSection, document.querySelector("#new-task"));
+    else filterPosition.after(filterSection);
+    filterStatus.value = viewStatusFilters[app.view] || "open";
+    for (const input of [filterStatus, filterDue, filterPlanned]) input.closest("label").hidden = app.view === "trash";
+    filterSection.hidden = ["time", "settings", "today"].includes(app.view);
+    updateFilterInteractivity();
+  }
+
+  function projectKey(task) {
+    return task.projectId ? `id:${task.projectId}` : `name:${(task.project || "").trim()}`;
+  }
+
+  function projectSortOrder() {
+    return new Map(app.projectOrder().map((key, index) => [key, index]));
+  }
+
+  function compareProjectEntries([aKey, a], [bKey, b], order) {
+    if (aKey === bKey) return 0;
+    const difference = (order.get(aKey) ?? Infinity) - (order.get(bKey) ?? Infinity);
+    if (difference && !Number.isNaN(difference)) return difference;
+    if (aKey === "name:") return 1;
+    if (bKey === "name:") return -1;
+    return a.localeCompare(b, "de");
+  }
+
+  function projectMenuEntries() {
+    const order = projectSortOrder();
+    const projects = new Map([...app.projectLabels()].map(([id, name]) => [`id:${id}`, name]));
+    for (const task of app.tasks) {
+      const key = projectKey(task);
+      if (!projects.has(key)) projects.set(key, (task.project || "").trim() || "Ohne Projekt");
+    }
+    return [...projects].sort((a, b) => compareProjectEntries(a, b, order));
+  }
+
+  function renderProjectMenu() {
+    const entries = [["", "Alle Projekte"], ...projectMenuEntries()];
+    if (!entries.some(([key]) => key === selectedProjectKey)) selectedProjectKey = "";
+    document.querySelector("#project-menu").replaceChildren(...entries.map(([key, name]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "project-menu-button";
+      button.dataset.projectKey = key;
+      button.textContent = name;
+      button.addEventListener("click", () => {
+        selectedProjectKey = key;
+        updateProjectSelection();
+        if (["today", "time", "settings"].includes(app.view)) location.hash = "#aufgaben";
+        app.refreshTasks();
+        app.closeMobileMenu();
+      });
+      if (!key) return button;
+      const row = document.createElement("div"); row.className = "project-menu-row"; row.dataset.projectKey = key;
+      const grip = document.createElement("button"); grip.type = "button"; grip.className = "project-drag-handle";
+      grip.textContent = "⠿";
+      grip.setAttribute("aria-label", name + " verschieben");
+      grip.title = "Ziehen oder mit den Pfeiltasten verschieben";
+      grip.disabled = !app.canChangeFile() || app.hasPendingDraft();
+      bindProjectDrag(grip, row, key);
+      row.append(grip, button);
+      return row;
+    }));
+    updateProjectSelection();
+  }
+
+  async function reorderProject(source, target, after = false) {
+    if (!app.canChangeFile() || app.hasPendingDraft() || source === target) return;
+    const keys = projectMenuEntries().map(([key]) => key);
+    if (!keys.includes(source) || !keys.includes(target)) return;
+    const nextOrder = keys.filter(key => key !== source);
+    nextOrder.splice(nextOrder.indexOf(target) + Number(after), 0, source);
+    if (JSON.stringify(keys) === JSON.stringify(nextOrder)) return;
+    app.beginTaskSave(); app.updateFileStatus();
+    try {
+      await app.persistProjectOrder(nextOrder);
+    } catch (error) { app.showFileError(error); }
+    finally {
+      app.endTaskSave();
+      renderProjectMenu(); app.refreshTasks(); app.updateFileStatus();
+      [...document.querySelectorAll(".project-menu-row")].find(row => row.dataset.projectKey === source)?.querySelector(".project-drag-handle").focus({ preventScroll: true });
+    }
+  }
+
+  function bindProjectDrag(grip, row, key) {
+    let drag = null;
+    const clear = () => {
+      row.classList.remove("is-dragging");
+      document.querySelectorAll(".project-drop-before, .project-drop-after").forEach(el => el.classList.remove("project-drop-before", "project-drop-after"));
+    };
+    grip.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || !app.canChangeFile() || app.hasPendingDraft()) return;
+      drag = { x: event.clientX, y: event.clientY, target: null, after: false };
+      grip.setPointerCapture(event.pointerId);
+    });
+    grip.addEventListener("pointermove", event => {
+      if (!drag || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+      clear(); row.classList.add("is-dragging");
+      const content = row.closest(".menu-content"), bounds = content.getBoundingClientRect();
+      if (event.clientY < bounds.top + 36) content.scrollTop -= 12;
+      if (event.clientY > bounds.bottom - 36) content.scrollTop += 12;
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".project-menu-row");
+      drag.target = target && target !== row ? target.dataset.projectKey : null;
+      if (drag.target) {
+        const rect = target.getBoundingClientRect(); drag.after = event.clientY > rect.top + rect.height / 2;
+        target.classList.add(drag.after ? "project-drop-after" : "project-drop-before");
+      }
+    });
+    grip.addEventListener("pointerup", event => {
+      const completed = drag; drag = null; clear();
+      if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+      if (completed?.target) reorderProject(key, completed.target, completed.after);
+    });
+    grip.addEventListener("pointercancel", () => { drag = null; clear(); });
+    grip.addEventListener("keydown", event => {
+      if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      const keys = projectMenuEntries().map(([key]) => key);
+      const target = keys[keys.indexOf(key) + (event.key === "ArrowUp" ? -1 : 1)];
+      if (target) reorderProject(key, target, event.key === "ArrowDown");
+    });
+  }
+
+  function updateProjectSelection() {
+    let selectedName = "";
+    document.querySelectorAll(".project-menu-button").forEach(button => {
+      const selected = button.dataset.projectKey === selectedProjectKey;
+      button.setAttribute("aria-pressed", String(selected));
+      if (selected) selectedName = button.textContent;
+    });
+    const status = document.querySelector("#project-filter-status");
+    status.hidden = !selectedProjectKey;
+    status.textContent = selectedProjectKey ? `Projekt: ${selectedName}` : "";
+  }
+
+  const homeProjectPreviewKey = "tasktracker-v2-home-project-preview";
+  const homePreviewOptions = [0, 1, 2, 3, 5, 10];
+  let homeProjectPreview = 1;
+  try {
+    const saved = localStorage.getItem(homeProjectPreviewKey);
+    if (saved !== null && homePreviewOptions.includes(Number(saved))) homeProjectPreview = Number(saved);
+  } catch {}
+  const homePreviewSelect = document.querySelector("#home-project-preview");
+  const expandedHomeProjects = new Set();
+  const quickSubtaskExpansion = new Set();
+  let quickSubtaskTouchUntil = 0;
+  function updateHomeProjectPreview(group, expanded) {
+    group.querySelector(".home-project-toggle").setAttribute("aria-expanded", String(expanded));
+    const list = group.querySelector(".home-project-tasks");
+    list.classList.toggle("project-tasks-panel", homeProjectPreview === 0);
+    list.hidden = !expanded && homeProjectPreview === 0;
+    list.inert = list.hidden;
+    const extra = list.querySelector(".project-task-extra");
+    if (extra) {
+      extra.hidden = !expanded;
+      extra.inert = !expanded;
+    }
+  }
+
+  function groupHomeTasks(items, now = new Date()) {
+    const today = app.localDateKey(now);
+    const groups = { today: [], overdue: [], upcoming: [], undated: [] };
+    for (const task of items) {
+      if (!task || task.deletedAt || task.completed || typeof task.title !== "string" || !task.title.trim()) continue;
+      const effectiveDate = task.dueDate || task.plannedDate;
+      if (!effectiveDate) { groups.undated.push(task); continue; }
+      if (typeof effectiveDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) continue;
+      const date = new Date(`${effectiveDate}T12:00:00`);
+      if (!Number.isFinite(date.getTime()) || app.localDateKey(date) !== effectiveDate) continue;
+      // Show each task once; today's planned work takes precedence.
+      const group = task.plannedDate === today || task.dueDate === today
+        ? "today" : effectiveDate < today ? "overdue" : "upcoming";
+      groups[group].push(task);
+    }
+    for (const list of Object.values(groups)) {
+      list.sort((a, b) => (a.dueDate || a.plannedDate || "").localeCompare(b.dueDate || b.plannedDate || "") || a.title.localeCompare(b.title, "de"));
+    }
+    return groups;
+  }
+
+  function filterHomeTasks(items, filters, now = new Date()) {
+    const today = app.localDateKey(now);
+    const lastDay = new Date(now);
+    lastDay.setDate(lastDay.getDate() + 6);
+    const weekEnd = app.localDateKey(lastDay);
+    const query = filters.search.trim().toLocaleLowerCase("de");
+    function matchesDate(value, selection) {
+      if (selection === "all") return true;
+      if (selection === "none") return !value;
+      if (!value) return false;
+      if (selection === "past") return value < today;
+      if (selection === "today") return value === today;
+      if (selection === "week") return value >= today && value <= weekEnd;
+      return false;
+    }
+    return items.filter(task =>
+      (!filters.project || projectKey(task) === filters.project) &&
+      task.title.toLocaleLowerCase("de").includes(query) &&
+      matchesDate(task.dueDate, filters.due) &&
+      matchesDate(task.plannedDate, filters.planned));
+  }
+
+  function createCompletionCheckbox(task) {
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox"; checkbox.className = "task-complete";
+    checkbox.checked = !!task.completed; checkbox.dataset.taskId = task.id;
+    checkbox.disabled = !app.canChangeFile() || app.hasPendingDraft();
+    checkbox.setAttribute("aria-label", `„${task.title}“ ${task.completed ? "wieder öffnen" : "als erledigt markieren"}`);
+    checkbox.addEventListener("change", () => app.completeTask(task.id, checkbox));
+    return checkbox;
+  }
+  function completionTimestamp(task) {
+    return typeof task.completedAt === "string" && Number.isFinite(Date.parse(task.completedAt)) ? Date.parse(task.completedAt) : null;
+  }
+  function renderCompletedTasks(now) {
+    const query = filterSearch.value.trim().toLocaleLowerCase("de");
+    const all = app.tasks.filter(task => task.completed && !task.deletedAt);
+    const dated = filterHomeTasks(all, { search: "", project: selectedProjectKey, due: filterDue.value, planned: filterPlanned.value }, now);
+    const visible = dated.filter(task =>
+      [task.title, task.description || "", ...(task.checklist || []).map(item => item?.text || "")].some(text =>
+        typeof text === "string" && text.toLocaleLowerCase("de").includes(query)));
+    visible.sort((a, b) => (completionTimestamp(b) ?? -Infinity) - (completionTimestamp(a) ?? -Infinity) || a.title.localeCompare(b.title, "de"));
+    document.querySelector("#completed-list").replaceChildren(...visible.map(task => {
+      const row = document.createElement("li"); row.className = "task-row";
+      const summary = document.createElement("div"); summary.className = "task-summary";
+      const heading = document.createElement("div"); heading.className = "task-completion-heading";
+      const title = views.editor.createTaskButton(task); title.classList.add("task-title");
+      heading.append(createCompletionCheckbox(task), title);
+      const project = document.createElement("span"); project.className = "task-date"; project.textContent = task.project || "Ohne Projekt";
+      summary.append(heading, project);
+      const details = document.createElement("div"); details.className = "task-dates";
+      const completed = document.createElement("span"); completed.className = "task-date";
+      const timestamp = completionTimestamp(task);
+      completed.textContent = timestamp === null ? "Abschlussdatum unbekannt" : "Erledigt: " + new Date(timestamp).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+      const total = document.createElement("span"); total.className = "task-date";
+      total.textContent = "Arbeitszeit: " + views.timer.formatTime(task.timeTracking?.totalMs || 0);
+      details.append(completed, total);
+      const time = document.createElement("button"); time.type = "button"; time.className = "button task-time-button"; time.textContent = "Zeiten ansehen";
+      time.addEventListener("click", () => { views.timer.openForTask(task.id); document.querySelector(".time-details").open = true; });
+      row.append(summary, details, time); views.editor.bindTaskRow(row, task); return row;
+    }));
+    document.querySelector("#completed-count").textContent = String(visible.length);
+    document.querySelector("#completed-empty").hidden = visible.length > 0;
+    document.querySelector("#completed-empty p").textContent = !app.loaded ? "Aufgaben konnten noch nicht geladen werden." : all.length ? "Keine erledigten Aufgaben passen zu diesen Filtern." : "Noch keine erledigten Aufgaben.";
+    return { visible: visible.length, total: all.length };
+  }
+
+  function renderHomeTasks(items, now = new Date()) {
+    const allGroups = groupHomeTasks(items, now);
+    const filters = getFilters();
+    const active = !!filters.search.trim() || filters.due !== "all" || filters.planned !== "all" || !!filters.project;
+    const groups = Object.fromEntries(Object.entries(allGroups).map(([name, list]) => [name, filterHomeTasks(list, filters, now)]));
+    const total = Object.values(allGroups).reduce((sum, list) => sum + list.length, 0);
+    const visible = Object.values(groups).reduce((sum, list) => sum + list.length, 0);
+    const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+    for (const [name, list] of Object.entries(groups)) {
+      const container = document.querySelector(`#${name}-list`);
+      const projects = new Map();
+      for (const task of list) {
+        const key = projectKey(task);
+        if (!projects.has(key)) projects.set(key, { name: (task.project || "").trim() || "Ohne Projekt", tasks: [] });
+        projects.get(key).tasks.push(task);
+      }
+      const order = projectSortOrder();
+      const projectGroups = [...projects].sort(([aKey, a], [bKey, b]) => compareProjectEntries([aKey, a.name], [bKey, b.name], order));
+      const makeRow = task => {
+        const row = document.createElement("li");
+        row.className = "task-row";
+        const title = views.editor.createTaskButton(task);
+        title.classList.add("task-title");
+        const dates = document.createElement("div");
+        dates.className = "task-dates";
+        const appendDate = (label, value, className) => {
+          const date = document.createElement("time");
+          date.className = className;
+          date.dateTime = value;
+          const formatted = value === app.localDateKey(now) ? "Heute" : dateFormat.format(new Date(`${value}T12:00:00`));
+          date.textContent = `${label}: ${formatted}`;
+          dates.append(date);
+        };
+        if (task.plannedDate) appendDate("Geplant", task.plannedDate, "task-date task-planned-date");
+        const overdue = task.dueDate < app.localDateKey(now);
+        if (task.dueDate) appendDate(overdue ? "Frist überschritten" : "Frist", task.dueDate,
+          `task-date task-due-date${overdue ? " task-date-overdue" : ""}`);
+        const summary = document.createElement("div"); summary.className = "task-summary";
+        const heading = document.createElement("div"); heading.className = "task-completion-heading";
+        heading.append(createCompletionCheckbox(task), title);
+        summary.append(heading, dates);
+        row.classList.add('task-card');
+        row.classList.toggle('is-overdue', views.week.isTaskOverdue(task, app.localDateKey(now)));
+        const timeButton = views.timer.createTaskButton(task);
+        timeButton.title = timeButton.getAttribute("aria-label");
+        timeButton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6M12 2v3M18.5 6.5 20 5"/></svg>';
+        row.append(summary, timeButton, createTaskCardExtras(task));
+        views.editor.bindTaskRow(row, task);
+        return row;
+      };
+      container.replaceChildren(...projectGroups.map(([key, project], index) => {
+        const group = document.createElement("li"); group.className = "home-project-group"; group.dataset.projectKey = key;
+        const heading = document.createElement("h3"); heading.className = "home-project-heading"; heading.id = `${name}-project-${index}`;
+        const toggle = document.createElement("button"); toggle.type = "button"; toggle.className = "home-project-toggle";
+        toggle.setAttribute("aria-controls", `${name}-project-tasks-${index}`);
+        const label = document.createElement("span"); label.textContent = project.name;
+        const count = document.createElement("span"); count.className = "task-count"; count.textContent = String(project.tasks.length);
+        const chevron = document.createElement("span"); chevron.className = "home-project-chevron"; chevron.textContent = "›"; chevron.setAttribute("aria-hidden", "true");
+        toggle.append(label, createProjectProgress(key, project.name), count, chevron); heading.append(toggle);
+        const projectList = document.createElement("ul"); projectList.className = "task-list home-project-tasks";
+        projectList.id = `${name}-project-tasks-${index}`;
+        projectList.setAttribute("aria-labelledby", heading.id);
+        const rows = project.tasks.map(makeRow);
+        if (homeProjectPreview > 0 && rows.length > homeProjectPreview) {
+          const extra = document.createElement("li"); extra.className = "project-task-extra";
+          const extraList = document.createElement("ul"); extraList.className = "task-list home-project-extra-list";
+          extraList.setAttribute("aria-label", "Weitere Aufgaben");
+          extraList.append(...rows.slice(homeProjectPreview));
+          extra.append(extraList);
+          projectList.append(...rows.slice(0, homeProjectPreview), extra);
+        } else projectList.append(...rows);
+        group.append(heading, projectList);
+        const expansionKey = JSON.stringify([app.documentKey(), name, key]);
+        updateHomeProjectPreview(group, expandedHomeProjects.has(expansionKey));
+        let resize;
+        toggle.addEventListener("click", () => {
+          group.classList.add("animate-project-preview");
+          const expanded = !expandedHomeProjects.has(expansionKey);
+          if (expanded) expandedHomeProjects.add(expansionKey); else expandedHomeProjects.delete(expansionKey);
+          const from = group.getBoundingClientRect().height;
+          resize?.cancel();
+          updateHomeProjectPreview(group, expanded);
+          // Match the card fade, including when a second click reverses the motion.
+          const panel = projectList.querySelector(".project-task-extra") || projectList;
+          const transitions = panel.getAnimations();
+          const fade = transitions.find(animation => animation.transitionProperty === "opacity");
+          if (!fade) {
+            group.classList.remove("animate-project-preview");
+            return;
+          }
+          let to = group.getBoundingClientRect().height;
+          if (!expanded) {
+            // Closing rows still participate in layout until their display transition ends.
+            const last = projectList.lastElementChild;
+            const kept = panel === projectList ? null : panel.previousElementSibling;
+            to -= kept
+              ? last.offsetTop + last.offsetHeight - kept.offsetTop - kept.offsetHeight
+              : projectList.offsetHeight;
+          }
+          const { duration, easing } = fade.effect.getTiming();
+          resize = group.animate({
+            height: [from + "px", to + "px"], overflow: ["clip", "clip"]
+          }, { duration, easing, fill: "forwards" });
+          // A reversed fade can finish before display switches to none. Keep the final
+          // height until both transitions finish, then let the content size itself again.
+          const motion = resize;
+          Promise.allSettled([motion, ...transitions].map(animation => animation.finished))
+            .then(() => {
+              motion.cancel();
+              if (resize === motion) group.classList.remove("animate-project-preview");
+            });
+        });
+        return group;
+      }));
+      container.hidden = list.length === 0;
+      document.querySelector(`#${name}-empty`).hidden = list.length > 0;
+      document.querySelector(`#${name}-empty p`).textContent = active && allGroups[name].length > 0
+        ? "Keine Aufgaben passen zu diesen Filtern."
+        : name === "today" ? "Keine Aufgaben für heute."
+        : name === "overdue" ? "Keine überfälligen Aufgaben."
+        : name === "undated" ? "Keine Aufgaben ohne Termin." : "Keine kommenden Aufgaben.";
+      document.querySelector(`#${name}-count`).textContent = active ? `${list.length} / ${allGroups[name].length}` : String(list.length);
+      container.closest(".task-section").hidden = app.view !== "home" || filterStatus.value === "done" ||
+        list.length === 0;
+    }
+    updateHomeColumns();
+    return { visible, total, active };
+  }
+
+  function renderHomeView(now) {
+    updateSearchToggle();
+    document.querySelector("#home-empty").hidden = true;
+    document.querySelector("#home-layout").hidden = app.view !== "home" || filterStatus.value === "done";
+    const activeFilters = app.view === "trash" ? 0 : Number(filterStatus.value !== (app.view === "week" ? "all" : "open")) +
+      Number(filterDue.value !== "all") + Number(filterPlanned.value !== "all");
+    filterToggle.textContent = activeFilters ? "Filter (" + activeFilters + ")" : "Filter";
+    if (app.loaded && app.view === "home") {
+      const open = renderHomeTasks(app.tasks, now);
+      const status = filterStatus.value;
+      const done = status === "open" ? { visible: 0, total: 0 } : renderCompletedTasks(now);
+      const visible = (status === "done" ? 0 : open.visible) + done.visible;
+      const total = (status === "done" ? 0 : open.total) + done.total;
+      document.querySelector("#filter-summary").textContent = open.active || status !== "open"
+        ? `${visible} von ${total} Aufgaben angezeigt` : "";
+      const empty = document.querySelector("#home-empty");
+      empty.hidden = visible > 0;
+      empty.textContent = !app.tasks.some(task => !task.deletedAt) ? "Noch keine Aufgaben vorhanden."
+        : open.active ? "Keine Aufgaben passen zu diesen Filtern."
+        : status === "done" ? "Keine erledigten Aufgaben." : status === "open" ? "Keine offenen Aufgaben." : "Keine Aufgaben.";
+    }
+    document.querySelector("#completed-section").hidden = app.view !== "home" || filterStatus.value === "open" || !document.querySelector("#completed-list").children.length;
+  }
+
+  function createTaskCardExtras(task, compact = false) {
+    const fragment = document.createDocumentFragment();
+    const raw = app.hasDocument ? app.readTask(task.id) : task;
+    if (!raw || !taskDetails.valid(raw) || !Array.isArray(task.checklist) || !task.checklist.length) return createTaskProgress(task);
+    const sourceRevision = app.documentRevision();
+    const expected = { ...taskDetails.values(raw), completed: task.completed };
+    if (app.hasDocument) expected.projectId = raw.projectId || ""; else expected.project = raw.project || "";
+    const expansionKey = checklistKey(task.id);
+    const details = document.createElement("details"); details.className = "quick-subtasks"; details.dataset.taskId = task.id;
+    details.open = quickSubtaskExpansion.has(expansionKey);
+    details.addEventListener("toggle", () => {
+      if (!details.isConnected) return;
+      if (details.open) quickSubtaskExpansion.add(expansionKey); else quickSubtaskExpansion.delete(expansionKey);
+    });
+    details.addEventListener("click", event => event.stopPropagation());
+    details.addEventListener("pointerdown", () => { quickSubtaskTouchUntil = Date.now() + 600; });
+    const summary = document.createElement("summary");
+    const summaryLabel = document.createElement("span"); summaryLabel.className = "quick-subtask-label";
+    const percentage = document.createElement("span"); percentage.className = "quick-subtask-percentage";
+    const progress = document.createElement("progress"); progress.className = "quick-subtask-progress"; progress.max = 100;
+    progress.setAttribute("aria-label", "Unteraufgaben-Fortschritt von „" + task.title + "“");
+    const updateSummary = count => {
+      const value = Math.round(count / task.checklist.length * 100);
+      summaryLabel.textContent = compact ? `${count} von ${task.checklist.length} Unteraufgaben` : `Unteraufgaben ${count}/${task.checklist.length}`;
+      percentage.textContent = " " + value + " %"; progress.value = value;
+    };
+    updateSummary(task.checklist.filter(item => item.done).length);
+    summary.append(summaryLabel, percentage, progress);
+    details.append(summary);
+    const list = document.createElement("ul"); list.className = "quick-subtask-list";
+    for (const item of task.checklist) {
+      const row = document.createElement("li"), label = document.createElement("label"), checkbox = document.createElement("input");
+      checkbox.type = "checkbox"; checkbox.className = "quick-subtask-check"; checkbox.checked = item.done;
+      checkbox.dataset.taskId = task.id; checkbox.dataset.subtaskId = item.id;
+      checkbox.disabled = task.completed || (app.saving && !app.savingSubtasks) || app.fileBusy || app.hasPendingDraft();
+      checkbox.addEventListener("change", () => {
+        updateSummary(list.querySelectorAll("input:checked").length);
+        app.saveQuickSubtask(task.id, item.id, checkbox.checked, expected, sourceRevision);
+      });
+      const text = document.createElement("span"); text.textContent = item.text;
+      label.append(checkbox, text); row.append(label); list.append(row);
+    }
+    const edit = document.createElement("button"); edit.type = "button"; edit.className = "quick-subtask-edit";
+    edit.textContent = "Bearbeiten / hinzufügen";
+    edit.disabled = !app.canChangeFile() || app.hasPendingDraft();
+    edit.addEventListener("click", () => {
+      views.editor.openChecklist(task.id);
+    });
+    const content = document.createElement("div");
+    content.append(list, edit);
+    details.append(content); fragment.append(details); return fragment;
+  }
+
+  function createProjectProgress(key, name) {
+    const projectTasks = app.tasks.filter(task => !task.deletedAt && projectKey(task) === key);
+    const value = taskProgress.aggregate(projectTasks);
+    const group = document.createElement("span"); group.className = "project-progress"; group.dataset.projectKey = key;
+    group.title = `Gesamtfortschritt · ${name || "Ohne Projekt"}: ${value} % · Alle ${projectTasks.length} Aufgaben, unabhängig von Filtern. Jede Aufgabe zählt gleich viel.`;
+    const label = document.createElement("span"); label.textContent = value + " %";
+    const bar = document.createElement("progress"); bar.max = 100; bar.value = value;
+    bar.setAttribute("aria-label", "Gesamtfortschritt von „" + (name || "Ohne Projekt") + "“");
+    group.append(label, bar); return group;
+  }
+  function createTaskProgress(task, { detailed = false } = {}) {
+    const value = taskProgress.value(task), mode = taskProgress.mode(task);
+    const group = document.createElement("div"); group.className = "task-progress";
+    const label = document.createElement("span"); label.className = "task-progress-label";
+    const list = Array.isArray(task.checklist) ? task.checklist : [];
+    const steps = list.length > 0;
+    if (!detailed && (task.completed || task.status === 'done' || (!steps && value === 0))) return document.createDocumentFragment();
+    label.textContent = steps ? list.filter(item => item?.done === true).length + '/' + list.length + ' Schritte · ' + value + ' %' : value + ' %';
+    if (!detailed && (steps || value === 100)) { group.classList.add('is-text-only'); group.append(label); return group; }
+    const bar = document.createElement("progress"); bar.max = 100; bar.value = value;
+    bar.setAttribute("aria-label", "Fortschritt von „" + task.title + "“");
+    group.append(label, bar); return group;
+  }
+
+  function getFilters() {
+    return { search: filterSearch.value, due: filterDue.value, planned: filterPlanned.value, project: selectedProjectKey, status: filterStatus.value };
+  }
+
+  function resetFilters() {
+    filterForm.reset();
+    selectedProjectKey = "";
+  }
+
+  function checklistKey(id) {
+    return JSON.stringify([app.view, app.documentKey(), id]);
+  }
+
+  function initHomeView() {
+    homeColumns.forEach(column => { column.className = "home-column"; });
+    let observedHomeWidth;
+    const homeLayoutObserver = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width === observedHomeWidth) return;
+      observedHomeWidth = width;
+      updateHomeColumns();
+    });
+    homeLayoutObserver.observe(document.querySelector("#home-layout"));
+
+    filterStatus.value = viewStatusFilters[app.view] || "open";
+    searchToggle.addEventListener("click", () => {
+      const expanded = filterForm.classList.toggle("search-expanded");
+      updateSearchToggle();
+      if (expanded) filterSearch.focus();
+    });
+    filterSearch.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !["home", "week"].includes(app.view)) return;
+      event.preventDefault();
+      filterForm.classList.remove("search-expanded");
+      updateSearchToggle(); searchToggle.focus();
+    });
+    filterSection.before(filterPosition);
+    compactFilters.addEventListener("change", updateFilterInteractivity);
+    filterToggle.addEventListener("click", () => {
+      const expanded = filterForm.classList.toggle("filters-expanded");
+      filterToggle.setAttribute("aria-expanded", String(expanded));
+      updateFilterInteractivity();
+    });
+
+    homePreviewSelect.value = String(homeProjectPreview);
+    homePreviewSelect.addEventListener("change", () => {
+      const value = Number(homePreviewSelect.value);
+      if (!homePreviewOptions.includes(value)) return;
+      homeProjectPreview = value;
+      let message = "Auswahl gespeichert.";
+      try { localStorage.setItem(homeProjectPreviewKey, String(value)); }
+      catch { message = "Auswahl gilt für diese Sitzung; dauerhaftes Speichern ist nicht möglich."; }
+      document.querySelector("#home-preview-status").textContent = message;
+      app.refreshTasks();
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) app.refreshTasks();
+    });
+    filterForm.addEventListener("submit", event => event.preventDefault());
+    filterStatus.addEventListener("change", () => {
+      if (app.view === "home" || app.view === "week") viewStatusFilters[app.view] = filterStatus.value;
+    });
+    filterForm.addEventListener("input", app.refreshTasks);
+    filterForm.addEventListener("change", app.refreshTasks);
+    document.querySelector("#reset-filters").addEventListener("click", () => {
+      resetFilters();
+      filterStatus.value = app.view === "week" ? "all" : "open";
+      if (app.view === "home" || app.view === "week") viewStatusFilters[app.view] = filterStatus.value;
+      updateProjectSelection();
+      app.refreshTasks();
+    });
+  }
+
+  return Object.freeze({
+    init: initHomeView, render: renderHomeView, updateFiltersForView: updateTaskFiltersForView,
+    getFilters, resetFilters, clearProjectFilter: () => { selectedProjectKey = ""; },
+    showCompletedOnStart: () => { viewStatusFilters.home = "done"; },
+    projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, reorderProject,
+    groupHomeTasks, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, createTaskProgress,
+    expandChecklist: id => quickSubtaskExpansion.add(checklistKey(id)),
+    checklistRefreshDelay: () => Math.max(0, quickSubtaskTouchUntil - Date.now()),
+    isProjectDragging: () => !!document.querySelector(".project-menu-row.is-dragging")
+  });
+}
+
+// The daily queue shares storage and task actions with the overview. Its order
+// is a per-tracker, per-device preference, independent of projects and deadlines.
+function createTodayView(app, views) {
+  const get = id => document.getElementById("day-" + id);
+  const day = document.querySelector("#day");
+  const controls = get("controls"), query = get("query"), project = get("project"), kind = get("kind");
+  const narrow = matchMedia("(width < 1000px)");
+  const dateFormat = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+  const calendar = '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/>';
+  const clock = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>';
+  const stopwatch = '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6M12 2v3M18 7l2-2"/>';
+  const play = '<path fill="currentColor" d="M6 4v16l13-8z"/>';
+  const pause = '<path stroke-width="4" d="M8 5v14M16 5v14"/>';
+  const swap = '<path d="M3 7h17l-4-4M21 17H4l4 4"/>';
+  let scope, date, preferred = [], queue = [], drag, running, runningClock, amounts;
+
+  function element(tag, className, label) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (label != null) node.textContent = label;
+    return node;
+  }
+  function icon(paths) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = paths; // Static SVG definitions only.
+    return svg;
+  }
+  function button(css, label, action) {
+    const node = element("button", css);
+    node.type = "button";
+    node.title = label;
+    node.setAttribute("aria-label", label);
+    node.addEventListener("click", action);
+    return node;
+  }
+
+  function positionTools() {
+    if (narrow.matches) document.querySelector(".header-inner").append(get("tools"));
+    else document.querySelector("#new-task").before(get("tools"));
+  }
+  function updateView() {
+    const visible = app.view === "today";
+    day.hidden = get("tools").hidden = get("date").hidden = !visible;
+    if (visible) positionTools();
+    else {
+      endDrag();
+      get("next").replaceChildren();
+      day.querySelectorAll(".day-list").forEach(list => list.replaceChildren());
+    }
+  }
+  narrow.addEventListener("change", () => { if (!day.hidden) positionTools(); });
+  for (const [trigger, panel] of [[get("search"), query], [get("filter"), get("filters")]]) {
+    trigger.addEventListener("click", () => {
+      panel.hidden = !panel.hidden;
+      trigger.setAttribute("aria-expanded", String(!panel.hidden));
+      if (!panel.hidden) {
+        (panel === query ? query : project).focus({ preventScroll: true });
+        document.querySelector(".page").scrollTop = 0;
+      }
+    });
+    panel.addEventListener("keydown", event => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      trigger.click(); trigger.focus();
+    });
+  }
+  controls.addEventListener("submit", event => event.preventDefault());
+  controls.addEventListener("input", app.refreshTasks);
+  controls.addEventListener("reset", () => queueMicrotask(app.refreshTasks));
+  get("results").querySelector("button").addEventListener("click", () => controls.reset());
+
+  function minutes(value) {
+    const hours = Math.floor(value / 60), mins = value % 60;
+    return hours && mins ? hours + " h " + mins + " min" : hours ? hours + " h" : mins + " min";
+  }
+  // Clip saved sessions and the current focus interval to the local day.
+  function totals(items, now) {
+    const start = new Date(now).setHours(0, 0, 0, 0);
+    const overlap = (at, length) => Math.max(0, Math.min(+now, at + length) - Math.max(start, at));
+    let spent = 0, remaining = 0, planned = 0, missing = 0, pending = 0, currentBudget = 0;
+    const ids = new Set(items.map(task => task.id));
+    for (const task of app.timeTargets()) {
+      const entries = task.timeTracking?.entries || [];
+      const logged = entries.reduce((sum, entry) => sum + overlap(entry.at, entry.durationMs), 0);
+      spent += logged;
+      if (!ids.has(task.id)) continue;
+      const { estimate } = taskEstimate(task);
+      if (!estimate) { missing++; continue; }
+      planned += estimate;
+      if (!task.completed) {
+        pending++;
+        const budget = Math.max(0, estimate * 60000 - logged);
+        remaining += budget;
+        if (task === running) currentBudget = budget;
+      }
+    }
+    get("plan").textContent = planned || !missing ? minutes(planned) : "–";
+    get("missing").hidden = !missing;
+    get("missing").textContent = missing + (missing === 1 ? " Aufgabe" : " Aufgaben") + " ohne Zeitschätzung";
+    get("spent").title = "Heute erfasste Arbeitszeit einschließlich freier Zeiterfassung";
+    get("left").title = "Restzeit offener Aufgaben mit Schätzung abzüglich der heute dafür erfassten Zeit";
+    amounts = { start, spent, remaining, currentBudget, unknown: !pending && items.some(t => !t.completed) };
+    tick();
+  }
+  function tick() {
+    if (!amounts || day.hidden) return;
+    const state = running?.timeTracking;
+    let live = 0;
+    if (state?.startedAt != null) {
+      const elapsed = taskTime.elapsed(state);
+      if (runningClock) {
+        const time = views.timer.formatTime(state.mode === "pomodoro" ? taskTime.limit(state) - elapsed : elapsed);
+        if (time !== runningClock.textContent) runningClock.textContent = time;
+      }
+      if (state.mode === "standard" || state.phase === "focus") {
+        live = Math.max(0, elapsed - state.elapsedMs - Math.max(0, amounts.start - state.startedAt));
+      }
+    }
+    const spent = minutes(Math.floor((amounts.spent + live) / 60000));
+    const left = amounts.unknown ? "–" : minutes(Math.ceil((amounts.remaining - Math.min(amounts.currentBudget, live)) / 60000));
+    if (get("spent").textContent !== spent) get("spent").textContent = spent;
+    if (get("left").textContent !== left) get("left").textContent = left;
+  }
+
+  function saveOrder(ids) {
+    preferred = ids;
+    try { localStorage.setItem(scope, JSON.stringify({ date, ids })); } catch { /* Session only. */ }
+    app.refreshTasks();
+  }
+  function promote(id) {
+    saveOrder([id, ...queue.map(t => t.id).filter(key => key !== id)]);
+    get("next").querySelector(".task-open")?.focus({ preventScroll: true });
+  }
+  function move(id, target) {
+    const ids = queue.map(t => t.id);
+    const from = ids.indexOf(id), to = ids.indexOf(target);
+    if (from < 0 || to < 0 || from === to || (running && target === running.id)) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, id);
+    saveOrder(ids);
+  }
+  function endDrag(commit = false) {
+    if (!drag) return;
+    const { id, target, row, hover, delay } = drag;
+    clearTimeout(delay);
+    row.classList.remove("day-dragging");
+    hover?.classList.remove("day-target");
+    drag = null;
+    if (commit && target) move(id, target);
+  }
+  function bindOrder(row, task, title) {
+    row.dataset.dayId = task.id;
+    title.title = "Gedrückt halten und verschieben oder Alt + Pfeiltasten";
+    title.addEventListener("keydown", event => {
+      if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      const index = queue.indexOf(task) + (event.key === "ArrowUp" ? -1 : 1);
+      move(task.id, queue[index]?.id);
+      [...day.querySelectorAll(".task-open")].find(node => node.dataset.taskId === task.id)?.focus();
+    });
+    const begin = (x, y, delay) => {
+      endDrag();
+      drag = { row, id: task.id, x, y };
+      drag.delay = setTimeout(() => {
+        drag.active = true;
+        row.classList.add("day-dragging");
+      }, delay);
+    };
+    const track = (x, y, event) => {
+      if (drag?.row !== row) return;
+      if (!drag.active) {
+        if (Math.hypot(x - drag.x, y - drag.y) > 9) endDrag();
+        return;
+      }
+      if (event.cancelable) event.preventDefault();
+      const hover = document.elementFromPoint(x, y)?.closest("[data-day-id]");
+      drag.hover?.classList.remove("day-target");
+      drag.hover = hover;
+      drag.target = hover?.dataset.dayId;
+      if (hover !== row) hover?.classList.add("day-target");
+    };
+    title.addEventListener("contextmenu", event => { if (drag) event.preventDefault(); });
+    title.addEventListener("touchstart", event => {
+      if (event.touches.length === 1) begin(event.touches[0].clientX, event.touches[0].clientY, 350);
+    }, { passive: true });
+    title.addEventListener("touchmove", event => track(event.touches[0].clientX, event.touches[0].clientY, event), { passive: false });
+    title.addEventListener("touchend", event => {
+      if (drag?.active && event.cancelable) event.preventDefault();
+      endDrag(true);
+    });
+    title.addEventListener("touchcancel", () => endDrag());
+    title.draggable = matchMedia("(any-pointer: fine)").matches;
+    title.addEventListener("dragstart", event => {
+      if (drag) { event.preventDefault(); return; }
+      event.dataTransfer.setData("application/x-tasktracker-day", "reorder");
+      begin(event.clientX, event.clientY, 0);
+    });
+    title.addEventListener("dragend", () => endDrag());
+    row.addEventListener("dragover", event => {
+      if (!drag) return;
+      event.preventDefault();
+      drag.hover?.classList.remove("day-target");
+      drag.hover = row; drag.target = task.id; row.classList.add("day-target");
+    });
+    row.addEventListener("drop", event => {
+      if (!drag) return;
+      event.preventDefault(); endDrag(true);
+    });
+  }
+
+  function timerButton(task, primary) {
+    const active = task === running;
+    const state = task.timeTracking;
+    const action = active ? "Pause" : state?.elapsedMs ? "Fortsetzen" :
+      state?.mode === "pomodoro" && state.phase !== "focus" ? "Pause starten" : "Timer starten";
+    const timer = button("day-timer " + (primary ? "button button-primary" : "icon-button"), action + " · " + task.title, async () => {
+      if (running && !active) { views.timer.openForTask(running.id); return; }
+      if (!app.canChangeFile() || app.hasPendingDraft()) return;
+      try {
+        const saved = await app.changeTime(active ? "pause" : "start", task.id, state?.mode || "standard");
+        if (!saved) return;
+        views.timer.selectTask(task.id);
+        // Saving replaces task objects in both IndexedDB and file mode.
+        if (!active && queue.some(item => item.id === task.id)) promote(task.id);
+      } catch (error) { app.showFileError(error); }
+    });
+    timer.disabled = !app.canChangeFile() || app.hasPendingDraft();
+    timer.append(icon(active ? pause : primary ? play : stopwatch));
+    if (primary) timer.append(action);
+    if (running && !active) {
+      timer.title = "Laufenden Timer öffnen · " + running.title;
+      timer.setAttribute("aria-label", timer.title);
+      if (primary) timer.replaceChildren(icon(stopwatch), "Zum Timer");
+    }
+    return timer;
+  }
+
+  function focusCard(task, items, now) {
+    const card = get("next");
+    card.replaceChildren();
+    card.hidden = !task;
+    delete card.dataset.dayId;
+    if (!task) return;
+    const header = element("div", "day-focus-header");
+    header.append(element("strong", "", task === running ? "Läuft" : "Als Nächstes"),
+      element("span", "", "·  " + (task.project || "Ohne Projekt")));
+    if (items.length > 1 && !running) {
+      const field = element("label", "day-swap");
+      field.title = "Nächste Aufgabe wählen";
+      const choice = element("select");
+      choice.setAttribute("aria-label", field.title);
+      for (const item of items) choice.add(new Option(item.title + (item.project ? " · " + item.project : ""), item.id));
+      choice.addEventListener("change", () => promote(choice.value));
+      field.append(icon(swap), choice); header.append(field);
+    }
+    const heading = element("div", "day-focus-title");
+    const title = views.editor.createTaskButton(task);
+    heading.append(views.home.createCompletionCheckbox(task), title);
+    const meta = element("div", "day-meta");
+    if (task.checklist?.length) meta.append(views.home.createTaskCardExtras(task, true));
+    else if (task.progress) meta.append(views.home.createTaskProgress(task));
+    const duration = element("span", "day-duration");
+    duration.append(icon(clock), task.estimate ? task.estimate + " min" : "Ohne Schätzung");
+    meta.append(duration);
+    const bottom = element("div", "day-actions");
+    const deadline = element("span", "day-deadline");
+    if (task.dueDate) {
+      const due = new Date(task.dueDate + "T12:00:00");
+      const nextWeek = new Date(now); nextWeek.setDate(now.getDate() + 7);
+      const short = due.toLocaleDateString("de-DE");
+      const label = task.dueDate < date ? "Frist überschritten · " + short : task.dueDate === date ? "Heute fällig" :
+        due < nextWeek ? "Fällig am " + due.toLocaleDateString("de-DE", { weekday: "long" }) : "Fällig am " + short;
+      deadline.classList.toggle("day-late", task.dueDate < date);
+      deadline.append(icon(calendar), label);
+    } else deadline.append(icon(calendar), "Heute geplant");
+    if (task === running) {
+      runningClock = element("button", "day-clock");
+      runningClock.type = "button";
+      runningClock.setAttribute("aria-label", "Zeiterfassung öffnen");
+      runningClock.addEventListener("click", () => views.timer.openForTask(task.id));
+      const phase = task.timeTracking.mode === "pomodoro" ? (task.timeTracking.phase === "focus" ? "Fokus" : "Pause") : "Arbeitszeit";
+      runningClock.title = phase + " · Zeiterfassung öffnen";
+      deadline.replaceChildren(phase, runningClock);
+    }
+    bottom.append(deadline, timerButton(task, true));
+    const info = element("div", "day-focus-info");
+    info.append(header, heading, meta);
+    card.append(info, bottom);
+    if (!running) bindOrder(card, task, title);
+  }
+
+  function listRow(task, group) {
+    const row = element("li");
+    const title = views.editor.createTaskButton(task);
+    const projectName = task.project || "Ohne Projekt";
+    const detail = group === "overdue" ? projectName + " · " + new Date((task.dueDate || task.plannedDate) + "T12:00:00").toLocaleDateString("de-DE") : projectName;
+    title.append(element("span", "day-row-project", detail));
+    row.append(views.home.createCompletionCheckbox(task), title);
+    if (task.estimate) row.append(element("span", "day-row-time", task.estimate + " min"));
+    if (!task.completed) row.append(timerButton(task, false));
+    if (group === "more") bindOrder(row, task, title);
+    return row;
+  }
+
+  function render(now) {
+    get("date").dateTime = app.localDateKey(now);
+    get("date").textContent = dateFormat.format(now);
+    get("loading").hidden = app.loaded;
+    get("content").hidden = !app.loaded;
+    if (!app.loaded) return;
+    endDrag();
+    const key = "tasktracker-v2-day:" + JSON.stringify(app.editorDraftScope());
+    if (scope !== key || date !== get("date").dateTime) {
+      if (scope !== key) {
+        query.value = project.value = kind.value = "";
+        get("done").open = get("overdue").open = false;
+      }
+      scope = key; date = get("date").dateTime;
+      preferred = [];
+      try {
+        const saved = JSON.parse(localStorage.getItem(scope));
+        if (saved?.date === date && Array.isArray(saved.ids)) preferred = saved.ids;
+      } catch { /* Optional display preference. */ }
+    }
+    const selected = project.value;
+    project.replaceChildren(new Option("Alle Projekte", ""), ...views.home.projectMenuEntries().map(([id, name]) => new Option(name, id)));
+    if ([...project.options].some(option => option.value === selected)) project.value = selected;
+    const search = query.value.trim().toLocaleLowerCase("de");
+    const filtering = !!(search || project.value || kind.value);
+    const matches = t => (!project.value || views.home.projectKey(t) === project.value) &&
+      (!search || (t.title + " " + (t.project || "")).toLocaleLowerCase("de").includes(search)) &&
+      (!kind.value || (kind.value === "missing" ? !t.estimate : t[kind.value + "Date"] === date));
+    get("results").hidden = !filtering;
+    get("search").classList.toggle("active", !!search);
+    get("filter").classList.toggle("active", !!(project.value || kind.value));
+    const groups = views.home.groupHomeTasks(app.tasks, now);
+    const done = app.tasks.filter(task => {
+      if (!task.completed || task.deletedAt) return false;
+      const timestamp = views.home.completionTimestamp(task);
+      return timestamp === null ? task.dueDate === date || task.plannedDate === date : app.localDateKey(new Date(timestamp)) === date;
+    }).sort((a, b) => (views.home.completionTimestamp(b) || 0) - (views.home.completionTimestamp(a) || 0));
+    running = app.timeTargets().find(t => !t.completed && t.timeTracking?.startedAt != null);
+    runningClock = null;
+    const ranks = new Map(preferred.map((id, index) => [id, index]));
+    const rank = t => t === running ? -1 : ranks.get(t.id) ?? preferred.length;
+    queue = groups.today.sort((a, b) => rank(a) - rank(b));
+    const all = [...queue, ...done], percent = all.length ? Math.round(100 * done.length / all.length) : 0;
+    get("count").textContent = done.length + " von " + all.length + (all.length === 1 ? " Aufgabe" : " Aufgaben") + " erledigt";
+    get("percent").textContent = percent + " %";
+    get("bar").value = percent;
+    const open = queue.filter(matches), finished = done.filter(matches);
+    get("results").querySelector("span").textContent = (open.length + finished.length) + " von " + all.length + " Tagesaufgaben";
+    const otherTimer = get("running");
+    otherTimer.hidden = !running || running === open[0];
+    if (!otherTimer.hidden) {
+      const show = otherTimer.querySelector("button");
+      show.textContent = "Timer läuft · " + running.title + " →";
+      show.onclick = () => views.timer.openForTask(running.id);
+    }
+    focusCard(open[0], open, now);
+    totals(all, now);
+    for (const [name, items] of [["more", open.slice(1)], ["overdue", groups.overdue.filter(matches)], ["done", finished]]) {
+      const section = get(name);
+      section.hidden = !items.length;
+      const label = section.querySelector("span");
+      label.textContent = items.length + (name !== "overdue" ? "" : items.length === 1 ? " überfällige Aufgabe" : " überfällige Aufgaben");
+      section.querySelector("ul").replaceChildren(...items.map(task => listRow(task, name)));
+    }
+    get("empty").hidden = !!open.length;
+    get("empty").querySelector("strong").textContent = filtering ? "Keine passenden offenen Tagesaufgaben." :
+      done.length ? "Alles für heute erledigt." : "Für heute ist noch nichts geplant.";
+  }
+  return { render, updateView, tick, project: () => project.value, isDragging: () => !!drag };
+}
+
+"use strict";
+
 const githubPagesHosting = document.documentElement.dataset.hosting === "github-pages" || location.hostname.toLowerCase().endsWith(".github.io");
 document.querySelector("#pi-sync-controls").hidden = false;
 document.querySelector("#github-hosting-note").hidden = !githubPagesHosting;
@@ -41,7 +2417,6 @@ applyColorTheme(savedColorTheme);
 document.querySelectorAll('input[name="color-theme"]').forEach(input => {
   input.addEventListener("change", () => { if (input.checked) applyColorTheme(input.value, true); });
 });
-
 
 const menuDurationKey = "tasktracker-v2-menu-duration";
 const menuDurationInput = document.querySelector("#menu-animation-duration");
@@ -100,6 +2475,8 @@ async function closeMobileMenu() {
   menu.close();
   menuToggle.focus({ preventScroll: true });
 }
+
+document.querySelector("#mobile-new-task").addEventListener("click", () => document.querySelector("#new-task").click());
 
 menuToggle.addEventListener("click", () => {
   if (!mobileLayout.matches || menu.open) return;
@@ -178,6 +2555,7 @@ let resumeApprovedDraft = false;
 let fileName = "";
 let fileDirty = false;
 let fileBusy = true;
+let savingTask = false;
 let trackerFolder = null;
 let recentTracker = null;
 let piRevision = null;
@@ -192,247 +2570,75 @@ let piSaveRetryAt = 0;
 let pendingFileDraft = null;
 let fileMessage = "";
 let completionUndo = null;
-let selectedProjectKey = "";
-let activeView = location.hash === "#papierkorb" ? "trash" : location.hash === "#einstellungen" ? "settings" : location.hash === "#zeiterfassung" ? "time" : location.hash === "#woche" ? "week" : "home";
-let selectedWeek = startOfWeek(new Date());
-const touchWeekLayout = window.matchMedia("(hover: none) and (pointer: coarse)");
-let weekLayoutMode = 'auto';
-try { const saved = localStorage.getItem('tasktracker-v2-week-layout'); if (['auto', 'mobile', 'standard'].includes(saved)) weekLayoutMode = saved; } catch {}
-function useMobileWeekLayout() { return weekLayoutMode === 'mobile' || (weekLayoutMode === 'auto' && touchWeekLayout.matches); }
-let selectedWeekCount = useMobileWeekLayout() ? 1 : 4;
-let mobileWeekDetails = false;
-const weekProjectExpansion = new Map();
-let weekTaskDrag = null;
-window.addEventListener('blur', () => weekTaskDrag?.cancel());
-document.addEventListener('visibilitychange', () => { if (document.hidden) weekTaskDrag?.cancel(); });
-const weekDensity = document.querySelector("#week-density");
-const weekSettings = document.querySelector("#week-settings");
-const weekSettingsToggle = document.querySelector("#week-settings-toggle");
-const weekOptionsPanel = document.querySelector("#week-options-panel");
-function setWeekSettingsOpen(open) {
-  weekSettings.classList.toggle("is-open", open);
-  weekSettingsToggle.setAttribute("aria-expanded", String(open));
-  weekOptionsPanel.inert = !open;
-  weekOptionsPanel.hidden = !open;
-}
-weekSettingsToggle.addEventListener("click", () => setWeekSettingsOpen(!weekSettings.classList.contains("is-open")));
-document.addEventListener("pointerdown", event => {
-  if (weekSettings.classList.contains("is-open") && !weekSettings.contains(event.target) && !document.querySelector("dialog:modal")) setWeekSettingsOpen(false);
-});
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && weekSettings.classList.contains("is-open") && !document.querySelector("dialog:modal")) {
-    setWeekSettingsOpen(false);
-    weekSettingsToggle.focus();
-    event.preventDefault();
+function routeView() {
+  switch (location.hash) {
+    case "#papierkorb": return "trash";
+    case "#einstellungen": return "settings";
+    case "#zeiterfassung": return "time";
+    case "#woche": return "week";
+    case "#aufgaben": case "#start": case "#erledigt": return "home";
+    default: return "today";
   }
-});
-const weekLayoutSelect = document.querySelector('#week-layout');
-weekLayoutSelect.value = weekLayoutMode;
-function applyWeekLayout() {
-  document.querySelector('#week-view').classList.toggle('is-mobile-layout', useMobileWeekLayout());
-  weekDensity.hidden = !useMobileWeekLayout();
 }
-applyWeekLayout();
-weekLayoutSelect.addEventListener('change', () => {
-  weekLayoutMode = ['auto', 'mobile', 'standard'].includes(weekLayoutSelect.value) ? weekLayoutSelect.value : 'auto';
-  try { localStorage.setItem('tasktracker-v2-week-layout', weekLayoutMode); } catch {}
-  applyWeekLayout(); updateWeekRange();
-  if (tasksLoaded) renderWeekTasks();
+let activeView = routeView();
+
+const documentRevisions = new WeakMap();
+function documentRevision() {
+  if (!fileDocument) return null;
+  if (!documentRevisions.has(fileDocument)) documentRevisions.set(fileDocument, Symbol());
+  return documentRevisions.get(fileDocument);
+}
+
+function readTask(id) {
+  return (fileDocument ? fileDocument.tasks : tasks).find(task => task.id === id);
+}
+
+// Views own their UI state and use these readers and commands for shared tracker data.
+const viewApp = Object.freeze({
+  get tasks() { return tasks; },
+  get hasDocument() { return !!fileDocument; },
+  projectOrder: () => fileDocument ? fileDocument.projectOrder || [] : browserProjectOrder,
+  projectLabels: () => fileDocument ? trackerFiles.projectLabels(fileDocument) : new Map(),
+  documentRevision, readTask,
+  get view() { return activeView; },
+  get loaded() { return tasksLoaded; },
+  get saving() { return savingTask; },
+  get fileBusy() { return fileBusy; },
+  get savingSubtasks() { return quickSubtaskSaving; },
+  documentKey: () => fileDocument?.id || fileDocument?.name || "browser",
+  editorDraftScope: () => fileDocument ? ["file", fileDocument.id || fileName] : ["browser"],
+  repeatSemester: () => fileDocument ? fileDocument.semester : currentSemester(),
+  beginTaskSave: () => { savingTask = true; },
+  endTaskSave: () => { savingTask = false; },
+  canChangeFile, hasPendingDraft: trackerDraftPending, currentSemester, openSemesterDialog,
+  editingStorageMessage, localDateKey, timeTargets, changeTime,
+  refreshTasks: refreshHomeTasks, closeMobileMenu, updateView, updateFileStatus, showFileError,
+  updateProjectOptions, persistNewTask, persistTaskDetails, trashTask: trashTaskFromEditor,
+  persistProjectOrder, persistPlannedDate, saveQuickSubtask, completeTask: completeTaskFromCard
 });
-try { mobileWeekDetails = localStorage.getItem("tasktracker-v2-mobile-week-details") === "1"; } catch {}
-weekDensity.setAttribute("aria-pressed", String(mobileWeekDetails));
-weekDensity.addEventListener("click", () => {
-  mobileWeekDetails = !mobileWeekDetails;
-  weekDensity.setAttribute("aria-pressed", String(mobileWeekDetails));
-  document.querySelector("#week-board").classList.toggle("is-compact", !mobileWeekDetails);
-  try { localStorage.setItem("tasktracker-v2-mobile-week-details", mobileWeekDetails ? "1" : "0"); } catch {}
-});
-let semesterMode = true;
+const views = {};
+views.home = createHomeView(viewApp, views);
+views.week = createWeekView(viewApp, views);
+views.timer = createTimerView(viewApp, views);
+views.editor = createTaskEditor(viewApp, views);
+views.today = createTodayView(viewApp, views);
+Object.freeze(views);
+views.week.init();
 const semesterKey = "tasktracker-v2-semester";
 let localSemester = null;
 try {
   const saved = JSON.parse(localStorage.getItem(semesterKey));
   if (validSemester(saved)) localSemester = saved;
 } catch {}
-const filterForm = document.querySelector("#task-filters");
-const homeGrid = document.querySelector(".home-grid");
-const homeSections = [...homeGrid.children];
-const homeColumns = [document.createElement("div"), document.createElement("div")];
-homeColumns.forEach(column => { column.className = "home-column"; });
-let homeColumnArrangement = "";
-function updateHomeColumns() {
-  if (!homeGrid.getClientRects().length) return;
-  const wide = getComputedStyle(homeGrid).gridTemplateColumns.split(" ").length === 2;
-  const visible = homeSections.filter(section => !section.hidden);
-  const arrangement = JSON.stringify([wide, ...visible.map(section => section.getAttribute("aria-labelledby"))]);
-  if (arrangement === homeColumnArrangement) return;
-  homeColumnArrangement = arrangement;
-  if (wide) {
-    homeColumns.forEach((column, index) => column.replaceChildren(...visible.filter((_, position) => position % 2 === index)));
-    homeColumns[0].append(...homeSections.filter(section => section.hidden));
-    homeGrid.replaceChildren(...homeColumns);
-  } else homeGrid.replaceChildren(...homeSections);
-}
-let observedHomeWidth;
-const homeLayoutObserver = new ResizeObserver(([entry]) => {
-  const width = entry.contentRect.width;
-  if (width === observedHomeWidth) return;
-  observedHomeWidth = width;
-  updateHomeColumns();
-});
-homeLayoutObserver.observe(document.querySelector("#home-layout"));
-const filterSearch = document.querySelector("#filter-search");
-const filterStatus = document.querySelector("#filter-status");
-const viewStatusFilters = { home: "open", week: "all" };
-filterStatus.value = viewStatusFilters[activeView] || "open";
-const filterDue = document.querySelector("#filter-due");
-const filterPlanned = document.querySelector("#filter-planned");
-const filterToggle = document.querySelector("#filter-toggle");
-const searchToggle = document.querySelector("#search-toggle");
-const filterOptions = document.querySelector("#filter-options");
-const searchField = document.querySelector("#filter-search-field");
-const compactFilters = window.matchMedia("(max-width: 760px)");
-
-function updateFilterInteractivity() {
-  const headingFilters = activeView === "home" || activeView === "week";
-  filterOptions.inert = (headingFilters || compactFilters.matches) && !filterForm.classList.contains("filters-expanded");
-  searchField.inert = headingFilters && !filterForm.classList.contains("search-expanded");
-}
-
-function updateSearchToggle() {
-  const expanded = filterForm.classList.contains("search-expanded");
-  const query = filterSearch.value.trim();
-  searchToggle.setAttribute("aria-expanded", String(expanded));
-  searchToggle.classList.toggle("has-query", !!query);
-  const label = (expanded ? "Suche schließen" : "Suche öffnen") + (query ? ` (aktiv: ${query})` : "");
-  searchToggle.setAttribute("aria-label", label); searchToggle.title = label;
-  updateFilterInteractivity();
-}
-searchToggle.addEventListener("click", () => {
-  const expanded = filterForm.classList.toggle("search-expanded");
-  updateSearchToggle();
-  if (expanded) filterSearch.focus();
-});
-filterSearch.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || !["home", "week"].includes(activeView)) return;
-  event.preventDefault();
-  filterForm.classList.remove("search-expanded");
-  updateSearchToggle(); searchToggle.focus();
-});
-const filterSection = filterForm.closest(".filters");
-const filterPosition = document.createComment("Aufgabenfilter");
-filterSection.before(filterPosition);
-compactFilters.addEventListener("change", updateFilterInteractivity);
-filterToggle.addEventListener("click", () => {
-  const expanded = filterForm.classList.toggle("filters-expanded");
-  filterToggle.setAttribute("aria-expanded", String(expanded));
-  updateFilterInteractivity();
-});
-touchWeekLayout.addEventListener("change", () => {
-  if (weekLayoutMode !== 'auto') return;
-  applyWeekLayout();
-  if (activeView === "week") {
-    updateWeekRange();
-    if (tasksLoaded) renderWeekTasks();
-  }
-});
-
 function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function groupHomeTasks(items, now = new Date()) {
-  const today = localDateKey(now);
-  const groups = { today: [], overdue: [], upcoming: [], undated: [] };
-  for (const task of items) {
-    if (!task || task.deletedAt || task.completed || typeof task.title !== "string" || !task.title.trim()) continue;
-    const effectiveDate = task.dueDate || task.plannedDate;
-    if (!effectiveDate) { groups.undated.push(task); continue; }
-    if (typeof effectiveDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) continue;
-    const date = new Date(`${effectiveDate}T12:00:00`);
-    if (!Number.isFinite(date.getTime()) || localDateKey(date) !== effectiveDate) continue;
-    // Show each task once; today's planned work takes precedence.
-    const group = task.plannedDate === today || task.dueDate === today
-      ? "today" : effectiveDate < today ? "overdue" : "upcoming";
-    groups[group].push(task);
-  }
-  for (const list of Object.values(groups)) {
-    list.sort((a, b) => (a.dueDate || a.plannedDate || "").localeCompare(b.dueDate || b.plannedDate || "") || a.title.localeCompare(b.title, "de"));
-  }
-  return groups;
-}
-
-function filterHomeTasks(items, filters, now = new Date()) {
-  const today = localDateKey(now);
-  const lastDay = new Date(now);
-  lastDay.setDate(lastDay.getDate() + 6);
-  const weekEnd = localDateKey(lastDay);
-  const query = filters.search.trim().toLocaleLowerCase("de");
-  function matchesDate(value, selection) {
-    if (selection === "all") return true;
-    if (selection === "none") return !value;
-    if (!value) return false;
-    if (selection === "past") return value < today;
-    if (selection === "today") return value === today;
-    if (selection === "week") return value >= today && value <= weekEnd;
-    return false;
-  }
-  return items.filter(task =>
-    (!filters.project || projectKey(task) === filters.project) &&
-    task.title.toLocaleLowerCase("de").includes(query) &&
-    matchesDate(task.dueDate, filters.due) &&
-    matchesDate(task.plannedDate, filters.planned));
-}
-
-function createCompletionCheckbox(task) {
-  const checkbox = document.createElement("input");
-  checkbox.type = "checkbox"; checkbox.className = "task-complete";
-  checkbox.checked = !!task.completed; checkbox.dataset.taskId = task.id;
-  checkbox.disabled = savingTask || fileBusy || trackerDraftPending();
-  checkbox.setAttribute("aria-label", `„${task.title}“ ${task.completed ? "wieder öffnen" : "als erledigt markieren"}`);
-  checkbox.addEventListener("change", () => completeTaskFromCard(task.id, checkbox));
-  return checkbox;
-}
-function completionTimestamp(task) {
-  return typeof task.completedAt === "string" && Number.isFinite(Date.parse(task.completedAt)) ? Date.parse(task.completedAt) : null;
-}
-function renderCompletedTasks(now) {
-  const query = filterSearch.value.trim().toLocaleLowerCase("de");
-  const all = tasks.filter(task => task.completed && !task.deletedAt);
-  const dated = filterHomeTasks(all, { search: "", project: selectedProjectKey, due: filterDue.value, planned: filterPlanned.value }, now);
-  const visible = dated.filter(task =>
-    [task.title, task.description || "", ...(task.checklist || []).map(item => item?.text || "")].some(text =>
-      typeof text === "string" && text.toLocaleLowerCase("de").includes(query)));
-  visible.sort((a, b) => (completionTimestamp(b) ?? -Infinity) - (completionTimestamp(a) ?? -Infinity) || a.title.localeCompare(b.title, "de"));
-  document.querySelector("#completed-list").replaceChildren(...visible.map(task => {
-    const row = document.createElement("li"); row.className = "task-row";
-    const summary = document.createElement("div"); summary.className = "task-summary";
-    const heading = document.createElement("div"); heading.className = "task-completion-heading";
-    const title = createTaskOptionsButton(task); title.classList.add("task-title");
-    heading.append(createCompletionCheckbox(task), title);
-    const project = document.createElement("span"); project.className = "task-date"; project.textContent = task.project || "Ohne Projekt";
-    summary.append(heading, project);
-    const details = document.createElement("div"); details.className = "task-dates";
-    const completed = document.createElement("span"); completed.className = "task-date";
-    const timestamp = completionTimestamp(task);
-    completed.textContent = timestamp === null ? "Abschlussdatum unbekannt" : "Erledigt: " + new Date(timestamp).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
-    const total = document.createElement("span"); total.className = "task-date";
-    total.textContent = "Arbeitszeit: " + timeClock(task.timeTracking?.totalMs || 0);
-    details.append(completed, total);
-    const time = document.createElement("button"); time.type = "button"; time.className = "button task-time-button"; time.textContent = "Zeiten ansehen";
-    time.addEventListener("click", () => { selectedTimeTask = task.id; openTimeControls(); document.querySelector(".time-details").open = true; });
-    row.append(summary, details, time); bindTaskOptionsRow(row, task); return row;
-  }));
-  document.querySelector("#completed-count").textContent = String(visible.length);
-  document.querySelector("#completed-empty").hidden = visible.length > 0;
-  document.querySelector("#completed-empty p").textContent = !tasksLoaded ? "Aufgaben konnten noch nicht geladen werden." : all.length ? "Keine erledigten Aufgaben passen zu diesen Filtern." : "Noch keine erledigten Aufgaben.";
-  return { visible: visible.length, total: all.length };
-}
-
 function renderTrashTasks() {
-  const query = filterSearch.value.trim().toLocaleLowerCase("de");
+  const { search, project } = views.home.getFilters();
+  const query = search.trim().toLocaleLowerCase("de");
   const all = tasks.filter(task => task.deletedAt);
-  const visible = all.filter(task => (!selectedProjectKey || projectKey(task) === selectedProjectKey) &&
+  const visible = all.filter(task => (!project || views.home.projectKey(task) === project) &&
     [task.title, task.description, ...(task.checklist || []).map(item => item?.text)].some(value => typeof value === "string" && value.toLocaleLowerCase("de").includes(query)));
   visible.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || a.title.localeCompare(b.title, "de"));
   document.querySelector("#trash-list").replaceChildren(...visible.map(task => {
@@ -452,10 +2658,10 @@ function renderTrashTasks() {
     }
     const dates = document.createElement("p");
     dates.textContent = "Bearbeitungsdatum: " + (task.plannedDate || "Ohne Datum") + " · Frist: " + (task.dueDate || "Ohne Frist");
-    const time = document.createElement("p"); time.textContent = "Erfasste Arbeitszeit: " + timeClock(task.timeTracking?.totalMs || 0);
+    const time = document.createElement("p"); time.textContent = "Erfasste Arbeitszeit: " + views.timer.formatTime(task.timeTracking?.totalMs || 0);
     const history = document.createElement("ul"); history.className = "trash-history";
     for (const entry of task.timeTracking?.entries || []) {
-      const li = document.createElement("li"); li.textContent = new Date(entry.at).toLocaleString("de-DE") + " · " + timeClock(entry.durationMs); history.append(li);
+      const li = document.createElement("li"); li.textContent = new Date(entry.at).toLocaleString("de-DE") + " · " + views.timer.formatTime(entry.durationMs); history.append(li);
     }
     const content = document.createElement("div");
     content.append(notes, checklist, dates, time, history);
@@ -498,363 +2704,33 @@ async function changeTrashTask(id, expected, action) {
   finally { savingTask = false; updateFileStatus(); }
 }
 
-const homeProjectPreviewKey = "tasktracker-v2-home-project-preview";
-const homePreviewOptions = [0, 1, 2, 3, 5, 10];
-let homeProjectPreview = 1;
-try {
-  const saved = localStorage.getItem(homeProjectPreviewKey);
-  if (saved !== null && homePreviewOptions.includes(Number(saved))) homeProjectPreview = Number(saved);
-} catch {}
-const homePreviewSelect = document.querySelector("#home-project-preview");
-homePreviewSelect.value = String(homeProjectPreview);
-const expandedHomeProjects = new Set();
-const quickSubtaskExpansion = new Set();
 const quickSubtaskQueue = [];
 const quickSubtaskRevisions = new WeakMap();
 let quickSubtaskSaving = false;
-let quickSubtaskTouchUntil = 0;
-function updateHomeProjectPreview(group, expanded) {
-  group.querySelector(".home-project-toggle").setAttribute("aria-expanded", String(expanded));
-  const list = group.querySelector(".home-project-tasks");
-  list.classList.toggle("project-tasks-panel", homeProjectPreview === 0);
-  list.hidden = !expanded && homeProjectPreview === 0;
-  list.inert = list.hidden;
-  const extra = list.querySelector(".project-task-extra");
-  if (extra) {
-    extra.hidden = !expanded;
-    extra.inert = !expanded;
-  }
-}
-homePreviewSelect.addEventListener("change", () => {
-  const value = Number(homePreviewSelect.value);
-  if (!homePreviewOptions.includes(value)) return;
-  homeProjectPreview = value;
-  let message = "Auswahl gespeichert.";
-  try { localStorage.setItem(homeProjectPreviewKey, String(value)); }
-  catch { message = "Auswahl gilt für diese Sitzung; dauerhaftes Speichern ist nicht möglich."; }
-  document.querySelector("#home-preview-status").textContent = message;
-  refreshHomeTasks();
-});
-
-function renderHomeTasks(items, now = new Date()) {
-  const allGroups = groupHomeTasks(items, now);
-  const filters = { search: filterSearch.value, due: filterDue.value, planned: filterPlanned.value, project: selectedProjectKey };
-  const active = !!filters.search.trim() || filters.due !== "all" || filters.planned !== "all" || !!filters.project;
-  const groups = Object.fromEntries(Object.entries(allGroups).map(([name, list]) => [name, filterHomeTasks(list, filters, now)]));
-  const total = Object.values(allGroups).reduce((sum, list) => sum + list.length, 0);
-  const visible = Object.values(groups).reduce((sum, list) => sum + list.length, 0);
-  const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-  for (const [name, list] of Object.entries(groups)) {
-    const container = document.querySelector(`#${name}-list`);
-    const projects = new Map();
-    for (const task of list) {
-      const key = projectKey(task);
-      if (!projects.has(key)) projects.set(key, { name: (task.project || "").trim() || "Ohne Projekt", tasks: [] });
-      projects.get(key).tasks.push(task);
-    }
-    const order = projectSortOrder();
-    const projectGroups = [...projects].sort(([aKey, a], [bKey, b]) => compareProjectEntries([aKey, a.name], [bKey, b.name], order));
-    const makeRow = task => {
-      const row = document.createElement("li");
-      row.className = "task-row";
-      const title = createTaskOptionsButton(task);
-      title.classList.add("task-title");
-      const dates = document.createElement("div");
-      dates.className = "task-dates";
-      const appendDate = (label, value, className) => {
-        const date = document.createElement("time");
-        date.className = className;
-        date.dateTime = value;
-        const formatted = value === localDateKey(now) ? "Heute" : dateFormat.format(new Date(`${value}T12:00:00`));
-        date.textContent = `${label}: ${formatted}`;
-        dates.append(date);
-      };
-      if (task.plannedDate) appendDate("Geplant", task.plannedDate, "task-date task-planned-date");
-      const overdue = task.dueDate < localDateKey(now);
-      if (task.dueDate) appendDate(overdue ? "Frist überschritten" : "Frist", task.dueDate,
-        `task-date task-due-date${overdue ? " task-date-overdue" : ""}`);
-      const summary = document.createElement("div"); summary.className = "task-summary";
-      const heading = document.createElement("div"); heading.className = "task-completion-heading";
-      heading.append(createCompletionCheckbox(task), title);
-      summary.append(heading, dates);
-      row.classList.add('task-card');
-      row.classList.toggle('is-overdue', isWeekTaskOverdue(task, localDateKey(now)));
-      const timeButton = createTimeButton(task);
-      timeButton.title = timeButton.getAttribute("aria-label");
-      timeButton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6M12 2v3M18.5 6.5 20 5"/></svg>';
-      row.append(summary, timeButton, createTaskCardExtras(task));
-      bindTaskOptionsRow(row, task);
-      return row;
-    };
-    container.replaceChildren(...projectGroups.map(([key, project], index) => {
-      const group = document.createElement("li"); group.className = "home-project-group"; group.dataset.projectKey = key;
-      const heading = document.createElement("h3"); heading.className = "home-project-heading"; heading.id = `${name}-project-${index}`;
-      const toggle = document.createElement("button"); toggle.type = "button"; toggle.className = "home-project-toggle";
-      toggle.setAttribute("aria-controls", `${name}-project-tasks-${index}`);
-      const label = document.createElement("span"); label.textContent = project.name;
-      const count = document.createElement("span"); count.className = "task-count"; count.textContent = String(project.tasks.length);
-      const chevron = document.createElement("span"); chevron.className = "home-project-chevron"; chevron.textContent = "›"; chevron.setAttribute("aria-hidden", "true");
-      toggle.append(label, createProjectProgress(key, project.name), count, chevron); heading.append(toggle);
-      const projectList = document.createElement("ul"); projectList.className = "task-list home-project-tasks";
-      projectList.id = `${name}-project-tasks-${index}`;
-      projectList.setAttribute("aria-labelledby", heading.id);
-      const rows = project.tasks.map(makeRow);
-      if (homeProjectPreview > 0 && rows.length > homeProjectPreview) {
-        const extra = document.createElement("li"); extra.className = "project-task-extra";
-        const extraList = document.createElement("ul"); extraList.className = "task-list home-project-extra-list";
-        extraList.setAttribute("aria-label", "Weitere Aufgaben");
-        extraList.append(...rows.slice(homeProjectPreview));
-        extra.append(extraList);
-        projectList.append(...rows.slice(0, homeProjectPreview), extra);
-      } else projectList.append(...rows);
-      group.append(heading, projectList);
-      const expansionKey = JSON.stringify([fileDocument?.id || fileDocument?.name || "browser", name, key]);
-      updateHomeProjectPreview(group, expandedHomeProjects.has(expansionKey));
-      let resize;
-      toggle.addEventListener("click", () => {
-        group.classList.add("animate-project-preview");
-        const expanded = !expandedHomeProjects.has(expansionKey);
-        if (expanded) expandedHomeProjects.add(expansionKey); else expandedHomeProjects.delete(expansionKey);
-        const from = group.getBoundingClientRect().height;
-        resize?.cancel();
-        updateHomeProjectPreview(group, expanded);
-        // Match the card fade, including when a second click reverses the motion.
-        const panel = projectList.querySelector(".project-task-extra") || projectList;
-        const transitions = panel.getAnimations();
-        const fade = transitions.find(animation => animation.transitionProperty === "opacity");
-        if (!fade) {
-          group.classList.remove("animate-project-preview");
-          return;
-        }
-        let to = group.getBoundingClientRect().height;
-        if (!expanded) {
-          // Closing rows still participate in layout until their display transition ends.
-          const last = projectList.lastElementChild;
-          const kept = panel === projectList ? null : panel.previousElementSibling;
-          to -= kept
-            ? last.offsetTop + last.offsetHeight - kept.offsetTop - kept.offsetHeight
-            : projectList.offsetHeight;
-        }
-        const { duration, easing } = fade.effect.getTiming();
-        resize = group.animate({
-          height: [from + "px", to + "px"], overflow: ["clip", "clip"]
-        }, { duration, easing, fill: "forwards" });
-        // A reversed fade can finish before display switches to none. Keep the final
-        // height until both transitions finish, then let the content size itself again.
-        const motion = resize;
-        Promise.allSettled([motion, ...transitions].map(animation => animation.finished))
-          .then(() => {
-            motion.cancel();
-            if (resize === motion) group.classList.remove("animate-project-preview");
-          });
-      });
-      return group;
-    }));
-    container.hidden = list.length === 0;
-    document.querySelector(`#${name}-empty`).hidden = list.length > 0;
-    document.querySelector(`#${name}-empty p`).textContent = active && allGroups[name].length > 0
-      ? "Keine Aufgaben passen zu diesen Filtern."
-      : name === "today" ? "Keine Aufgaben für heute."
-      : name === "overdue" ? "Keine überfälligen Aufgaben."
-      : name === "undated" ? "Keine Aufgaben ohne Termin." : "Keine kommenden Aufgaben.";
-    document.querySelector(`#${name}-count`).textContent = active ? `${list.length} / ${allGroups[name].length}` : String(list.length);
-    container.closest(".task-section").hidden = activeView !== "home" || filterStatus.value === "done" ||
-      list.length === 0;
-  }
-  updateHomeColumns();
-  return { visible, total, active };
-}
 
 // Refresh date groups after midnight, including when returning from standby.
 let homeRefreshTimer;
 function refreshHomeTasks() {
   clearTimeout(homeRefreshTimer);
-  if (Date.now() < quickSubtaskTouchUntil) {
-    homeRefreshTimer = setTimeout(refreshHomeTasks, Math.max(50, quickSubtaskTouchUntil - Date.now()));
+  const delay = views.home.checklistRefreshDelay();
+  if (delay) {
+    homeRefreshTimer = setTimeout(refreshHomeTasks, Math.max(50, delay));
     return;
   }
-  updateSearchToggle();
-  document.querySelector("#home-empty").hidden = true;
-  document.querySelector("#home-layout").hidden = activeView !== "home" || filterStatus.value === "done";
   const now = new Date();
-  const activeFilters = activeView === "trash" ? 0 : Number(filterStatus.value !== (activeView === "week" ? "all" : "open")) +
-    Number(filterDue.value !== "all") + Number(filterPlanned.value !== "all");
-  filterToggle.textContent = activeFilters ? "Filter (" + activeFilters + ")" : "Filter";
+  views.home.render(now);
+  if (activeView === "today") views.today.render(now);
   if (tasksLoaded) {
-    if (activeView === "home") {
-      const open = renderHomeTasks(tasks, now);
-      const status = filterStatus.value;
-      const done = status === "open" ? { visible: 0, total: 0 } : renderCompletedTasks(now);
-      const visible = (status === "done" ? 0 : open.visible) + done.visible;
-      const total = (status === "done" ? 0 : open.total) + done.total;
-      document.querySelector("#filter-summary").textContent = open.active || status !== "open"
-        ? `${visible} von ${total} Aufgaben angezeigt` : "";
-      const empty = document.querySelector("#home-empty");
-      empty.hidden = visible > 0;
-      empty.textContent = !tasks.some(task => !task.deletedAt) ? "Noch keine Aufgaben vorhanden."
-        : open.active ? "Keine Aufgaben passen zu diesen Filtern."
-        : status === "done" ? "Keine erledigten Aufgaben." : status === "open" ? "Keine offenen Aufgaben." : "Keine Aufgaben.";
-    }
     if (activeView === "trash") renderTrashTasks();
-    renderTimePanel();
-    if (activeView === "week") { updateWeekRange(); renderWeekTasks(now); }
+    views.timer.render();
+    if (activeView === "week") { views.week.updateRange(); views.week.render(now); }
   }
-  document.querySelector("#completed-section").hidden = activeView !== "home" || filterStatus.value === "open" || !document.querySelector("#completed-list").children.length;
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   homeRefreshTimer = setTimeout(refreshHomeTasks, midnight.getTime() - now.getTime() + 100);
 }
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshHomeTasks();
-});
+
+views.home.init();
 refreshHomeTasks();
-
-filterForm.addEventListener("submit", event => event.preventDefault());
-filterStatus.addEventListener("change", () => {
-  if (activeView === "home" || activeView === "week") viewStatusFilters[activeView] = filterStatus.value;
-});
-filterForm.addEventListener("input", refreshHomeTasks);
-filterForm.addEventListener("change", refreshHomeTasks);
-document.querySelector("#reset-filters").addEventListener("click", () => {
-  filterForm.reset();
-  filterStatus.value = activeView === "week" ? "all" : "open";
-  if (activeView === "home" || activeView === "week") viewStatusFilters[activeView] = filterStatus.value;
-  selectedProjectKey = "";
-  updateProjectSelection();
-  refreshHomeTasks();
-});
-
-const taskDialog = document.querySelector("#task-dialog");
-const taskForm = document.querySelector("#task-form");
-const taskTitle = document.querySelector("#task-title");
-const taskDue = document.querySelector("#task-due");
-const taskPlanned = document.querySelector("#task-planned");
-const taskProject = document.querySelector("#task-project");
-const taskNewProject = document.querySelector("#task-new-project");
-function updateTaskNewProject() {
-  const creating = taskProject.value === "new";
-  document.querySelector("#task-new-project-row").hidden = !creating;
-  taskNewProject.disabled = !creating;
-  taskNewProject.required = creating;
-  taskNewProject.setCustomValidity("");
-}
-taskProject.addEventListener("change", updateTaskNewProject);
-taskNewProject.addEventListener("input", () => taskNewProject.setCustomValidity(""));
-const taskError = document.querySelector("#task-error");
-const saveTask = document.querySelector("#save-task");
-let savingTask = false;
-
-function setupRepeatControls(prefix) {
-  document.querySelector(`#${prefix}-repeat-controls`).innerHTML = `
-    <label for="${prefix}-repeat">Wiederholung</label>
-    <select id="${prefix}-repeat"><option value="none">Keine</option><option value="weekly">Wöchentlich</option><option value="daily">Täglich</option></select>
-    <div id="${prefix}-repeat-fields" hidden>
-      <div class="options-dates"><div><label for="${prefix}-repeat-interval">Abstand (Wochen / Tage)</label><input id="${prefix}-repeat-interval" type="number" min="1" max="52" value="1" required disabled></div>
-      <div><label for="${prefix}-repeat-total">Anzahl insgesamt</label><input id="${prefix}-repeat-total" type="number" min="1" max="1000" placeholder="Unbegrenzt" disabled></div></div>
-      <label for="${prefix}-repeat-pauses">Soll die Aufgabe Semesterpausen berücksichtigen?</label>
-      <select id="${prefix}-repeat-pauses" required disabled><option value="">Bitte auswählen</option><option value="yes">Ja, Pausenwochen überspringen</option><option value="no">Nein, auch während der Pausen</option></select>
-      <p class="storage-note">Mit Gesamtanzahl werden alle Termine sofort erstellt. Die Anzahl zählt diese Aufgabe mit. Leer bedeutet unbegrenzt; dann entsteht der nächste Termin beim Erledigen. Bereits erstellte Termine bleiben erhalten.</p>
-    </div>`;
-  document.querySelector(`#${prefix}-repeat`).addEventListener("change", () => updateRepeatControls(prefix));
-}
-function updateRepeatControls(prefix) {
-  const enabled = document.querySelector(`#${prefix}-repeat`).value !== "none";
-  const fields = document.querySelector(`#${prefix}-repeat-fields`);
-  fields.hidden = !enabled;
-  fields.querySelectorAll("input, select").forEach(input => { input.disabled = !enabled; });
-}
-function fillRepeatControls(prefix, rule) {
-  document.querySelector(`#${prefix}-repeat`).value = rule?.frequency || "none";
-  document.querySelector(`#${prefix}-repeat-interval`).value = rule?.interval || 1;
-  document.querySelector(`#${prefix}-repeat-total`).value = rule?.total == null ? "" : rule.total - rule.index;
-  document.querySelector(`#${prefix}-repeat-pauses`).value = rule ? rule.skipPauses ? "yes" : "no" : "";
-  updateRepeatControls(prefix);
-}
-function readRepeatControls(prefix, previous) {
-  const frequency = document.querySelector(`#${prefix}-repeat`).value;
-  if (frequency === "none") return null;
-  const planned = document.querySelector(`#${prefix}-planned`).value, due = document.querySelector(`#${prefix}-due`).value;
-  if (!planned && !due) throw new Error("Bitte für die Wiederholung ein Bearbeitungsdatum oder eine Frist angeben.");
-  const skipPauses = document.querySelector(`#${prefix}-repeat-pauses`).value === "yes";
-  if (skipPauses && !(fileDocument ? fileDocument.semester : currentSemester())) throw new Error("Bitte zuerst in der Wochenansicht das Semester und seine Pausen einstellen.");
-  const interval = Number(document.querySelector(`#${prefix}-repeat-interval`).value);
-  const value = document.querySelector(`#${prefix}-repeat-total`).value;
-  const total = value === "" ? null : Number(value);
-  if (previous && previous.frequency === frequency && previous.interval === interval && previous.skipPauses === skipPauses &&
-      (previous.total === null ? null : previous.total - previous.index) === total) return structuredClone(previous);
-  const rule = { version: 1, seriesId: crypto.randomUUID(), index: 0, frequency, interval, total, skipPauses };
-  if (!taskRepeat.valid(rule)) throw new Error("Bitte gültige Angaben zur Wiederholung machen.");
-  return rule;
-}
-setupRepeatControls("task");
-setupRepeatControls("options");
-
-document.querySelector("#new-task").addEventListener("click", () => {
-  if (!canChangeFile() || trackerDraftPending()) return;
-  taskForm.reset();
-  taskProject.value = [...taskProject.options].some(option => option.value === selectedProjectKey) ? selectedProjectKey : "";
-  taskNewProject.value = "";
-  updateTaskNewProject();
-  fillRepeatControls("task", null);
-  taskTitle.setCustomValidity("");
-  taskError.hidden = true;
-  document.querySelector("#task-storage-note").textContent = editingStorageMessage();
-  taskDialog.showModal();
-  beginEditor("task");
-});
-
-function closeTaskDialog() { if (!savingTask) requestEditorClose("task"); }
-document.querySelector("#close-task").addEventListener("click", closeTaskDialog);
-document.querySelector("#cancel-task").addEventListener("click", closeTaskDialog);
-taskDialog.addEventListener("cancel", event => { event.preventDefault(); closeTaskDialog(); });
-taskTitle.addEventListener("input", () => taskTitle.setCustomValidity(""));
-
-taskForm.addEventListener("submit", async event => {
-  event.preventDefault();
-  if (editorSessions.get("task")?.pending) return;
-  if (!canChangeFile() || trackerDraftPending()) return;
-  taskTitle.setCustomValidity(taskTitle.value.trim() ? "" : "Bitte einen Titel eingeben.");
-  taskNewProject.setCustomValidity(taskProject.value === "new" && !taskNewProject.value.trim() ? "Bitte einen Projektnamen eingeben." : "");
-  if (!taskForm.reportValidity()) return;
-  savingTask = true;
-  saveTask.disabled = true;
-  taskError.hidden = true;
-  try {
-    const projectChoice = taskProject.value;
-    const projectName = projectChoice === "new" ? taskNewProject.value.trim() : projectChoice.startsWith("id:")
-      ? trackerFiles.projectLabels(fileDocument).get(projectChoice.slice(3)) || "" : projectChoice.startsWith("name:") ? projectChoice.slice(5) : projectChoice;
-    const task = {
-      id: crypto.randomUUID(), title: taskTitle.value.trim(), dueDate: taskDue.value,
-      plannedDate: taskPlanned.value,
-      project: projectName,
-      ...(fileDocument && projectChoice.startsWith("id:") ? { projectId: projectChoice.slice(3) } : {}),
-      taskType: document.querySelector("#task-type").value, repeatRule: readRepeatControls("task"),
-      completed: false, createdAt: new Date().toISOString(),
-    };
-    if (fileDocument) {
-      const next = trackerFiles.append(fileDocument, task);
-      await saveWorkingDraft(next);
-      if (completionUndo?.document === fileDocument) completionUndo.document = next;
-      fileDocument = next;
-      tasks = trackerFiles.toTasks(next);
-      fileDirty = true;
-      fileMessage = "";
-      updateFileStatus();
-    } else {
-      await taskStorage.add(task, currentSemester());
-      tasks = await taskStorage.load();
-    }
-    updateProjectOptions();
-    refreshHomeTasks();
-    finishEditor("task"); taskDialog.close();
-  } catch (error) {
-    taskError.textContent = error.message || "Die Aufgabe konnte nicht gespeichert werden. Deine Eingaben bleiben erhalten.";
-    taskError.hidden = false;
-  } finally {
-    savingTask = false;
-    saveTask.disabled = false;
-    updateFileStatus();
-  }
-});
 
 async function loadTasks() {
   try {
@@ -867,6 +2743,7 @@ async function loadTasks() {
     refreshHomeTasks();
   } catch (error) {
     document.querySelector("#week-empty").textContent = "Aufgaben konnten nicht geladen werden. Bitte die Seite erneut öffnen.";
+    document.querySelector("#day-loading").textContent = "Aufgaben konnten nicht geladen werden. Bitte die Seite erneut öffnen.";
     // Do not report an empty collection when stored data could not be read.
     for (const name of ["today", "overdue", "upcoming", "undated"]) {
       document.querySelector(`#${name}-empty`).hidden = false;
@@ -879,704 +2756,74 @@ async function loadTasks() {
   }
 }
 
-function startOfWeek(value) {
-  const start = new Date(value);
-  start.setHours(12, 0, 0, 0);
-  start.setDate(start.getDate() - (start.getDay() + 6) % 7);
-  return start;
-}
-
-function isWeekTaskOverdue(task, today) {
-  const deadline = task.dueDate || task.plannedDate;
-  return !task.completed && !!deadline && deadline < today;
-}
-
-function weekTaskDate(task) {
-  // Keep the calendar position stable when tasks become overdue or are completed.
-  return task.plannedDate || task.dueDate;
-}
-
-function groupWeekTasks(items, week, weekCount = 1, knownProjects = [], now = new Date()) {
-  const start = startOfWeek(week);
-  const end = new Date(start);
-  end.setDate(end.getDate() + weekCount * 7 - 1);
-  const firstDay = localDateKey(start);
-  const lastDay = localDateKey(end);
-  const projects = new Map();
-  for (const project of knownProjects) {
-    projects.set(`id:${project.id}`, { project: project.name, tasks: [] });
+async function persistPlannedDate(id, snapshot, plannedDate) {
+  if (fileDocument) {
+    const next = trackerFiles.updatePlannedDate(fileDocument, id, snapshot, plannedDate);
+    await saveWorkingDraft(next);
+    fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = '';
+  } else {
+    const saved = await taskStorage.updatePlannedDate(id, snapshot, plannedDate);
+    tasks = tasks.map(item => item.id === id ? saved : item);
   }
-  for (const task of items) {
-    if (task.deletedAt) continue;
-    const project = (task.project || "").trim();
-    const key = task.projectId ? `id:${task.projectId}` : `name:${project}`;
-    if (!projects.has(key)) projects.set(key, { project, tasks: [] });
-    const date = weekTaskDate(task);
-    if (!date || date < firstDay || date > lastDay) continue;
-    projects.get(key).tasks.push(task);
-  }
-  if (!projects.size) projects.set("name:", { project: "", tasks: [] });
-  const order = projectSortOrder();
-  return [...projects].sort(([aKey, a], [bKey, b]) =>
-    compareProjectEntries([aKey, a.project], [bKey, b.project], order)
-  ).map(([key, { project, tasks: items }]) => ({ key, project, tasks: items.sort((a, b) =>
-    (a.plannedDate || a.dueDate).localeCompare(b.plannedDate || b.dueDate) || a.title.localeCompare(b.title, "de")) }));
-}
-
-function buildWeekRows(columns, start, count, now = new Date()) {
-  return Array.from({ length: count }, (_, index) => {
-    const first = startOfWeek(start);
-    first.setDate(first.getDate() + index * 7);
-    const last = new Date(first);
-    last.setDate(last.getDate() + 6);
-    const firstKey = localDateKey(first), lastKey = localDateKey(last);
-    return { start: first, end: last, cells: columns.map(column => column.tasks.filter(task => {
-      const date = weekTaskDate(task);
-      return date >= firstKey && date <= lastKey;
-    })) };
-  });
-}
-
-function isoWeekNumber(date) {
-  const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
-  const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
-  return Math.ceil(((day - yearStart) / 86400000 + 1) / 7);
-}
-
-function createWeekTaskCard(task, now, dateFormat) {
-      const row = document.createElement("li");
-      row.className = `week-task${task.completed ? " is-completed" : ""}`;
-      row.classList.toggle('is-overdue', isWeekTaskOverdue(task, localDateKey(now)));
-      const title = document.createElement("div");
-      title.className = "week-task-title";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.className = "task-complete";
-      checkbox.checked = !!task.completed;
-      checkbox.dataset.taskId = task.id;
-      checkbox.disabled = savingTask || fileBusy || trackerDraftPending();
-      checkbox.setAttribute("aria-label", `„${task.title}“ ${task.completed ? "wieder öffnen" : "als erledigt markieren"}`);
-      checkbox.addEventListener("change", () => completeTaskFromCard(task.id, checkbox));
-      const titleText = createTaskOptionsButton(task);
-      const grip = document.createElement('button'); grip.type = 'button'; grip.className = 'week-task-drag-handle';
-      const dots = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      dots.setAttribute('viewBox', '0 0 16 20'); dots.setAttribute('width', '14'); dots.setAttribute('height', '18');
-      dots.setAttribute('aria-hidden', 'true'); dots.setAttribute('focusable', 'false');
-      for (const x of [5, 11]) for (const y of [4, 10, 16]) {
-        const dot = document.createElementNS(dots.namespaceURI, 'circle');
-        dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', '1.5'); dots.append(dot);
-      }
-      grip.append(dots);
-      grip.title = 'In eine andere Woche ziehen · Pfeil ↑/↓: eine Woche zurück/vor';
-      grip.setAttribute('aria-label', '„' + task.title + '“ verschieben; Pfeil nach oben oder unten für eine andere Woche');
-      grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
-      grip.disabled = savingTask || fileBusy || trackerDraftPending();
-      bindWeekTaskDrag(grip, row, task.id);
-      title.append(checkbox, titleText, grip);
-      row.append(title);
-      const footer = document.createElement("div"); footer.className = "week-task-footer";
-      const dates = document.createElement("div"); dates.className = "week-task-dates";
-      for (const [label, date] of [["Geplant", task.plannedDate], ["Frist", task.dueDate]]) {
-        if (!date) continue;
-        const time = document.createElement("time");
-        time.dateTime = date;
-        const overdue = (label === "Frist" || !task.dueDate) && isWeekTaskOverdue(task, localDateKey(now));
-        if (overdue) time.className = "task-date-overdue";
-        const dateLabel = document.createElement("span");
-        dateLabel.className = "week-date-label";
-        dateLabel.textContent = (overdue ? "Überfällig" : label) + ":";
-        const dateValue = document.createElement("span");
-        dateValue.className = "week-date-value";
-        dateValue.textContent = dateFormat.format(new Date(`${date}T12:00:00`));
-        time.append(dateLabel, dateValue);
-        dates.append(time);
-      }
-  footer.append(dates);
-  if (!task.completed) footer.append(createTimeButton(task));
-      row.append(footer, createTaskCardExtras(task));
-  bindTaskOptionsRow(row, task);
-  return row;
-}
-
-function weekMoveTargetDate(task, targetWeek) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetWeek)) throw new Error('Ungültige Zielwoche.');
-  const source = new Date(weekTaskDate(task) + 'T12:00:00'), target = new Date(targetWeek + 'T12:00:00');
-  if (!Number.isFinite(source.getTime()) || !Number.isFinite(target.getTime()) || target.getDay() !== 1 || localDateKey(target) !== targetWeek) throw new Error('Ungültige Zielwoche.');
-  target.setDate(target.getDate() + (source.getDay() + 6) % 7);
-  return localDateKey(target);
-}
-async function moveWeekTask(id, targetWeek, expected, sourceDocument = fileDocument) {
-  if (!tasksLoaded || !canChangeFile() || trackerDraftPending() || weekTaskDrag) return;
-  const output = document.querySelector('#week-move-feedback');
-  let success = false;
-  try {
-    if (sourceDocument !== fileDocument) throw new Error('Der geöffnete Tracker wurde inzwischen gewechselt.');
-    const task = tasks.find(item => item.id === id);
-    const raw = fileDocument ? fileDocument.tasks.find(item => item.id === id) : task;
-    if (!task || !raw || raw.deletedAt) throw new Error('Die Aufgabe ist nicht mehr verfügbar.');
-    const plannedDate = weekMoveTargetDate(task, targetWeek);
-    if (localDateKey(startOfWeek(new Date(weekTaskDate(task) + 'T12:00:00'))) === targetWeek) return;
-    const snapshot = expected || structuredClone(raw);
-    if (!trackerMerge.equal(raw, snapshot)) throw new Error('Die Aufgabe wurde inzwischen geändert. Bitte erneut verschieben.');
-    savingTask = true; updateFileStatus();
-    if (fileDocument) {
-      const next = trackerFiles.updatePlannedDate(fileDocument, id, snapshot, plannedDate);
-      await saveWorkingDraft(next);
-      fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = '';
-    } else {
-      const saved = await taskStorage.updatePlannedDate(id, snapshot, plannedDate);
-      tasks = tasks.map(item => item.id === id ? saved : item);
-    }
-    weekProjectExpansion.set(JSON.stringify([targetWeek, projectKey(task)]), true);
-    completionUndo = null; document.querySelector('#completion-feedback').hidden = true;
-    output.classList.remove('is-error');
-    output.textContent = '„' + task.title + '“ für ' + new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' }).format(new Date(plannedDate + 'T12:00:00')) + ' geplant. Die Frist bleibt unverändert.';
-    success = true;
-  } catch (error) { output.classList.add('is-error'); output.textContent = error.message || 'Die Aufgabe konnte nicht verschoben werden.'; }
-  finally { savingTask = false; if (success) refreshHomeTasks(); updateFileStatus(); }
-  if (success) document.querySelector('#week-board .week-task-drag-handle[data-task-id="' + CSS.escape(id) + '"]')?.focus({ preventScroll: true });
-}
-function bindWeekTaskDrag(grip, row, id) {
-  grip.dataset.taskId = id;
-  const clear = () => {
-    if (!weekTaskDrag || weekTaskDrag.grip !== grip) return null;
-    const state = weekTaskDrag; weekTaskDrag = null; cancelAnimationFrame(state.frame);
-    row.classList.remove('is-dragging'); document.querySelectorAll('.week-drop-target').forEach(el => el.classList.remove('week-drop-target'));
-    return state;
-  };
-  const updateTarget = () => {
-    const state = weekTaskDrag;
-    if (!state || state.grip !== grip || !state.moved) return;
-    if (!row.isConnected) { clear(); return; }
-    const page = document.querySelector('.page'), bounds = page.getBoundingClientRect();
-    if (state.y < bounds.top + 48) page.scrollTop -= 12;
-    else if (state.y > bounds.bottom - 48) page.scrollTop += 12;
-    const board = document.querySelector('#week-board'), boardBounds = board.getBoundingClientRect();
-    if (!useMobileWeekLayout()) {
-      if (state.x < boardBounds.left + 32) board.scrollLeft -= 10;
-      else if (state.x > boardBounds.right - 32) board.scrollLeft += 10;
-    }
-    const header = document.querySelector('.week-sticky-viewport');
-    const covered = !header.hidden && state.y < header.getBoundingClientRect().bottom;
-    const zone = covered ? null : document.elementFromPoint(state.x, state.y)?.closest('[data-week-start]');
-    document.querySelectorAll('.week-drop-target').forEach(el => el.classList.remove('week-drop-target'));
-    state.target = zone?.dataset.weekStart || null;
-    if (zone) zone.classList.add('week-drop-target');
-    state.frame = requestAnimationFrame(updateTarget);
-  };
-  grip.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || !canChangeFile() || trackerDraftPending() || weekTaskDrag) return;
-    const raw = fileDocument ? fileDocument.tasks.find(task => task.id === id) : tasks.find(task => task.id === id);
-    if (!raw) return;
-    weekTaskDrag = { grip, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false,
-      expected: structuredClone(raw), sourceDocument: fileDocument, target: null, frame: 0, cancel: clear };
-    grip.setPointerCapture(event.pointerId);
-  });
-  grip.addEventListener('pointermove', event => {
-    const state = weekTaskDrag; if (!state || state.grip !== grip) return;
-    state.x = event.clientX; state.y = event.clientY;
-    if (!state.moved && Math.hypot(state.x - state.startX, state.y - state.startY) >= 6) {
-      state.moved = true; row.classList.add('is-dragging'); updateTarget();
-    }
-  });
-  grip.addEventListener('pointerup', event => {
-    if (weekTaskDrag?.grip === grip && weekTaskDrag.moved) {
-      const header = document.querySelector('.week-sticky-viewport');
-      const covered = !header.hidden && event.clientY < header.getBoundingClientRect().bottom;
-      weekTaskDrag.target = covered ? null : document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-week-start]')?.dataset.weekStart || null;
-    }
-    const state = clear();
-    if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
-    if (state?.moved && state.target) moveWeekTask(id, state.target, state.expected, state.sourceDocument);
-  });
-  for (const type of ['pointercancel', 'lostpointercapture']) grip.addEventListener(type, clear);
-  grip.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); });
-  grip.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { clear(); return; }
-    if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
-    event.preventDefault(); const task = tasks.find(item => item.id === id); if (!task) return;
-    const week = startOfWeek(new Date(weekTaskDate(task) + 'T12:00:00'));
-    week.setDate(week.getDate() + (event.key === 'ArrowUp' ? -7 : 7));
-    moveWeekTask(id, localDateKey(week));
-  });
-}
-
-function renderWeekTasks(now = new Date()) {
-  const filters = { search: filterSearch.value, due: filterDue.value, planned: filterPlanned.value, project: selectedProjectKey };
-  const knownProjects = fileDocument
-    ? [...trackerFiles.projectLabels(fileDocument)].map(([id, name]) => ({ id, name })) : [];
-  const { start, count, weeks } = weekPeriod();
-  const allColumns = groupWeekTasks(tasks, start, count, knownProjects, now);
-  const weekTasks = allColumns.flatMap(column => column.tasks);
-  const columns = allColumns.map(column => ({ ...column, total: column.tasks.length,
-    tasks: filterHomeTasks(column.tasks, filters, now).filter(task =>
-      filterStatus.value === "all" || !!task.completed === (filterStatus.value === "done")) }));
-  const filtered = columns.flatMap(column => column.tasks);
-  const board = document.querySelector("#week-board");
-  const dateFormat = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
-  const rows = buildWeekRows(columns, start, count, now);
-  const mobile = useMobileWeekLayout();
-  board.setAttribute("aria-label", mobile ? "Wochen und Projekte" : "Projektspalten – seitlich scrollbar");
-  board.tabIndex = mobile ? -1 : 0;
-  board.classList.toggle("is-stacked", mobile);
-  board.classList.toggle("is-compact", mobile && !mobileWeekDetails);
-  board.replaceChildren(mobile ? createMobileWeeks(rows, columns, now, dateFormat, weeks)
-    : createWeekTable(rows, columns, now, dateFormat, weeks));
-  board.hidden = columns.length === 0;
-  refreshStickyWeekHeader();
-  const empty = document.querySelector("#week-empty");
-  empty.hidden = columns.length > 0;
-  empty.textContent = weekTasks.length ? "Keine Aufgaben passen zu diesen Filtern." : "Keine Aufgaben für diesen Zeitraum.";
-  const active = filterStatus.value !== "all" || filters.search.trim() || filters.due !== "all" || filters.planned !== "all" || !!filters.project;
-  document.querySelector("#filter-summary").textContent = active ? `${filtered.length} von ${weekTasks.length} Aufgaben dieses Zeitraums angezeigt` : "";
-}
-
-const weekShortDate = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
-function appendWeekLabel(label, week, isCurrentWeek, weeks, compact = false) {
-  const number = document.createElement("strong");
-  number.textContent = "KW " + isoWeekNumber(week.start);
-  const range = document.createElement("span");
-  range.className = "week-row-range";
-  range.textContent = weekShortDate.format(week.start) + (compact ? '–' : ' – ') + weekShortDate.format(week.end);
-  label.append(number, range);
-  if (weeks) {
-    const semesterLabel = document.createElement("span");
-    semesterLabel.className = "semester-week-label";
-    const weekNumber = weeks.get(localDateKey(week.start));
-    const full = weekNumber === 0 ? 'Semesterpause' : 'Semesterwoche ' + weekNumber;
-    semesterLabel.textContent = compact ? weekNumber === 0 ? 'Pause' : 'SW ' + weekNumber : full;
-    semesterLabel.title = full;
-    semesterLabel.setAttribute('aria-label', full);
-    label.append(semesterLabel);
-  }
-  if (isCurrentWeek) {
-    const current = document.createElement("span");
-    current.className = "current-week-label";
-    current.textContent = "Diese Woche";
-    label.append(current);
-  }
-}
-function createWeekTaskList(items, now, dateFormat) {
-  const list = document.createElement("ul");
-  list.className = "week-task-list";
-  for (const task of items) list.append(createWeekTaskCard(task, now, dateFormat));
-  return list;
-}
-
-// The board scrolls horizontally while .page scrolls vertically. A normal sticky
-// table cell would stick to the board's overflow container, not to .page.
-// Keep an inert header copy outside that container and mirror its horizontal offset.
-function refreshStickyWeekHeader() {
-  const board = document.querySelector('#week-board');
-  const viewport = document.querySelector('#week-sticky-header > .week-sticky-viewport');
-  const table = board.querySelector('.week-table');
-  viewport.replaceChildren();
-  if (table && !board.hidden) {
-    const copy = document.createElement('table');
-    copy.className = 'week-table';
-    copy.setAttribute('role', 'presentation');
-    copy.append(table.querySelector('colgroup').cloneNode(true), table.querySelector('thead').cloneNode(true));
-    viewport.append(copy);
-  }
-  updateStickyWeekHeader();
-}
-function updateStickyWeekHeader() {
-  const board = document.querySelector('#week-board');
-  const viewport = document.querySelector('#week-sticky-header > .week-sticky-viewport');
-  const table = board.querySelector('.week-table'), copy = viewport.firstElementChild;
-  if (activeView !== 'week' || board.hidden || !table || !copy) { viewport.hidden = true; return; }
-  const pageTop = document.querySelector('.page').getBoundingClientRect().top;
-  const head = table.tHead.getBoundingClientRect(), bounds = board.getBoundingClientRect();
-  viewport.hidden = head.top >= pageTop || bounds.bottom <= pageTop;
-  if (viewport.hidden) return;
-  copy.style.width = table.getBoundingClientRect().width + 'px';
-  viewport.style.width = board.clientWidth + 'px';
-  viewport.scrollLeft = board.scrollLeft;
-  viewport.style.transform = 'translateY(' + Math.min(0, bounds.bottom - pageTop - head.height) + 'px)';
-}
-let stickyWeekFrame = 0;
-function scheduleStickyWeekHeader() {
-  if (activeView !== 'week' || useMobileWeekLayout() || stickyWeekFrame) return;
-  stickyWeekFrame = requestAnimationFrame(() => { stickyWeekFrame = 0; updateStickyWeekHeader(); });
-}
-document.querySelector('.page').addEventListener('scroll', scheduleStickyWeekHeader, { passive: true });
-document.querySelector('#week-board').addEventListener('scroll', scheduleStickyWeekHeader, { passive: true });
-const stickyWeekResize = new ResizeObserver(scheduleStickyWeekHeader);
-stickyWeekResize.observe(document.querySelector('.page'));
-stickyWeekResize.observe(document.querySelector('#week-board'));
-function createMobileWeeks(rows, columns, now, dateFormat, weeks) {
-  const result = document.createDocumentFragment();
-  const currentWeek = localDateKey(startOfWeek(now));
-  for (const week of rows) {
-    const section = document.createElement("section");
-    const isCurrentWeek = localDateKey(week.start) === currentWeek;
-    section.className = `mobile-week${isCurrentWeek ? " is-current-week" : ""}`;
-    section.dataset.weekStart = localDateKey(week.start);
-    if (isCurrentWeek) section.setAttribute("aria-current", "date");
-    const heading = document.createElement("h3");
-    heading.className = "mobile-week-heading";
-    appendWeekLabel(heading, week, isCurrentWeek, weeks);
-    const header = document.createElement('div'); header.className = 'mobile-week-header';
-    header.append(heading); section.append(header);
-    const groups = [];
-    const toggleAll = document.createElement('button'); toggleAll.type = 'button'; toggleAll.className = 'button week-toggle-all';
-    function updateToggleAll() {
-      const allOpen = groups.length > 0 && groups.every(({ project }) => project.open);
-      toggleAll.textContent = allOpen ? 'Alle zuklappen' : 'Alle aufklappen';
-      toggleAll.setAttribute('aria-expanded', String(allOpen));
-      toggleAll.setAttribute('aria-label', 'Alle Aufgaben der KW ' + isoWeekNumber(week.start) + (allOpen ? ' zuklappen' : ' aufklappen'));
-    }
-    toggleAll.addEventListener('click', () => {
-      const open = !groups.every(({ project }) => project.open);
-      for (const { project, key } of groups) { project.open = open; weekProjectExpansion.set(key, open); }
-      updateToggleAll();
-    });
-    week.cells.forEach((items, index) => {
-      if (!items.length) return;
-      const project = document.createElement("details");
-      project.className = "mobile-week-project";
-      const key = JSON.stringify([localDateKey(week.start), projectKey(items[0])]);
-      project.id = 'week-project-' + localDateKey(week.start) + '-' + index;
-      groups.push({ project, key });
-      project.open = weekProjectExpansion.get(key) ?? false;
-      project.addEventListener("toggle", () => {
-        if (project.isConnected) { weekProjectExpansion.set(key, project.open); updateToggleAll(); }
-      });
-      const summary = document.createElement("summary");
-      const name = document.createElement("span");
-      name.textContent = columns[index].project || "Ohne Projekt";
-      const count = document.createElement("span");
-      count.className = "mobile-week-project-count";
-      const open = items.filter(task => !task.completed).length;
-      const done = items.length - open;
-      count.textContent = [open ? open + " offen" : "", done ? done + " erledigt" : ""].filter(Boolean).join(" · ");
-      summary.append(name, createProjectProgress(columns[index].key, columns[index].project), count);
-      project.append(summary, createWeekTaskList(items, now, dateFormat));
-      section.append(project);
-    });
-    if (groups.length) {
-      toggleAll.setAttribute('aria-controls', groups.map(({ project }) => project.id).join(' '));
-      updateToggleAll(); header.append(toggleAll);
-    }
-    if (!week.cells.some(items => items.length)) {
-      const empty = document.createElement("p");
-      empty.className = "mobile-week-empty";
-      empty.textContent = "Keine Aufgaben für diese Woche.";
-      section.append(empty);
-    }
-    result.append(section);
-  }
-  return result;
-}
-function createWeekTable(rows, columns, now, dateFormat, weeks) {
-  const table = document.createElement("table");
-  table.className = "week-table";
-  table.setAttribute("aria-label", "Wochen und Projekte");
-  table.style.minWidth = (88 + columns.length * 300) + "px";
-  const colgroup = document.createElement("colgroup");
-  const weekColumn = document.createElement("col");
-  weekColumn.className = "week-label-column";
-  colgroup.append(weekColumn);
-  for (const column of columns) colgroup.append(document.createElement("col"));
-  const thead = document.createElement("thead");
-  const headings = document.createElement("tr");
-  const corner = document.createElement("th");
-  corner.scope = "col";
-  corner.textContent = "Woche";
-  headings.append(corner);
-  for (const column of columns) {
-    const heading = document.createElement("th");
-    heading.scope = "col";
-    heading.textContent = column.project || "Ohne Projekt";
-    heading.append(createProjectProgress(column.key, column.project));
-    headings.append(heading);
-  }
-  thead.append(headings);
-  const tbody = document.createElement("tbody");
-  for (const week of rows) {
-    const tr = document.createElement("tr");
-    tr.dataset.weekStart = localDateKey(week.start);
-    const isCurrentWeek = localDateKey(week.start) === localDateKey(startOfWeek(now));
-    if (isCurrentWeek) tr.className = "current-week-row";
-    const label = document.createElement("th");
-    label.scope = "row";
-    appendWeekLabel(label, week, isCurrentWeek, weeks, true);
-    tr.append(label);
-    for (const cellTasks of week.cells) {
-      const cell = document.createElement("td");
-      if (cellTasks.length) {
-        cell.append(createWeekTaskList(cellTasks, now, dateFormat));
-      } else {
-        const emptyCell = document.createElement("span");
-        emptyCell.className = "week-cell-empty";
-        emptyCell.textContent = "–";
-        emptyCell.setAttribute("aria-label", "Keine Aufgaben in dieser Woche für die gewählten Filter");
-        cell.append(emptyCell);
-      }
-      tr.append(cell);
-    }
-    tbody.append(tr);
-  }
-  table.append(colgroup, thead, tbody);
-  return table;
-}
-
-function updateWeekRange() {
-  const semester = currentSemester();
-  const showSemester = semesterMode && !!semester;
-  const { start, count } = weekPeriod();
-  document.querySelector("#week-count").value = showSemester ? "semester" : String(selectedWeekCount);
-  const end = new Date(start);
-  end.setDate(end.getDate() + count * 7 - 1);
-  for (const id of ["previous-week", "next-week", "current-week"]) document.getElementById(id).hidden = showSemester;
-  const note = document.querySelector("#semester-note");
-  note.hidden = !showSemester;
-  if (showSemester) {
-    const year = semester.start.slice(0, 4);
-    note.textContent = semester.type === "summer" ? "Sommersemester " + year : "Wintersemester " + year + "/" + (Number(year) + 1);
-  }
-  const format = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const range = document.querySelector("#week-range");
-  const fullRange = `${format.format(start)} – ${format.format(end)}`;
-  range.textContent = useMobileWeekLayout() ? `${weekShortDate.format(start)} – ${weekShortDate.format(end)}` : fullRange;
-  range.setAttribute("aria-label", fullRange);
+  completionUndo = null; document.querySelector("#completion-feedback").hidden = true;
 }
 
 function updateProjectOptions() {
-  const selected = taskProject.value;
-  taskProject.replaceChildren(new Option("Ohne Projekt", ""),
-    ...projectMenuEntries(tasks, fileDocument).filter(([key]) => key !== "name:").map(([key, name]) => new Option(name, key)),
-    new Option("Neues Projekt …", "new"));
-  taskProject.value = [...taskProject.options].some(option => option.value === selected) ? selected : "";
-  renderProjectMenu();
+  views.editor.updateProjectOptions(views.home.projectMenuEntries());
+  views.home.renderProjectMenu();
 }
 
-function projectKey(task) {
-  return task.projectId ? `id:${task.projectId}` : `name:${(task.project || "").trim()}`;
-}
-
-function projectSortOrder(doc = fileDocument) {
-  return new Map((doc ? doc.projectOrder || [] : browserProjectOrder).map((key, index) => [key, index]));
-}
-
-function compareProjectEntries([aKey, a], [bKey, b], order) {
-  if (aKey === bKey) return 0;
-  const difference = (order.get(aKey) ?? Infinity) - (order.get(bKey) ?? Infinity);
-  if (difference && !Number.isNaN(difference)) return difference;
-  if (aKey === "name:") return 1;
-  if (bKey === "name:") return -1;
-  return a.localeCompare(b, "de");
-}
-
-function projectMenuEntries(items, doc) {
-  const order = projectSortOrder(doc);
-  const projects = doc ? new Map([...trackerFiles.projectLabels(doc)].map(([id, name]) => [`id:${id}`, name])) : new Map();
-  for (const task of items) {
-    const key = projectKey(task);
-    if (!projects.has(key)) projects.set(key, (task.project || "").trim() || "Ohne Projekt");
+async function persistProjectOrder(nextOrder) {
+  if (fileDocument) {
+    const next = structuredClone(fileDocument); next.projectOrder = nextOrder; next.updatedAt = new Date().toISOString();
+    trackerFiles.validate(next);
+    await saveWorkingDraft(next);
+    if (completionUndo?.document === fileDocument) completionUndo.document = next;
+    fileDocument = next; fileDirty = true;
+  } else {
+    await taskStorage.saveProjectOrder(browserProjectOrder, nextOrder);
+    browserProjectOrder = nextOrder;
   }
-  return [...projects].sort((a, b) => compareProjectEntries(a, b, order));
-}
-
-function renderProjectMenu() {
-  const entries = [["", "Alle Projekte"], ...projectMenuEntries(tasks, fileDocument)];
-  if (!entries.some(([key]) => key === selectedProjectKey)) selectedProjectKey = "";
-  document.querySelector("#project-menu").replaceChildren(...entries.map(([key, name]) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "project-menu-button";
-    button.dataset.projectKey = key;
-    button.textContent = name;
-    button.addEventListener("click", () => {
-      selectedProjectKey = key;
-      updateProjectSelection();
-      if (["time", "settings"].includes(activeView)) location.hash = "#start";
-      refreshHomeTasks();
-      closeMobileMenu();
-    });
-    if (!key) return button;
-    const row = document.createElement("div"); row.className = "project-menu-row"; row.dataset.projectKey = key;
-    const grip = document.createElement("button"); grip.type = "button"; grip.className = "project-drag-handle";
-    grip.textContent = "⠿";
-    grip.setAttribute("aria-label", name + " verschieben");
-    grip.title = "Ziehen oder mit den Pfeiltasten verschieben";
-    grip.disabled = !canChangeFile() || trackerDraftPending();
-    bindProjectDrag(grip, row, key);
-    row.append(grip, button);
-    return row;
-  }));
-  updateProjectSelection();
-}
-
-async function reorderProject(source, target, after = false) {
-  if (!canChangeFile() || trackerDraftPending() || source === target) return;
-  const keys = projectMenuEntries(tasks, fileDocument).map(([key]) => key);
-  if (!keys.includes(source) || !keys.includes(target)) return;
-  const nextOrder = keys.filter(key => key !== source);
-  nextOrder.splice(nextOrder.indexOf(target) + Number(after), 0, source);
-  if (JSON.stringify(keys) === JSON.stringify(nextOrder)) return;
-  savingTask = true; updateFileStatus();
-  try {
-    if (fileDocument) {
-      const next = structuredClone(fileDocument); next.projectOrder = nextOrder; next.updatedAt = new Date().toISOString();
-      trackerFiles.validate(next);
-      await saveWorkingDraft(next);
-      if (completionUndo?.document === fileDocument) completionUndo.document = next;
-      fileDocument = next; fileDirty = true;
-    } else {
-      await taskStorage.saveProjectOrder(browserProjectOrder, nextOrder);
-      browserProjectOrder = nextOrder;
-    }
-  } catch (error) { showFileError(error); }
-  finally {
-    savingTask = false;
-    renderProjectMenu(); refreshHomeTasks(); updateFileStatus();
-    [...document.querySelectorAll(".project-menu-row")].find(row => row.dataset.projectKey === source)?.querySelector(".project-drag-handle").focus({ preventScroll: true });
-  }
-}
-
-function bindProjectDrag(grip, row, key) {
-  let drag = null;
-  const clear = () => {
-    row.classList.remove("is-dragging");
-    document.querySelectorAll(".project-drop-before, .project-drop-after").forEach(el => el.classList.remove("project-drop-before", "project-drop-after"));
-  };
-  grip.addEventListener("pointerdown", event => {
-    if (event.button !== 0 || !canChangeFile() || trackerDraftPending()) return;
-    drag = { x: event.clientX, y: event.clientY, target: null, after: false };
-    grip.setPointerCapture(event.pointerId);
-  });
-  grip.addEventListener("pointermove", event => {
-    if (!drag || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
-    clear(); row.classList.add("is-dragging");
-    const content = row.closest(".menu-content"), bounds = content.getBoundingClientRect();
-    if (event.clientY < bounds.top + 36) content.scrollTop -= 12;
-    if (event.clientY > bounds.bottom - 36) content.scrollTop += 12;
-    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".project-menu-row");
-    drag.target = target && target !== row ? target.dataset.projectKey : null;
-    if (drag.target) {
-      const rect = target.getBoundingClientRect(); drag.after = event.clientY > rect.top + rect.height / 2;
-      target.classList.add(drag.after ? "project-drop-after" : "project-drop-before");
-    }
-  });
-  grip.addEventListener("pointerup", event => {
-    const completed = drag; drag = null; clear();
-    if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
-    if (completed?.target) reorderProject(key, completed.target, completed.after);
-  });
-  grip.addEventListener("pointercancel", () => { drag = null; clear(); });
-  grip.addEventListener("keydown", event => {
-    if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
-    event.preventDefault();
-    const keys = projectMenuEntries(tasks, fileDocument).map(([key]) => key);
-    const target = keys[keys.indexOf(key) + (event.key === "ArrowUp" ? -1 : 1)];
-    if (target) reorderProject(key, target, event.key === "ArrowDown");
-  });
-}
-
-function updateProjectSelection() {
-  let selectedName = "";
-  document.querySelectorAll(".project-menu-button").forEach(button => {
-    const selected = button.dataset.projectKey === selectedProjectKey;
-    button.setAttribute("aria-pressed", String(selected));
-    if (selected) selectedName = button.textContent;
-  });
-  const status = document.querySelector("#project-filter-status");
-  status.hidden = !selectedProjectKey;
-  status.textContent = selectedProjectKey ? `Projekt: ${selectedName}` : "";
 }
 
 function updateView() {
   if (location.hash === "#erledigt") {
-    viewStatusFilters.home = "done";
+    views.home.showCompletedOnStart();
     history.replaceState(null, "", "#start");
   }
-  activeView = location.hash === "#papierkorb" ? "trash" : location.hash === "#einstellungen" ? "settings" : location.hash === "#zeiterfassung" ? "time" : location.hash === "#woche" ? "week" : "home";
+  const previous = activeView;
+  activeView = routeView();
+  if (previous !== activeView) document.querySelector(".page").scrollTop = 0;
+  document.body.classList.toggle("is-today", activeView === "today");
+  views.today.updateView();
   document.querySelector(".welcome").classList.toggle("is-home-heading", ["home", "week"].includes(activeView));
   document.querySelector(".page").classList.toggle("is-week-view", activeView === "week");
   document.querySelector(".page").classList.toggle("is-home-view", activeView === "home");
   document.body.classList.toggle("is-home-page", activeView === "home");
-  if (["home", "week"].includes(activeView)) document.querySelector(".heading-controls").insertBefore(filterSection, document.querySelector("#new-task"));
-  else filterPosition.after(filterSection);
-  filterStatus.value = viewStatusFilters[activeView] || "open";
+  views.home.updateFiltersForView();
   document.querySelectorAll(".task-section").forEach(section => { section.hidden = activeView !== "home"; });
   document.querySelector("#trash-view").hidden = activeView !== "trash";
-  for (const input of [filterStatus, filterDue, filterPlanned]) input.closest("label").hidden = activeView === "trash";
   document.querySelector("#week-view").hidden = activeView !== "week";
   document.querySelector("#time-view").hidden = activeView !== "time";
   document.querySelector("#settings-view").hidden = activeView !== "settings";
-  document.querySelector(".filters").hidden = ["time", "settings"].includes(activeView);
-  updateFilterInteractivity();
   document.querySelector("#new-task").hidden = ["time", "settings", "trash"].includes(activeView);
-  const title = activeView === "trash" ? "Papierkorb" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
+  const title = activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
   document.querySelector("#welcome-title").textContent = title;
-  document.title = `${activeView === "home" ? "Startseite" : title} · tasktracker`;
-  document.querySelectorAll("[data-view]").forEach(link => {
-    if (link.dataset.view === activeView) link.setAttribute("aria-current", "page");
+  document.title = `${title} · tasktracker`;
+  document.querySelectorAll("[data-view], [data-tab]").forEach(link => {
+    if ((link.dataset.view || link.dataset.tab) === activeView) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
-  updateWeekRange();
+  views.week.updateRange();
   refreshHomeTasks();
 }
 
 document.querySelectorAll("[data-view]").forEach(link => link.addEventListener("click", closeMobileMenu));
 window.addEventListener("hashchange", updateView);
-document.querySelector("#previous-week").addEventListener("click", () => {
-  selectedWeek.setDate(selectedWeek.getDate() - selectedWeekCount * 7);
-  updateWeekRange();
-  refreshHomeTasks();
-});
-document.querySelector("#next-week").addEventListener("click", () => {
-  selectedWeek.setDate(selectedWeek.getDate() + selectedWeekCount * 7);
-  updateWeekRange();
-  refreshHomeTasks();
-});
-document.querySelector("#current-week").addEventListener("click", () => {
-  selectedWeek = startOfWeek(new Date());
-  updateWeekRange();
-  refreshHomeTasks();
-});
-document.querySelector("#week-count").addEventListener("change", event => {
-  if (event.target.value === "semester") {
-    if (!currentSemester()) {
-      event.target.value = String(selectedWeekCount);
-      openSemesterDialog();
-      return;
-    }
-    semesterMode = true;
-    updateWeekRange();
-    refreshHomeTasks();
-    return;
-  }
-  const count = Number(event.target.value);
-  if (![1, 4, 6, 8].includes(count)) return;
-  semesterMode = false;
-  selectedWeekCount = count;
-  updateWeekRange();
-  refreshHomeTasks();
-});
 const semesterDialog = document.querySelector("#semester-dialog");
 const semesterPauses = document.querySelector("#semester-pauses");
 function currentSemester() {
   return fileDocument?.semester || localSemester;
-}
-function weekPeriod() {
-  const semester = currentSemester();
-  if (!semester || !semesterMode) return { start: selectedWeek, count: selectedWeekCount };
-  const start = startOfWeek(new Date(semester.start + "T12:00:00"));
-  const week = new Date(start), weeks = new Map();
-  let number = 0;
-  while (number < semester.length) {
-    const first = localDateKey(week);
-    const last = new Date(week);
-    last.setDate(last.getDate() + 6);
-    const lastKey = localDateKey(last);
-    const paused = semester.pauses.some(pause => pause.from <= lastKey && pause.to >= first);
-    weeks.set(first, paused ? 0 : ++number);
-    week.setDate(week.getDate() + 7);
-  }
-  return { start, count: weeks.size, weeks };
 }
 function addSemesterPause(pause = {}) {
   const row = document.createElement("div");
@@ -1607,7 +2854,7 @@ function openSemesterDialog() {
   if (!canChangeFile() || trackerDraftPending()) return;
   const semester = currentSemester();
   document.querySelector("#semester-type").value = semester?.type || "winter";
-  document.querySelector("#semester-start").value = semester?.start || localDateKey(selectedWeek);
+  document.querySelector("#semester-start").value = semester?.start || views.week.selectedWeekDate();
   document.querySelector("#semester-length").value = semester?.length || 15;
   document.querySelector("#semester-error").hidden = true;
   semesterPauses.replaceChildren();
@@ -1655,9 +2902,9 @@ document.querySelector("#semester-form").addEventListener("submit", async event 
       localStorage.setItem(semesterKey, JSON.stringify(config));
       localSemester = config;
     }
-    semesterMode = true;
+    views.week.enableSemesterMode();
     semesterDialog.close();
-    updateWeekRange();
+    views.week.updateRange();
     refreshHomeTasks();
   } catch {
     error.textContent = "Die Semestereinstellungen konnten nicht gespeichert werden. Deine Eingaben bleiben erhalten.";
@@ -1684,6 +2931,53 @@ function currentTrackerDocument() {
   const document = trackerFiles.fromTasks(tasks, browserFreeTime, browserProjectOrder, browserProjectStyles);
   if (localSemester) document.semester = structuredClone(localSemester);
   return trackerFiles.validate(document);
+}
+
+async function persistNewTask(task) {
+  if (fileDocument) {
+    const next = trackerFiles.append(fileDocument, task);
+    await saveWorkingDraft(next);
+    if (completionUndo?.document === fileDocument) completionUndo.document = next;
+    fileDocument = next;
+    tasks = trackerFiles.toTasks(next);
+    fileDirty = true;
+    fileMessage = "";
+    updateFileStatus();
+  } else {
+    await taskStorage.add(task, currentSemester());
+    tasks = await taskStorage.load();
+  }
+}
+
+async function persistTaskDetails(id, expected, details) {
+  if (fileDocument) {
+    const next = trackerFiles.updateDetails(fileDocument, id, expected, details);
+    await saveWorkingDraft(next);
+    if (completionUndo?.document === fileDocument) completionUndo.document = next;
+    fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
+  } else {
+    await taskStorage.updateDetails(id, expected, details, currentSemester());
+    tasks = await taskStorage.load();
+  }
+}
+
+async function trashTaskFromEditor(id, snapshot) {
+  if (fileDocument) {
+    const next = trackerFiles.deleteTask(fileDocument, id, snapshot);
+    await saveWorkingDraft(next);
+    if (completionUndo?.document === fileDocument) completionUndo.document = next;
+    fileDocument = next;
+    tasks = trackerFiles.toTasks(next);
+    fileDirty = true;
+    fileMessage = "";
+  } else {
+    const saved = await taskStorage.deleteTask(id, snapshot);
+    tasks = tasks.map(task => task.id === id ? saved : task);
+  }
+  if (completionUndo?.id === id) {
+    completionUndo = null;
+    document.querySelector("#completion-feedback").hidden = true;
+  }
 }
 
 function editingStorageMessage() {
@@ -1754,6 +3048,8 @@ function updateFileStatus() {
   reopen.hidden = !!driveLink || !recentTracker || !!piRevision || (!!fileDocument && !draftPending);
   reopen.textContent = draftPending ? "Gespeicherte Datei weiterverwenden" :
     recentTracker ? "Zuletzt geöffnet: " + recentTracker.name : "Letzte Trackerdatei öffnen";
+  document.querySelector(".sync-status").classList.toggle("has-warning", driveLink
+    ? !!(driveConflict || !trackerDrive.session || fileDirty) : !!(piRevision && (piSaveBlockedRevision === piRevision || piConnectionMessage)));
   document.querySelector("#sync-status-text").textContent = driveLink ? (driveConflict ? 'Drive-Konflikt · Einstellungen' : !trackerDrive.session ? 'Google-Verbindung erneuern' : fileDirty ? 'Drive-Übertragung ausstehend' : 'Google Drive') : !piRevision ? (githubPagesHosting ? "Auf diesem Gerät" : "Lokaler Tracker") :
     piSaveBlockedRevision === piRevision ? "Pi-Synchronisierung angehalten" : piConnectionMessage ? "Pi-Verbindung unterbrochen" : "Pi-Tracker geöffnet";
   document.querySelector("#save-tracker").textContent = driveLink ? 'JSON-Sicherung exportieren' : piRevision ? "Auf Pi speichern" : githubPagesHosting && !fileHandle ? "Trackerdatei exportieren" : "Datei speichern";
@@ -1784,8 +3080,10 @@ function updateFileStatus() {
     document.querySelector("#save-tracker").disabled = true;
     document.querySelector("#copy-tracker").disabled = true;
   }
-  document.querySelector("#new-task").disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
-  renderTimePanel();
+  const disableCreation = fileBusy || savingTask || !tasksLoaded || draftPending;
+  document.querySelector("#new-task").disabled = disableCreation;
+  document.querySelector("#mobile-new-task").disabled = disableCreation;
+  views.timer.render();
   document.querySelectorAll(".task-complete").forEach(input => {
     input.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
   });
@@ -1796,7 +3094,7 @@ function updateFileStatus() {
   document.querySelectorAll(".quick-subtask-edit").forEach(button => {
     button.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
   });
-  document.querySelectorAll(".task-open").forEach(button => {
+  document.querySelectorAll(".task-open, .day-timer").forEach(button => {
     button.disabled = fileBusy || savingTask || draftPending;
   });
   document.querySelectorAll(".trash-action").forEach(button => { button.disabled = !canChangeFile() || trackerDraftPending(); });
@@ -1807,7 +3105,7 @@ function updateFileStatus() {
 
 function scheduleFileSave() {
   if (fileAutoSaveTimer !== null || !fileDocument || piRevision || !fileHandle || fileAutoSaveBlocked ||
-      !fileDirty || fileBusy || savingTask || (timeControlsReady && timeBusy) || trackerDraftPending()) return;
+      !fileDirty || fileBusy || savingTask || trackerDraftPending()) return;
   fileAutoSaveTimer = setTimeout(() => {
     fileAutoSaveTimer = null;
     if (fileDocument && !piRevision && fileHandle && !fileAutoSaveBlocked && fileDirty) saveTracker(false, true);
@@ -1956,8 +3254,7 @@ async function readTrackerFile(file, handle = null, { startup = false, cached = 
   tasks = nextTasks;
   tasksLoaded = true;
   if (!live) {
-    filterForm.reset();
-    selectedProjectKey = "";
+    views.home.resetFilters();
   }
   updateProjectOptions();
   refreshHomeTasks();
@@ -1993,7 +3290,7 @@ document.querySelector("#tracker-file-input").addEventListener("change", async e
 async function saveTracker(copy = false, automatic = false) {
   if (driveLink) copy = true;
   if (piRevision && !copy) return savePiTracker();
-  if (fileBusy || savingTask || (timeControlsReady && timeBusy) || !tasksLoaded || trackerDraftPending()) return;
+  if (fileBusy || savingTask || !tasksLoaded || trackerDraftPending()) return;
   setFileBusy(true);
   try {
     const documentToSave = currentTrackerDocument();
@@ -2082,8 +3379,7 @@ document.querySelector("#browser-tasks").addEventListener("click", async () => {
     browserProjectStyles = await taskStorage.loadProjectStyles();
     tasks = browserTasks;
     browserFreeTime = freeTime;
-    filterForm.reset();
-    selectedProjectKey = "";
+    views.home.resetFilters();
     updateProjectOptions();
     refreshHomeTasks();
     closeMobileMenu();
@@ -2116,8 +3412,7 @@ document.querySelector("#restore-file-draft").addEventListener("click", async ()
     tasksLoaded = true;
     fileDirty = true;
     pendingFileDraft = null;
-    filterForm.reset();
-    selectedProjectKey = "";
+    views.home.resetFilters();
     updateProjectOptions();
     refreshHomeTasks();
     updateFileStatus();
@@ -2131,7 +3426,7 @@ document.querySelector("#notice-restore-draft").addEventListener("click", () => 
 window.addEventListener("beforeunload", event => {
   // Completed edits already have a durable recovery copy. Reading/syncing a file
   // must not cause the browser to warn on every reload.
-  if (editorDirty("task") || editorDirty("options") || savingTask || (timeControlsReady && timeBusy)) { event.preventDefault(); event.returnValue = ""; }
+  if (views.editor.hasUnsavedInput() || savingTask) { event.preventDefault(); event.returnValue = ""; }
 });
 async function rememberTracker(handle, name, text) {
   recentTracker = { handle, name, text };
@@ -2256,244 +3551,24 @@ async function restoreTrackerSession() {
   fileMessage = "Letzte Trackerdatei erneut verbinden · Einstellungen";
 }
 
-var timeControlsReady = false;
-let selectedTimeTask = null;
-let timeBusy = false;
-let timerMiniVisible = false;
-let timeOptionSignature = "";
-const timeTaskOrder = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
-const timeTaskDueFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-const timeTaskSelect = document.querySelector("#time-task");
-const timeModeSelect = document.querySelector("#time-mode");
-const timeConfigForm = document.querySelector("#time-config-form");
-let timeConfigSignature = "", timeConfigTarget = null, timeConfigExpected = null;
-function renderTimeConfig(current, locked, task) {
-  const config = taskTime.settings(current), signature = JSON.stringify([task?.id, config]);
-  if (signature !== timeConfigSignature && (timeConfigTarget !== task?.id || !timeConfigForm.contains(document.activeElement))) {
-    for (const key of ["focus", "short", "long", "rounds"]) timeConfigForm.elements.namedItem(key).value = config[key];
-    timeConfigExpected = structuredClone(config); timeConfigSignature = signature; timeConfigTarget = task?.id;
-    document.querySelector("#time-config-status").textContent = "";
-  }
-  const active = current.startedAt !== null || current.elapsedMs > 0 || current.rounds > 0 || current.phase !== "focus";
-  const disabled = locked || !task || task.completed || active;
-  timeConfigForm.querySelectorAll("input, button").forEach(control => { control.disabled = disabled; });
-  document.querySelector("#time-pomodoro-settings").hidden = current.mode !== "pomodoro";
-  document.querySelector("#time-config-hint").textContent = active ? "Zum Ändern die aktuelle Sitzung beenden. Erfasste Arbeitszeit bleibt erhalten." :
-    task?.completed ? "Erledigte Aufgaben sind schreibgeschützt." : "Gilt für den ausgewählten Timer. Änderungen werden automatisch gespeichert.";
-}
-timeConfigForm.addEventListener("submit", async event => {
-  event.preventDefault();
-  if (!timeConfigForm.reportValidity()) return;
-  const config = Object.fromEntries(["focus", "short", "long", "rounds"].map(key => [key, Number(timeConfigForm.elements.namedItem(key).value)]));
-  const task = timeTargets().find(t => t.id === selectedTimeTask), status = document.querySelector("#time-config-status");
-  if (!taskTime.validSettings(config)) { status.textContent = "Bitte ganze Minuten von 1 bis 180 und 1 bis 12 Runden eingeben."; return; }
-  if (!trackerMerge.equal(taskTime.settings(task?.timeTracking), timeConfigExpected)) { status.textContent = "Die Einstellungen wurden inzwischen geändert. Schließe das Formular und öffne es erneut."; return; }
-  const success = await changeTime("configure", selectedTimeTask, undefined, config);
-  if (success) { timeConfigTarget = null; renderTimePanel(); }
-  status.textContent = success ? "Pomodoro-Einstellungen gespeichert." : document.querySelector("#time-error").textContent || "Die Einstellungen konnten gerade nicht gespeichert werden.";
-});
-document.querySelector("#time-config-reset").addEventListener("click", () => {
-  const defaults = taskTime.settings();
-  for (const key of ["focus", "short", "long", "rounds"]) timeConfigForm.elements.namedItem(key).value = defaults[key];
-  document.querySelector("#time-config-status").textContent = "Standardwerte eingetragen. Mit Übernehmen speichern.";
-});
-document.querySelector("#time-pomodoro-settings").addEventListener("toggle", event => {
-  if (event.currentTarget.open) { timeConfigTarget = null; renderTimePanel(); }
-});
-const timeWorkspaceSeen = new Set();
-let timeWorkspaceSignature = "";
-let timeWorkspaceDocument;
-function renderTimeWorkspace(task) {
-  if (activeView !== "time") return;
-  const raw = task?.id ? (fileDocument ? fileDocument.tasks.find(t => t.id === task.id) : task) : null;
-  const signature = JSON.stringify([task?.id, task?.project, task?.completed, raw ? taskDetails.values(raw) : null]);
-  if (signature === timeWorkspaceSignature && timeWorkspaceDocument === fileDocument) return;
-  if (quickSubtaskSaving || Date.now() < quickSubtaskTouchUntil) return;
-  timeWorkspaceSignature = signature; timeWorkspaceDocument = fileDocument;
-  document.querySelector("#time-task-title").textContent = task?.title || "Ohne Aufgabe";
-  document.querySelector("#time-task-project").textContent = task?.id ? task.project || "Ohne Projekt" : "Freie Zeiterfassung";
-  document.querySelector("#time-task-project").title = task?.project || "";
-  const extras = document.querySelector("#time-task-extras");
-  const focusedSubtask = extras.contains(document.activeElement) ? document.activeElement.dataset.subtaskId : null;
-  extras.replaceChildren();
-  if (raw) {
-    const key = JSON.stringify(["time", fileDocument?.id || fileDocument?.name || "browser", task.id]);
-    // Open the checklist on its first visit; subsequent renders retain the user's choice.
-    const expansionKey = JSON.stringify([activeView, fileDocument?.id || fileDocument?.name || "browser", task.id]);
-    if (activeView === "time" && !timeWorkspaceSeen.has(key)) { quickSubtaskExpansion.add(expansionKey); timeWorkspaceSeen.add(key); }
-    extras.append(createTaskCardExtras(task));
-  }
-  if (focusedSubtask) [...extras.querySelectorAll("input")].find(input => input.dataset.subtaskId === focusedSubtask)?.focus({ preventScroll: true });
-  document.querySelector("#time-edit-task").hidden = !raw;
-  document.querySelector("#time-task-empty").hidden = !!raw && !!(task.checklist?.length || task.description);
-  document.querySelector("#time-task-empty").textContent = raw ? "Noch keine Unteraufgaben oder Notizen. Über Bearbeiten kannst du sie ergänzen." : "Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.";
-  document.querySelector("#time-task-notes").hidden = !task?.description;
-  document.querySelector("#time-task-description").textContent = task?.description || "";
-}
-document.querySelector("#time-edit-task").addEventListener("click", () => { if (selectedTimeTask) openTaskOptions(selectedTimeTask); });
-document.querySelectorAll("[data-time-mode]").forEach(button => button.addEventListener("click", () => {
-  if (timeModeSelect.disabled || timeModeSelect.value === button.dataset.timeMode) return;
-  timeModeSelect.value = button.dataset.timeMode;
-  timeModeSelect.dispatchEvent(new Event("change"));
-}));
-function timeClock(ms) {
-  const seconds = Math.floor(ms / 1000);
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
-    .map(n => String(n).padStart(2, "0")).join(":");
-}
-function createTimeButton(task) {
-  const button = document.createElement("button");
-  button.type = "button"; button.className = "button task-time-button";
-  button.textContent = "Zeit erfassen";
-  button.setAttribute("aria-label", "Zeit für „" + task.title + "“ erfassen");
-  button.addEventListener("click", () => {
-    if (timeBusy || savingTask || fileBusy) return;
-    selectedTimeTask = task.id; renderTimePanel();
-    openTimeControls();
-  });
-  return button;
-}
-function openTimeControls() {
-  closeMobileMenu();
-  location.hash = "#zeiterfassung";
-  updateView();
-  document.querySelector("#time-task").focus({ preventScroll: true });
-}
 function timeTargets() {
   return [{ id: "", title: "Ohne Aufgabe", timeTracking: fileDocument ? fileDocument.freeTimeTracking : browserFreeTime }, ...tasks.filter(t => !t.deletedAt)];
 }
-function renderTimeMini(selectedTask) {
-  // The running task stays visible even while another task is selected in the menu.
-  const candidates = timeTargets().filter(t => !t.completed);
-  const task = candidates.find(t => t.timeTracking?.startedAt != null) ||
-    (selectedTask?.timeTracking ? selectedTask : candidates.find(t => t.timeTracking &&
-      (t.timeTracking.elapsedMs > 0 || t.timeTracking.rounds > 0)));
-  const mini = document.querySelector("#timer-mini");
-  mini.hidden = !timerMiniVisible;
-  const visibility = document.querySelector("#timer-visibility");
-  visibility.textContent = timerMiniVisible ? "Timer ausblenden" : "Timer einblenden";
-  visibility.setAttribute("aria-expanded", String(timerMiniVisible));
-  if (!task) {
-    delete mini.dataset.taskId;
-    mini.classList.remove("is-running");
-    document.querySelector("#timer-mini-task").textContent = "Kein Timer gestartet";
-    document.querySelector("#timer-mini-clock").textContent = "00:00:00";
-    mini.title = "Zeiterfassung öffnen";
-    mini.setAttribute("aria-label", mini.title);
-    return;
-  }
-  const state = task.timeTracking, elapsed = taskTime.elapsed(state);
-  const clock = timeClock(state.mode === "pomodoro" ? Math.max(0, taskTime.limit(state) - elapsed) : elapsed);
-  const running = state.startedAt !== null;
-  const phase = state.mode === "standard" ? "Standard-Timer" : "Pomodoro · " +
-    ({ focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[state.phase]);
-  mini.dataset.taskId = task.id;
-  mini.classList.toggle("is-running", running);
-  document.querySelector("#timer-mini-task").textContent = task.title;
-  document.querySelector("#timer-mini-clock").textContent = clock;
-  mini.title = task.title + " · " + phase + " · " + (running ? "Läuft" : "Bereit / unterbrochen");
-  mini.setAttribute("aria-label", mini.title + " · " + clock + ". Zeiterfassung öffnen");
-}
-function renderTimePanel() {
-  if (typeof timeControlsReady === "undefined" || !timeControlsReady) return;
-  const available = timeTargets().sort((a, b) => {
-    if (a.id === b.id) return 0;
-    if (a.id === "") return -1;
-    if (b.id === "") return 1;
-    const aProject = (a.project || "").trim(), bProject = (b.project || "").trim();
-    return Number(!aProject) - Number(!bProject) || timeTaskOrder.compare(aProject, bProject) ||
-      projectKey(a).localeCompare(projectKey(b)) || Number(!a.dueDate) - Number(!b.dueDate) ||
-      (a.dueDate || "").localeCompare(b.dueDate || "") || timeTaskOrder.compare(a.title, b.title) || a.id.localeCompare(b.id);
-  });
-  if (!available.some(t => t.id === selectedTimeTask)) selectedTimeTask = null;
-  if (selectedTimeTask === null) selectedTimeTask = available.find(t => t.timeTracking?.startedAt != null)?.id || "";
-  const signature = JSON.stringify(available.map(t => [t.id, t.title, projectKey(t), t.project, t.dueDate, t.completed, t.timeTracking?.startedAt != null]));
-  if (signature !== timeOptionSignature) {
-    timeOptionSignature = signature;
-    const groups = new Map(), children = [new Option("Ohne Aufgabe", "")];
-    for (const t of available) {
-      if (t.id === "") continue;
-      const key = projectKey(t);
-      if (!groups.has(key)) {
-        const group = document.createElement("optgroup");
-        group.label = (t.project || "").trim() || "Ohne Projekt";
-        groups.set(key, group); children.push(group);
-      }
-      const due = t.dueDate ? "Frist: " + timeTaskDueFormat.format(new Date(t.dueDate + "T12:00:00")) : "Keine Frist";
-      groups.get(key).append(new Option(t.title + (t.completed ? " · Erledigt" : "") + " · " + due + (t.timeTracking?.startedAt != null ? " · läuft" : ""), t.id));
-    }
-    timeTaskSelect.replaceChildren(...children);
-  }
-  timeTaskSelect.value = selectedTimeTask;
-  const task = timeTargets().find(t => t.id === selectedTimeTask), state = task?.timeTracking;
-  renderTimeMini(task);
-  const current = state || taskTime.fresh(timeModeSelect.value);
-  const running = current.startedAt !== null;
-  const elapsed = taskTime.elapsed(current);
-  if (state) timeModeSelect.value = state.mode;
-  const locked = timeBusy || savingTask || fileBusy || !tasksLoaded || trackerDraftPending();
-  timeTaskSelect.disabled = locked;
-  timeModeSelect.disabled = locked || !task || task.completed;
-  document.querySelectorAll("[data-time-mode]").forEach(button => {
-    button.disabled = timeModeSelect.disabled;
-    button.setAttribute("aria-pressed", String(button.dataset.timeMode === timeModeSelect.value));
-  });
-  const pomodoro = current.mode === "pomodoro";
-  const pomodoroConfig = taskTime.settings(current);
-  document.querySelector("#time-view").classList.toggle("is-pomodoro", pomodoro);
-  document.querySelector(".time-phases").hidden = !pomodoro;
-  document.querySelector("#time-phase-hint").hidden = !pomodoro;
-  document.querySelector("#time-ring-progress").style.strokeDashoffset = String(pomodoro ? Math.min(100, elapsed / taskTime.limit(current) * 100) : 0);
-  document.querySelectorAll(".time-phases li").forEach(item => {
-    item.querySelector("span").textContent = pomodoroConfig[item.dataset.phase] + " min";
-    if (item.dataset.phase === current.phase) item.setAttribute("aria-current", "step"); else item.removeAttribute("aria-current");
-  });
-  renderTimeConfig(current, locked, task);
-  renderTimeWorkspace(task);
-  document.querySelector("#time-edit-task").disabled = locked;
-  document.querySelector("#time-toggle").disabled = locked || !task || task.completed;
-  document.querySelector("#time-stop").disabled = locked || !task || task.completed || !state || (!running && !state.elapsedMs && !state.rounds && state.phase === "focus");
-  document.querySelector("#time-toggle").textContent = running ? "Pause" : current.elapsedMs ? "Fortsetzen" : "Starten";
-  const phase = current.mode === "standard" ? "Arbeitszeit" :
-    ({ focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[current.phase]) + " · Runde " + (current.phase === "focus" ? current.rounds % pomodoroConfig.rounds + 1 : (current.rounds % pomodoroConfig.rounds || pomodoroConfig.rounds)) + " von " + pomodoroConfig.rounds;
-  document.querySelector("#time-phase").textContent = phase;
-  const remainingSeconds = Math.floor(Math.max(0, taskTime.limit(current) - elapsed) / 1000);
-  document.querySelector("#time-clock").textContent = pomodoro ? String(Math.floor(remainingSeconds / 60)).padStart(2, "0") + ":" + String(remainingSeconds % 60).padStart(2, "0") : timeClock(elapsed);
-  const statusText = !task ? "Wähle eine Aufgabe aus." : task.completed ? "Erledigt · Erfasste Zeiten bleiben erhalten · " + task.title :
-    (running ? "Läuft" : current.mode === "pomodoro" && current.rounds && !current.elapsedMs ? "Phase abgeschlossen · Nächste Phase bereit" : "Bereit / unterbrochen") + " · " + task.title;
-  const statusOutput = document.querySelector("#time-status");
-  if (statusOutput.textContent !== statusText) statusOutput.textContent = statusText;
-  const unrecorded = running && (current.mode === "standard" || current.phase === "focus") ? Math.max(0, elapsed - current.elapsedMs) : 0;
-  document.querySelector("#time-total").textContent = "Erfasste Arbeitszeit: " + timeClock(current.totalMs + unrecorded);
-  const history = document.querySelector("#time-history");
-  const historyKey = task?.id + ":" + JSON.stringify(current.entries);
-  if (history.dataset.key !== historyKey) {
-    history.dataset.key = historyKey;
-    history.replaceChildren(...current.entries.slice().reverse().map(entry => {
-      const row = document.createElement("li");
-      row.textContent = new Date(entry.at).toLocaleString("de-DE") + " · " + timeClock(entry.durationMs) + " · " + (entry.mode === "pomodoro" ? "Pomodoro" : "Standard-Timer");
-      return row;
-    }));
-  }
-}
-async function changeTime(action, id = selectedTimeTask, mode, configuration) {
-  if (timeBusy || savingTask || fileBusy || !tasksLoaded || trackerDraftPending()) return false;
+
+async function changeTime(action, id, mode, configuration) {
+  if (!canChangeFile() || !tasksLoaded || trackerDraftPending()) return false;
   const task = timeTargets().find(t => t.id === id);
   if (!task || task.completed) return false;
-  const errorOutput = document.querySelector("#time-error");
-  errorOutput.hidden = true;
-  timeBusy = true; savingTask = true;
+  savingTask = true;
   updateFileStatus();
-  let success = false;
   try {
     if (action === "start") {
-      if (task.completed) throw new Error("Erledigte Aufgaben können keine neue Zeit erfassen.");
       if (timeTargets().some(t => !t.completed && t.id !== id && t.timeTracking?.startedAt != null)) throw new Error("Bitte den laufenden Timer zuerst unterbrechen oder beenden.");
     }
     const state = task.timeTracking;
     const timestamp = action === "finish" && piRevision
       ? state.startedAt + taskTime.limit(state) - state.elapsedMs : Date.now();
-    const nextState = taskTime.transition(state, action, timestamp, mode || timeModeSelect.value, configuration);
+    const nextState = taskTime.transition(state, action, timestamp, mode, configuration);
     if (fileDocument) {
       const next = structuredClone(fileDocument);
       if (id === "") next.freeTimeTracking = nextState;
@@ -2501,6 +3576,7 @@ async function changeTime(action, id = selectedTimeTask, mode, configuration) {
       next.updatedAt = new Date(timestamp).toISOString();
       trackerFiles.validate(next);
       await saveWorkingDraft(next);
+      if (completionUndo?.document === fileDocument) completionUndo.document = next;
       fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
     } else if (id === "") {
       browserFreeTime = await taskStorage.updateFreeTime(browserFreeTime, nextState);
@@ -2508,354 +3584,17 @@ async function changeTime(action, id = selectedTimeTask, mode, configuration) {
       const saved = await taskStorage.updateTime(id, task.timeTracking, nextState);
       tasks = tasks.map(t => t.id === id ? saved : t);
     }
-    success = true;
-  } catch (error) {
-    errorOutput.textContent = error.message || "Zeit konnte nicht gespeichert werden.";
-    errorOutput.hidden = false;
-  } finally {
-    timeBusy = false; savingTask = false;
-    updateFileStatus(); renderTimePanel();
-  }
-  return success;
-}
-document.querySelector("#timer-visibility").addEventListener("click", () => {
-  timerMiniVisible = !timerMiniVisible;
-  renderTimePanel();
-});
-document.querySelector("#timer-mini").addEventListener("click", () => {
-  selectedTimeTask = document.querySelector("#timer-mini").dataset.taskId ?? selectedTimeTask;
-  renderTimePanel();
-  openTimeControls();
-});
-timeTaskSelect.addEventListener("change", () => { selectedTimeTask = timeTaskSelect.value; renderTimePanel(); });
-timeModeSelect.addEventListener("change", () => changeTime("mode", selectedTimeTask, timeModeSelect.value));
-document.querySelector("#time-toggle").addEventListener("click", () => {
-  const task = timeTargets().find(t => t.id === selectedTimeTask);
-  changeTime(task?.timeTracking?.startedAt != null ? "pause" : "start");
-});
-document.querySelector("#time-stop").addEventListener("click", () => changeTime("stop"));
-timeControlsReady = true;
-setInterval(() => {
-  renderTimePanel();
-  const finished = timeTargets().find(t => !t.completed && t.timeTracking?.startedAt != null && t.timeTracking.mode === "pomodoro" &&
-    taskTime.elapsed(t.timeTracking) >= taskTime.limit(t.timeTracking));
-  if (finished && document.querySelector("#time-error").hidden) changeTime("finish", finished.id);
-}, 500);
-renderTimePanel();
-
-
-const optionsDialog = document.querySelector("#task-options");
-const optionsForm = document.querySelector("#task-options-form");
-let editorViewportFrame = null;
-function fitTaskEditorViewport() {
-  const viewport = window.visualViewport;
-  optionsDialog.style.setProperty("--editor-viewport-height", `${Math.floor(viewport?.height || window.innerHeight)}px`);
-  optionsDialog.style.setProperty("--editor-viewport-top", `${Math.max(0, viewport?.offsetTop || 0)}px`);
-}
-function scheduleTaskEditorViewport() {
-  if (!optionsDialog.open || editorViewportFrame !== null) return;
-  editorViewportFrame = requestAnimationFrame(() => { editorViewportFrame = null; fitTaskEditorViewport(); });
-}
-window.addEventListener("resize", scheduleTaskEditorViewport);
-window.visualViewport?.addEventListener("resize", scheduleTaskEditorViewport);
-window.visualViewport?.addEventListener("scroll", scheduleTaskEditorViewport);
-const optionsActions = document.querySelector("#options-actions");
-const optionsActionsTrigger = optionsActions.querySelector("summary");
-const optionsActionsPanel = document.querySelector("#options-actions-panel");
-
-function closeOptionsActions(restoreFocus = false) {
-  if (!optionsActions.open) return;
-  if (restoreFocus) optionsActionsTrigger.focus({ preventScroll: true });
-  optionsActionsPanel.inert = true;
-  optionsActions.open = false;
-}
-
-optionsActions.addEventListener("toggle", () => { optionsActionsPanel.inert = !optionsActions.open; });
-optionsDialog.addEventListener("keydown", event => {
-  if (event.key === "Escape" && optionsActions.open) {
-    event.preventDefault(); event.stopPropagation(); closeOptionsActions(true);
-  }
-});
-optionsActions.addEventListener("click", event => { if (event.target.closest("button")) closeOptionsActions(true); });
-optionsDialog.addEventListener("pointerdown", event => { if (!optionsActions.contains(event.target)) closeOptionsActions(); });
-optionsDialog.addEventListener("close", () => closeOptionsActions());
-optionsForm.addEventListener('invalid', event => {
-  const details = event.target.closest('details');
-  if (details) {
-    details.open = true;
-    event.target.closest('details > [inert]')?.removeAttribute('inert');
-  }
-}, true);
-let optionsTaskId = null, optionsExpected = null, optionsChecklist = [];
-let optionsTaskSnapshot = null;
-let optionsCompleted = false;
-const optionsProject = document.querySelector("#options-project");
-const optionsNewProject = document.querySelector("#options-new-project");
-function updateOptionsNewProject() {
-  const creating = optionsProject.value === "new";
-  optionsNewProject.setCustomValidity("");
-  document.querySelector("#options-new-project-row").hidden = !creating;
-  optionsNewProject.disabled = !creating;
-  optionsNewProject.required = creating;
-}
-optionsProject.addEventListener("change", updateOptionsNewProject);
-optionsNewProject.addEventListener("input", () => optionsNewProject.setCustomValidity(""));
-function createTaskOptionsButton(task) {
-  const button = document.createElement("button");
-  button.type = "button"; button.className = "task-open";
-  button.textContent = task.title; button.dataset.taskId = task.id;
-  const type = { lecture: "Vorlesung", tutorial: "Tutorium" }[task.taskType];
-  if (type) {
-    const badge = document.createElement("small"); badge.className = "task-type"; badge.textContent = type;
-    button.prepend(badge, " ");
-  }
-  if (task.repeatRule) button.title = "Wiederkehrend · " + (task.repeatRule.total === null ? "unbegrenzt" : `${task.repeatRule.index + 1} von ${task.repeatRule.total}`);
-  button.setAttribute("aria-haspopup", "dialog");
-  button.addEventListener("click", () => openTaskOptions(task.id));
-  return button;
-}
-function bindTaskOptionsRow(row, task) {
-  row.addEventListener("click", event => {
-    if (!event.target.closest("button, input, label, a, select, textarea")) openTaskOptions(task.id);
-  });
-}
-function openTaskOptions(id) {
-  if (!tasksLoaded || savingTask || fileBusy || trackerDraftPending()) return;
-  const task = fileDocument ? fileDocument.tasks.find(t => t.id === id) : tasks.find(t => t.id === id);
-  if (!task || task.deletedAt) return;
-  if (!taskDetails.valid(task)) {
-    showFileError(new Error("Diese Aufgabe enthält noch nicht unterstützte Anmerkungen oder Unteraufgaben. Die Daten bleiben erhalten.")); return;
-  }
-  optionsTaskId = id; optionsExpected = taskDetails.values(task);
-  document.querySelector('#options-more').open = false;
-  document.querySelector("#options-type").value = optionsExpected.taskType;
-  fillRepeatControls("options", optionsExpected.repeatRule);
-  optionsExpected.completed = taskCompletion.isDone(task);
-  document.querySelector("#options-status").value = optionsExpected.completed ? "done" : "open";
-  if (fileDocument) optionsExpected.projectId = task.projectId || "";
-  else optionsExpected.project = task.project || "";
-  const projects = projectMenuEntries(tasks, fileDocument).filter(([key]) => key !== "name:");
-  optionsProject.replaceChildren(new Option("Ohne Projekt", ""),
-    ...projects.map(([key, name]) => new Option(name, key)), new Option("Neues Projekt …", "new"));
-  optionsProject.value = task.projectId || task.project ? projectKey(task) : "";
-  optionsNewProject.value = "";
-  updateOptionsNewProject();
-  optionsTaskSnapshot = JSON.stringify(task);
-  optionsChecklist = structuredClone(optionsExpected.checklist);
-  optionsCompleted = task.completed || task.status === "done";
-  document.querySelector("#options-progress-mode").value = optionsExpected.progressMode;
-  document.querySelector("#options-progress").value = optionsExpected.progress;
-  const title = document.querySelector("#options-title");
-  title.maxLength = fileDocument ? 1000 : 300;
-  title.value = optionsExpected.title; title.setCustomValidity("");
-  document.querySelector("#options-planned").value = optionsExpected.plannedDate;
-  document.querySelector("#options-due").value = optionsExpected.dueDate;
-  document.querySelector("#options-notes").value = optionsExpected.description;
-  document.querySelector("#options-error").hidden = true;
-  document.querySelector("#options-storage-note").textContent = editingStorageMessage();
-  document.querySelector("#options-timer").textContent = optionsCompleted ? "Speichern & Zeiten ansehen" : "Speichern & Zeit erfassen";
-  renderOptionsChecklist();
-  fitTaskEditorViewport();
-  if (!optionsDialog.open) optionsDialog.showModal();
-  beginEditor("options");
-  if (window.matchMedia("(pointer: coarse)").matches) {
-    const heading = document.querySelector("#task-options-title"); heading.tabIndex = -1; heading.focus({ preventScroll: true });
-  } else title.focus();
-  optionsDialog.querySelector('.editor-content').scrollTop = 0;
-}
-function renderOptionsChecklist() {
-  const rows = optionsChecklist.map((item, index) => {
-    const row = document.createElement("li"); row.className = "options-subtask";
-    row.classList.toggle("is-done", item.done);
-    const done = document.createElement("input"); done.type = "checkbox"; done.checked = item.done;
-    done.setAttribute("aria-label", "Unteraufgabe " + (index + 1) + " erledigt");
-    done.addEventListener("change", () => { item.done = done.checked; row.classList.toggle("is-done", item.done); updateOptionsProgress(); });
-    const text = document.createElement("input"); text.type = "text"; text.value = item.text;
-    text.required = true; text.maxLength = 2000; text.placeholder = "Was ist zu tun?";
-    text.setAttribute("aria-label", "Unteraufgabe " + (index + 1));
-    text.addEventListener("input", () => { item.text = text.value; text.setCustomValidity(""); });
-    const remove = document.createElement("button"); remove.type = "button"; remove.className = "icon-button";
-    remove.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
-    remove.setAttribute("aria-label", "Unteraufgabe " + (index + 1) + " entfernen");
-    remove.addEventListener("click", () => {
-      optionsChecklist.splice(index, 1); renderOptionsChecklist();
-      const next = document.querySelectorAll("#options-subtasks input[type=text]")[Math.min(index, optionsChecklist.length - 1)];
-      (next || document.querySelector("#options-add-subtask")).focus();
-    });
-    row.append(done, text, remove); return row;
-  });
-  document.querySelector("#options-subtasks").replaceChildren(...rows);
-  updateOptionsProgress();
-  document.querySelector("#options-add-subtask").disabled = optionsChecklist.length >= 1000;
-}
-function closeTaskOptions() { if (!savingTask) requestEditorClose("options"); }
-document.querySelector("#options-close").addEventListener("click", closeTaskOptions);
-document.querySelector("#options-cancel").addEventListener("click", closeTaskOptions);
-optionsDialog.addEventListener("cancel", e => { e.preventDefault(); closeTaskOptions(); });
-document.querySelector("#options-title").addEventListener("input", e => e.target.setCustomValidity(""));
-document.querySelector("#options-status").addEventListener("change", event => {
-  optionsCompleted = event.target.value === "done";
-  document.querySelector("#options-timer").textContent = optionsCompleted ? "Speichern & Zeiten ansehen" : "Speichern & Zeit erfassen";
-  updateOptionsProgress();
-});
-document.querySelector("#options-add-subtask").addEventListener("click", () => {
-  if (optionsChecklist.length >= 1000) return;
-  optionsChecklist.push({ id: crypto.randomUUID(), text: "", done: false }); renderOptionsChecklist();
-  document.querySelectorAll("#options-subtasks input[type=text]").item(optionsChecklist.length - 1).focus();
-});
-async function saveTaskOptions(openTimer = false) {
-  if (editorSessions.get("options")?.pending) return;
-  if (savingTask || fileBusy || trackerDraftPending()) return;
-  const title = document.querySelector("#options-title");
-  title.setCustomValidity(title.value.trim() ? "" : "Bitte einen Titel eingeben.");
-  optionsNewProject.setCustomValidity(optionsProject.value === "new" && !optionsNewProject.value.trim()
-    ? "Bitte einen Projektnamen eingeben." : "");
-  document.querySelectorAll("#options-subtasks input[type=text]").forEach(input => input.setCustomValidity(input.value.trim() ? "" : "Bitte eine Unteraufgabe eingeben oder die leere Zeile entfernen."));
-  if (!optionsForm.reportValidity()) return;
-  const details = { completed: document.querySelector("#options-status").value === "done", title: title.value.trim(), dueDate: document.querySelector("#options-due").value,
-    plannedDate: document.querySelector("#options-planned").value, description: document.querySelector("#options-notes").value,
-    checklist: optionsChecklist.map(item => ({ ...item, text: item.text.trim() })),
-    progress: Number(document.querySelector("#options-progress").value), progressMode: document.querySelector("#options-progress-mode").value };
-  const project = optionsProject.value;
-  if (project === "new") details.project = optionsNewProject.value.trim();
-  else if (fileDocument) details.projectId = project.slice(3);
-  else details.project = project.slice(5);
-  const errorOutput = document.querySelector("#options-error"); errorOutput.hidden = true;
-  try {
-    details.taskType = document.querySelector("#options-type").value;
-    details.repeatRule = readRepeatControls("options", optionsExpected.repeatRule);
-  } catch (error) { errorOutput.textContent = error.message; errorOutput.hidden = false; return; }
-  savingTask = true; updateFileStatus();
-  const controls = [...optionsForm.querySelectorAll("button, input, textarea, select")];
-  controls.forEach(control => { control.disabled = true; });
-  let saved = false;
-  try {
-    if (fileDocument) {
-      const next = trackerFiles.updateDetails(fileDocument, optionsTaskId, optionsExpected, details);
-      await saveWorkingDraft(next);
-      if (completionUndo?.document === fileDocument) completionUndo.document = next;
-      fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
-    } else {
-      await taskStorage.updateDetails(optionsTaskId, optionsExpected, details, currentSemester());
-      tasks = await taskStorage.load();
-    }
-    updateProjectOptions();
-    refreshHomeTasks(); finishEditor("options"); optionsDialog.close(); saved = true;
-  } catch (error) {
-    errorOutput.textContent = error.message || "Speichern fehlgeschlagen. Deine Eingaben bleiben erhalten."; errorOutput.hidden = false;
-  } finally {
-    savingTask = false; controls.forEach(control => { control.disabled = false; });
-    updateOptionsNewProject();
-    updateOptionsProgress();
-    updateRepeatControls("options");
-    document.querySelector("#options-add-subtask").disabled = optionsChecklist.length >= 1000;
-    updateFileStatus();
-  }
-  if (saved && openTimer) { selectedTimeTask = optionsTaskId; renderTimePanel(); openTimeControls(); }
-  else if (saved) [...document.querySelectorAll(".task-open")].find(button => button.dataset.taskId === optionsTaskId && button.getClientRects().length)?.focus({ preventScroll: true });
-}
-optionsForm.addEventListener("submit", event => { event.preventDefault(); saveTaskOptions(); });
-document.querySelector("#options-timer").addEventListener("click", () => saveTaskOptions(true));
-
-document.querySelector("#options-delete").addEventListener("click", async () => {
-  if (!optionsDialog.open || !canChangeFile() || trackerDraftPending()) return;
-  const id = optionsTaskId;
-  const discardWarning = editorDirty("options") ? " Ungespeicherte Eingaben in diesem Formular werden dabei verworfen. Bereits gespeicherte Inhalte bleiben erhalten." : " Anmerkungen, Unteraufgaben und erfasste Zeiten bleiben erhalten.";
-  if (!window.confirm(`„${optionsExpected.title}“ in den Papierkorb verschieben?` + discardWarning)) return;
-  const errorOutput = document.querySelector("#options-error");
-  errorOutput.hidden = true;
-  const controls = [...optionsForm.querySelectorAll("button, input, textarea, select")];
-  const previousDisabled = controls.map(control => control.disabled);
-  controls.forEach(control => { control.disabled = true; });
-  savingTask = true;
-  updateFileStatus();
-  try {
-    if (fileDocument) {
-      const next = trackerFiles.deleteTask(fileDocument, id, optionsTaskSnapshot);
-      await saveWorkingDraft(next);
-      if (completionUndo?.document === fileDocument) completionUndo.document = next;
-      fileDocument = next;
-      tasks = trackerFiles.toTasks(next);
-      fileDirty = true;
-      fileMessage = "";
-    } else {
-      const saved = await taskStorage.deleteTask(id, optionsTaskSnapshot);
-      tasks = tasks.map(task => task.id === id ? saved : task);
-    }
-    if (completionUndo?.id === id) {
-      completionUndo = null;
-      document.querySelector("#completion-feedback").hidden = true;
-    }
-    updateProjectOptions();
-    refreshHomeTasks();
-    finishEditor("options"); optionsDialog.close();
-  } catch (error) {
-    errorOutput.textContent = error.message || "Die Aufgabe konnte nicht gelöscht werden.";
-    errorOutput.hidden = false;
+    return true;
   } finally {
     savingTask = false;
-    controls.forEach((control, index) => { control.disabled = previousDisabled[index]; });
     updateFileStatus();
+    if (activeView === "today") refreshHomeTasks();
   }
-});
-
-
-function createTaskCardExtras(task) {
-  const fragment = document.createDocumentFragment();
-  const raw = fileDocument ? fileDocument.tasks.find(item => item.id === task.id) : task;
-  if (!raw || !taskDetails.valid(raw) || !Array.isArray(task.checklist) || !task.checklist.length) return createTaskProgress(task);
-  const sourceDocument = fileDocument;
-  const expected = { ...taskDetails.values(raw), completed: task.completed };
-  if (sourceDocument) expected.projectId = raw.projectId || ""; else expected.project = raw.project || "";
-  const expansionKey = JSON.stringify([activeView, sourceDocument?.id || sourceDocument?.name || "browser", task.id]);
-  const details = document.createElement("details"); details.className = "quick-subtasks"; details.dataset.taskId = task.id;
-  details.open = quickSubtaskExpansion.has(expansionKey);
-  details.addEventListener("toggle", () => {
-    if (!details.isConnected) return;
-    if (details.open) quickSubtaskExpansion.add(expansionKey); else quickSubtaskExpansion.delete(expansionKey);
-  });
-  details.addEventListener("click", event => event.stopPropagation());
-  details.addEventListener("pointerdown", () => { quickSubtaskTouchUntil = Date.now() + 600; });
-  const summary = document.createElement("summary");
-  const summaryLabel = document.createElement("span"); summaryLabel.className = "quick-subtask-label";
-  const percentage = document.createElement("span"); percentage.className = "quick-subtask-percentage";
-  const progress = document.createElement("progress"); progress.className = "quick-subtask-progress"; progress.max = 100;
-  progress.setAttribute("aria-label", "Unteraufgaben-Fortschritt von „" + task.title + "“");
-  const updateSummary = count => {
-    const value = Math.round(count / task.checklist.length * 100);
-    summaryLabel.textContent = `Unteraufgaben ${count}/${task.checklist.length}`;
-    percentage.textContent = " " + value + " %"; progress.value = value;
-  };
-  updateSummary(task.checklist.filter(item => item.done).length);
-  summary.append(summaryLabel, percentage, progress);
-  details.append(summary);
-  const list = document.createElement("ul"); list.className = "quick-subtask-list";
-  for (const item of task.checklist) {
-    const row = document.createElement("li"), label = document.createElement("label"), checkbox = document.createElement("input");
-    checkbox.type = "checkbox"; checkbox.className = "quick-subtask-check"; checkbox.checked = item.done;
-    checkbox.dataset.taskId = task.id; checkbox.dataset.subtaskId = item.id;
-    checkbox.disabled = task.completed || (savingTask && !quickSubtaskSaving) || fileBusy || trackerDraftPending();
-    checkbox.addEventListener("change", () => {
-      updateSummary(list.querySelectorAll("input:checked").length);
-      saveQuickSubtask(task.id, item.id, checkbox.checked, expected, sourceDocument);
-    });
-    const text = document.createElement("span"); text.textContent = item.text;
-    label.append(checkbox, text); row.append(label); list.append(row);
-  }
-  const edit = document.createElement("button"); edit.type = "button"; edit.className = "quick-subtask-edit";
-  edit.textContent = "Bearbeiten / hinzufügen";
-  edit.disabled = savingTask || fileBusy || trackerDraftPending();
-  edit.addEventListener("click", () => {
-    openTaskOptions(task.id);
-    if (optionsDialog.open) document.querySelector("#options-add-subtask").focus();
-  });
-  const content = document.createElement("div");
-  content.append(list, edit);
-  details.append(content); fragment.append(details); return fragment;
 }
-async function saveQuickSubtask(id, subtaskId, done, expected, sourceDocument) {
+views.timer.init();
+async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
   if (!tasksLoaded || (savingTask && !quickSubtaskSaving) || fileBusy || trackerDraftPending()) { refreshHomeTasks(); return; }
-  quickSubtaskQueue.push({ id, subtaskId, done, expected, sourceDocument });
+  quickSubtaskQueue.push({ id, subtaskId, done, expected, sourceRevision });
   if (quickSubtaskSaving) return;
   quickSubtaskSaving = true;
   savingTask = true; updateFileStatus();
@@ -2866,8 +3605,8 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceDocument) {
     const { id, subtaskId, done } = change;
     const revision = quickSubtaskRevisions.get(change.expected);
     const expected = revision?.expected || change.expected;
-    const sourceDocument = revision ? revision.document : change.sourceDocument;
-    if (sourceDocument !== fileDocument) throw new Error("Der geöffnete Tracker wurde inzwischen gewechselt.");
+    const sourceRevision = revision ? revision.sourceRevision : change.sourceRevision;
+    if (sourceRevision !== documentRevision()) throw new Error("Der geöffnete Tracker wurde inzwischen gewechselt.");
     if (expected.completed) throw new Error("Bitte die Aufgabe zuerst wieder öffnen.");
     const details = taskDetails.values(expected);
     const item = details.checklist.find(item => item.id === subtaskId);
@@ -2883,7 +3622,7 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceDocument) {
       tasks = await taskStorage.load();
     }
     const raw = fileDocument ? fileDocument.tasks.find(item => item.id === id) : tasks.find(item => item.id === id);
-    quickSubtaskRevisions.set(change.expected, { document: fileDocument, expected: { ...expected, ...taskDetails.values(raw) } });
+    quickSubtaskRevisions.set(change.expected, { sourceRevision: documentRevision(), expected: { ...expected, ...taskDetails.values(raw) } });
     }
   } catch (error) { quickSubtaskQueue.length = 0; showFileError(error); }
   finally {
@@ -2891,43 +3630,6 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceDocument) {
     [...document.querySelectorAll(".quick-subtask-check")].find(input => input.dataset.taskId === id && input.dataset.subtaskId === subtaskId)?.focus({ preventScroll: true });
   }
 }
-
-function createProjectProgress(key, name) {
-  const projectTasks = tasks.filter(task => !task.deletedAt && projectKey(task) === key);
-  const value = taskProgress.aggregate(projectTasks);
-  const group = document.createElement("span"); group.className = "project-progress"; group.dataset.projectKey = key;
-  group.title = `Gesamtfortschritt · ${name || "Ohne Projekt"}: ${value} % · Alle ${projectTasks.length} Aufgaben, unabhängig von Filtern. Jede Aufgabe zählt gleich viel.`;
-  const label = document.createElement("span"); label.textContent = value + " %";
-  const bar = document.createElement("progress"); bar.max = 100; bar.value = value;
-  bar.setAttribute("aria-label", "Gesamtfortschritt von „" + (name || "Ohne Projekt") + "“");
-  group.append(label, bar); return group;
-}
-function createTaskProgress(task, { detailed = false } = {}) {
-  const value = taskProgress.value(task), mode = taskProgress.mode(task);
-  const group = document.createElement("div"); group.className = "task-progress";
-  const label = document.createElement("span"); label.className = "task-progress-label";
-  const list = Array.isArray(task.checklist) ? task.checklist : [];
-  const steps = list.length > 0;
-  if (!detailed && (task.completed || task.status === 'done' || (!steps && value === 0))) return document.createDocumentFragment();
-  label.textContent = steps ? list.filter(item => item?.done === true).length + '/' + list.length + ' Schritte · ' + value + ' %' : value + ' %';
-  if (!detailed && (steps || value === 100)) { group.classList.add('is-text-only'); group.append(label); return group; }
-  const bar = document.createElement("progress"); bar.max = 100; bar.value = value;
-  bar.setAttribute("aria-label", "Fortschritt von „" + task.title + "“");
-  group.append(label, bar); return group;
-}
-function updateOptionsProgress() {
-  const modeSelect = document.querySelector("#options-progress-mode");
-  modeSelect.disabled = optionsChecklist.length > 0;
-  if (optionsChecklist.length) modeSelect.value = "checklist";
-  const mode = modeSelect.value;
-  const input = document.querySelector("#options-progress");
-  input.disabled = mode === "checklist";
-  const task = { title: document.querySelector("#options-title").value || "Aufgabe", completed: optionsCompleted,
-    progressMode: mode, progress: Number(input.value), checklist: optionsChecklist };
-  document.querySelector("#options-progress-preview").replaceChildren(createTaskProgress(task, { detailed: true }));
-}
-document.querySelector("#options-progress-mode").addEventListener("change", updateOptionsProgress);
-document.querySelector("#options-progress").addEventListener("input", updateOptionsProgress);
 
 const piKeyInput = document.querySelector("#pi-key");
 const piAddressInput = document.querySelector("#pi-address");
@@ -2957,6 +3659,7 @@ function piConnectionFromInputs() {
 function setPiConnectionMessage(message) {
   piConnectionMessage = message;
   document.querySelector("#pi-connection-status").textContent = message || (piRevision && piConnection ? "Verbunden: " + new URL(piConnection.endpoint).origin : "Noch kein gemeinsamer Pi-Tracker geöffnet.");
+  if (piRevision) document.querySelector(".sync-status").classList.toggle("has-warning", !!message || piSaveBlockedRevision === piRevision);
   if (piRevision) document.querySelector("#sync-status-text").textContent = piSaveBlockedRevision === piRevision ? "Pi-Synchronisierung angehalten" : message ? "Pi-Verbindung unterbrochen" : "Pi-Tracker geöffnet";
 }
 
@@ -3016,8 +3719,8 @@ function schedulePiSave() {
 let piPollBusy = false;
 let piPollRetryAt = 0;
 function canApplyPiUpdate() {
-  return piRevision && !fileDirty && !pendingFileDraft && !weekTaskDrag && canChangeFile() &&
-    !taskDialog.open && !optionsDialog.open && !semesterDialog.open && !document.querySelector(".project-menu-row.is-dragging") && !document.hidden;
+  return piRevision && !fileDirty && !pendingFileDraft && !views.week.isDragging() && canChangeFile() &&
+    !views.editor.isOpen() && !semesterDialog.open && !views.home.isProjectDragging() && !views.today.isDragging() && !document.hidden;
 }
 
 async function pollPiChanges() {
@@ -3087,7 +3790,7 @@ function syncConflictValue(value, path, document) {
   if (["timeTracking", "freeTimeTracking"].includes(path.at(-1)) && taskTime.valid(value)) {
     const phase = value.mode === "standard" ? "Standard-Timer" : "Pomodoro · " + ({ focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[value.phase]);
     return phase + "\n" + (value.startedAt === null ? "Angehalten" : "Läuft seit " + new Date(value.startedAt).toLocaleString("de-DE")) +
-      "\nGespeicherte Arbeitszeit: " + timeClock(value.totalMs) + "\nBisherige Zeit dieser Phase: " + timeClock(value.elapsedMs) +
+      "\nGespeicherte Arbeitszeit: " + views.timer.formatTime(value.totalMs) + "\nBisherige Zeit dieser Phase: " + views.timer.formatTime(value.elapsedMs) +
       "\nZeiteinträge: " + value.entries.length + "\nAbgeschlossene Fokusphasen: " + value.rounds;
   }
   if (typeof value === "boolean") return value ? "Ja" : "Nein";
@@ -3246,101 +3949,6 @@ document.querySelector("#pi-save").addEventListener("click", () => savePiTracker
 setInterval(pollPiChanges, 500);
 document.addEventListener("visibilitychange", pollPiChanges);
 // Editor drafts are local input snapshots, never replacements for tracker documents.
-const editorSessions = new Map();
-let closingEditor = null;
-function editorElements(prefix) {
-  return { form: document.querySelector(prefix === "options" ? "#task-options-form" : "#task-form"), dialog: document.querySelector(prefix === "options" ? "#task-options" : "#task-dialog"), notice: document.querySelector(`#${prefix}-editor-draft`) };
-}
-function editorInput(prefix) {
-  const { form } = editorElements(prefix);
-  return { controls: [...form.querySelectorAll("input[id], select[id], textarea[id]")].map(input => ({ id: input.id, value: input.value, checked: input.checked, label: input.tagName === "SELECT" ? input.selectedOptions[0]?.textContent : undefined })),
-    ...(prefix === "options" ? { checklist: structuredClone(optionsChecklist) } : {}) };
-}
-function editorDirty(prefix) {
-  const session = editorSessions.get(prefix);
-  return !!session && editorElements(prefix).dialog.open && !trackerMerge.equal(editorInput(prefix), session.initial);
-}
-function persistEditor(prefix) {
-  const session = editorSessions.get(prefix);
-  if (!session || session.pending || !editorElements(prefix).dialog.open) return true;
-  try {
-    if (localStorage.getItem(session.key) !== session.stored) throw new Error("Concurrent draft");
-    if (!editorDirty(prefix)) { localStorage.removeItem(session.key); session.stored = null; return true; }
-    const text = JSON.stringify({ version: 1, input: editorInput(prefix), expected: session.expected });
-    localStorage.setItem(session.key, text); session.stored = text;
-    return true;
-  } catch {
-    const notice = editorElements(prefix).notice; notice.hidden = false;
-    notice.textContent = "Der Entwurf konnte nicht gesichert werden oder wurde in einem anderen Fenster geändert. Deine Eingaben bleiben hier. Bitte speichere die Aufgabe, bevor du diese Seite verlässt.";
-    return false;
-  }
-}
-function finishEditor(prefix) {
-  const session = editorSessions.get(prefix);
-  if (session) { try { if (localStorage.getItem(session.key) === session.stored) localStorage.removeItem(session.key); } catch {} }
-  editorSessions.delete(prefix);
-}
-function lockEditorDraft(prefix, locked) {
-  const session = editorSessions.get(prefix), { form, notice } = editorElements(prefix);
-  if (locked) {
-    session.locked = [...form.querySelectorAll("input, select, textarea, button")].filter(c => !notice.contains(c) && !["options-close", "options-cancel", "close-task", "cancel-task"].includes(c.id)).map(c => [c, c.disabled]);
-    session.locked.forEach(([c]) => { c.disabled = true; });
-  } else { session.locked?.forEach(([c, disabled]) => { c.disabled = disabled; }); session.locked = null; }
-}
-function beginEditor(prefix) {
-  const { notice } = editorElements(prefix);
-  const source = fileDocument ? ["file", fileDocument.id || fileName] : ["browser"];
-  const key = "tasktracker-editor-v1:" + JSON.stringify([...source, prefix, prefix === "options" ? optionsTaskId : "new"]);
-  const session = { key, initial: editorInput(prefix), expected: prefix === "options" ? structuredClone(optionsExpected) : null, pending: false, stored: null };
-  editorSessions.set(prefix, session); notice.hidden = true; notice.replaceChildren();
-  let saved;
-  try { session.stored = localStorage.getItem(key); saved = JSON.parse(session.stored); } catch { return; }
-  if (!saved || saved.version !== 1 || !Array.isArray(saved.input?.controls) || prefix === "options" && (!Array.isArray(saved.input.checklist) || !taskDetails.valid({ checklist: saved.input.checklist }))) return;
-  session.pending = true;
-  notice.hidden = false;
-  const message = document.createElement("p"); message.textContent = "Für diese Aufgabe liegt ein Bearbeitungsentwurf vor. Er wurde noch nicht in die Aufgabe übernommen.";
-  const restore = document.createElement("button"); restore.type = "button"; restore.className = "button"; restore.textContent = "Entwurf laden";
-  const discard = document.createElement("button"); discard.type = "button"; discard.className = "button"; discard.textContent = "Entwurf verwerfen";
-  restore.addEventListener("click", () => {
-    if (!trackerMerge.equal(session.expected, saved.expected) && !window.confirm("Die Aufgabe wurde seit diesem Entwurf geändert. Beim Laden werden die Felder im Formular durch deine früheren Eingaben ersetzt. Prüfe insbesondere Projekt, Termine und Notizen vor dem Speichern. Entwurf trotzdem laden?")) return;
-    lockEditorDraft(prefix, false);
-    for (const value of saved.input.controls) {
-      if (!value || typeof value.id !== "string") continue;
-      const input = document.getElementById(value.id);
-      if (!input || !editorElements(prefix).form.contains(input) || typeof value.value !== "string") continue;
-      if (input.tagName === "SELECT" && ![...input.options].some(o => o.value === value.value)) input.add(new Option(value.label || value.value, value.value));
-      input.value = value.value; if (typeof value.checked === "boolean") input.checked = value.checked;
-    }
-    if (prefix === "options") {
-      optionsChecklist = structuredClone(saved.input.checklist); optionsCompleted = document.querySelector("#options-status").value === "done";
-      renderOptionsChecklist(); updateOptionsNewProject();
-    }
-    if (prefix === "task") updateTaskNewProject();
-    updateRepeatControls(prefix); session.pending = false; notice.hidden = true; persistEditor(prefix);
-  });
-  discard.addEventListener("click", () => { try { if (localStorage.getItem(key) !== session.stored) throw new Error(); localStorage.removeItem(key); session.stored = null; session.pending = false; lockEditorDraft(prefix, false); notice.hidden = true; } catch { message.textContent = "Entwurf wurde in einem anderen Fenster geändert oder konnte nicht entfernt werden. Bitte erneut öffnen."; } });
-  notice.append(message, restore, discard);
-  lockEditorDraft(prefix, true);
-}
-function requestEditorClose(prefix) {
-  if (!editorDirty(prefix)) { lockEditorDraft(prefix, false); editorElements(prefix).dialog.close(); editorSessions.delete(prefix); return; }
-  persistEditor(prefix); closingEditor = prefix; document.querySelector("#editor-close-dialog").showModal();
-}
-for (const prefix of ["task", "options"]) {
-  const { form } = editorElements(prefix);
-  for (const type of ["input", "change", "click"]) form.addEventListener(type, () => { setTimeout(() => persistEditor(prefix), 0); });
-}
-document.querySelector("#editor-continue").addEventListener("click", () => document.querySelector("#editor-close-dialog").close());
-document.querySelector("#editor-discard").addEventListener("click", () => {
-  if (!closingEditor) return;
-  finishEditor(closingEditor); editorElements(closingEditor).dialog.close(); document.querySelector("#editor-close-dialog").close();
-});
-document.querySelector("#editor-keep").addEventListener("click", () => {
-  if (!closingEditor || !persistEditor(closingEditor)) return;
-  editorElements(closingEditor).dialog.close(); editorSessions.delete(closingEditor); document.querySelector("#editor-close-dialog").close();
-});
-window.addEventListener("beforeunload", () => { persistEditor("task"); persistEditor("options"); });
-
 function driveScope(fileId, accountId = trackerDrive.session?.accountId) {
   if (!trackerDrive.config || !accountId) throw new Error('Bitte zuerst mit Google verbinden.');
   return trackerDrive.config.clientId + '|' + accountId + '|' + fileId;
@@ -3358,7 +3966,7 @@ function driveError(error) {
 }
 function updateDriveUI() {
   const configured = !!trackerDrive.config, signedIn = !!trackerDrive.session;
-  const busy = driveBusy || fileBusy || savingTask || (timeControlsReady && timeBusy);
+  const busy = driveBusy || fileBusy || savingTask;
   document.querySelector('#drive-login').hidden = !configured;
   document.querySelector('#drive-login').textContent = !trackerDrive.ready ? 'Google-Anmeldung laden' : signedIn ? 'Google-Verbindung erneuern' : 'Mit Google verbinden';
   document.querySelector('#drive-disconnect').hidden = !signedIn && !driveLink;
@@ -3414,8 +4022,8 @@ async function restoreDriveTracker() {
   } catch (error) { driveReady = true; driveError(error); return false; }
 }
 function canApplyDrive() {
-  return Date.now() >= quickSubtaskTouchUntil && !quickSubtaskSaving && !weekTaskDrag && !!driveLink && trackerDrive.session?.accountId === driveLink.accountId && trackerDrive.config?.clientId === driveLink.clientId &&
-    canChangeFile() && !taskDialog.open && !optionsDialog.open && !semesterDialog.open && !syncConflictDialog.open && !document.querySelector('.project-menu-row.is-dragging');
+  return !views.home.checklistRefreshDelay() && !quickSubtaskSaving && !views.week.isDragging() && !!driveLink && trackerDrive.session?.accountId === driveLink.accountId && trackerDrive.config?.clientId === driveLink.clientId &&
+    canChangeFile() && !views.editor.isOpen() && !semesterDialog.open && !syncConflictDialog.open && !views.home.isProjectDragging() && !views.today.isDragging();
 }
 async function rememberDriveUpload(link, snapshot) {
   // A verified upload can finish after a newer local save. Preserve that save,
@@ -3530,8 +4138,8 @@ document.querySelector('.brand').addEventListener('click', event => {
   // Modified clicks retain normal link/new-tab behavior.
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  if (logoRefreshPending || driveBusy || !tasksLoaded || fileBusy || savingTask || (timeControlsReady && timeBusy)) return;
-  if (!persistEditor("task") || !persistEditor("options")) {
+  if (logoRefreshPending || driveBusy || !tasksLoaded || fileBusy || savingTask) return;
+  if (!views.editor.persistDrafts()) {
     showFileError(new Error("Die Formulareingaben konnten nicht gesichert werden. Bitte zuerst speichern oder verwerfen."));
     return;
   }
@@ -3577,7 +4185,7 @@ async function showBrowserAfterDrive() {
   const [localTasks, freeTime, order, styles] = await Promise.all([taskStorage.load(), taskStorage.loadFreeTime(), taskStorage.loadProjectOrder(), taskStorage.loadProjectStyles()]);
   fileDocument = null; fileHandle = null; fileBaseline = null; fileName = ''; fileDirty = false;
   tasks = localTasks; browserFreeTime = freeTime; browserProjectOrder = order; browserProjectStyles = styles;
-  selectedProjectKey = ''; updateProjectOptions(); refreshHomeTasks();
+  views.home.clearProjectFilter(); updateProjectOptions(); refreshHomeTasks();
 }
 document.querySelector('#drive-disconnect').addEventListener('click', () => driveAction(async () => {
   if (driveLink) await showBrowserAfterDrive();
@@ -3587,4 +4195,5 @@ setInterval(() => { if (driveLink && !document.hidden && Date.now() >= driveNext
 window.addEventListener('online', () => { prepareRememberedDriveLogin(); driveNextSync = 0; syncDriveTracker(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { driveNextSync = 0; syncDriveTracker(); } });
 
+views.editor.init();
 loadTasks();

@@ -231,7 +231,7 @@ const taskRepeat = {
       return key(date);
     };
     return { id: `${rule.seriesId}:${rule.index + 1}`, title: task.title, taskType: task.taskType || "task",
-      project: task.project || "", projectId: task.projectId || "", plannedDate: shift(planned), dueDate: shift(due),
+      ...taskEstimate(task), project: task.project || "", projectId: task.projectId || "", plannedDate: shift(planned), dueDate: shift(due),
       description: task.description || "", checklist: (task.checklist || []).map(item => ({ ...structuredClone(item), done: false })),
       progress: 0, progressMode: taskProgress.mode(task), completed: false, createdAt: task.completedAt || task.createdAt || new Date().toISOString(),
       repeatRule: { ...structuredClone(rule), index: rule.index + 1 } };
@@ -256,8 +256,13 @@ const taskRepeat = {
   }
 };
 
+// Preserve unsupported legacy estimates verbatim when editing other fields.
+function taskEstimate(task) {
+  return Number.isSafeInteger(task.estimate) && task.estimate >= 0 ? { estimate: task.estimate } : {};
+}
+
 const taskDetails = {
-  values(t) { return { title: t.title, taskType: t.taskType ?? "task", repeatRule: structuredClone(t.repeatRule ?? null), dueDate: t.dueDate ?? t.due ?? "", plannedDate: t.plannedDate ?? t.planned ?? "", description: t.description ?? "", checklist: structuredClone(t.checklist ?? []), progress: t.progress ?? 0, progressMode: taskProgress.mode(t) }; },
+  values(t) { return { ...taskEstimate(t), title: t.title, taskType: t.taskType ?? "task", repeatRule: structuredClone(t.repeatRule ?? null), dueDate: t.dueDate ?? t.due ?? "", plannedDate: t.plannedDate ?? t.planned ?? "", description: t.description ?? "", checklist: structuredClone(t.checklist ?? []), progress: t.progress ?? 0, progressMode: taskProgress.mode(t) }; },
   valid(t) {
     return (t.taskType === undefined || ["task", "lecture", "tutorial"].includes(t.taskType)) && taskRepeat.valid(t.repeatRule) &&
       taskProgress.valid(t) && (t.description === undefined || (typeof t.description === "string" && t.description.length <= 100000)) &&
@@ -631,7 +636,7 @@ const trackerFiles = (() => {
 
   function toTasks(doc) {
     const labels = projectLabels(doc);
-    return doc.tasks.map(task => ({ id: task.id, title: task.title, taskType: task.taskType || "task", repeatRule: structuredClone(task.repeatRule ?? null),
+    return doc.tasks.map(task => ({ ...taskEstimate(task), id: task.id, title: task.title, taskType: task.taskType || "task", repeatRule: structuredClone(task.repeatRule ?? null),
       ...(task.repeatNextId === undefined ? {} : { repeatNextId: task.repeatNextId }), dueDate: task.due || "",
       plannedDate: task.planned || "", completed: task.status === "done",
       ...(task.completedAt === undefined ? {} : { completedAt: task.completedAt }),
@@ -716,7 +721,7 @@ const trackerFiles = (() => {
       delete task.repeatNextId;
       if (taskRepeat.validMoveBase(task.repeatMoveBase)) delete task.repeatMoveBase;
     }
-    Object.assign(task, { title: details.title, taskType: details.taskType ?? "task", repeatRule: structuredClone(details.repeatRule ?? null), due: details.dueDate, planned: details.plannedDate, description: details.description, checklist: structuredClone(details.checklist), progress: details.progress, progressMode: details.progressMode });
+    Object.assign(task, { ...taskEstimate(details), title: details.title, taskType: details.taskType ?? "task", repeatRule: structuredClone(details.repeatRule ?? null), due: details.dueDate, planned: details.plannedDate, description: details.description, checklist: structuredClone(details.checklist), progress: details.progress, progressMode: details.progressMode });
     if (typeof details.completed === "boolean") taskCompletion.apply(task, details.completed);
     if (details.projectId !== undefined) task.projectId = details.projectId;
     else if (details.project !== undefined) task.projectId = resolveProjectId(next, details.project);
