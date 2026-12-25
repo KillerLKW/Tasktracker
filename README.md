@@ -1,6 +1,10 @@
 # tasktracker mit Supabase
 
-Der Branch `supabase` enthält die getrennte Entwicklungsfassung. Die [Drive-Version auf main](https://github.com/KillerLKW/Tasktracker/tree/main) bleibt unter [GitHub Pages](https://killerlkw.github.io/Tasktracker/) erreichbar. Die beiden Fassungen teilen keine Synchronisierung.
+**[Supabase-Version öffnen](https://killerlkw.github.io/Tasktracker/supabase/)** · [Drive-Version öffnen](https://killerlkw.github.io/Tasktracker/)
+
+Beide Versionen laufen unabhängig. Der Branch `supabase` enthält die Supabase-Version. Die [Drive-Version auf main](https://github.com/KillerLKW/Tasktracker/tree/main) bleibt unter ihrer bisherigen Adresse erreichbar. Änderungen werden zwischen den beiden Versionen nicht abgeglichen.
+
+Auf einem neuen Gerät die Supabase-Version öffnen, mit E-Mail-Adresse und Passwort anmelden, **Privat · Mein Tracker** auswählen und **Öffnen** drücken. Das Projekt ist auf dieser Website bereits hinterlegt. Bei einem vorhandenen Tracker ist kein erneuter Datenimport erforderlich.
 
 Für einen lokalen Test im Ordner dieses Branches mit Node.js `node preview.cjs` starten. Danach [die lokale Vorschau](http://127.0.0.1:43127/) öffnen. Strg+C beendet die Vorschau. Der Server lauscht nur auf diesem Computer und liefert ausschließlich die Website-Dateien aus.
 
@@ -28,7 +32,7 @@ Die Anmeldung erfolgt per E-Mail und Passwort mit einem vom Projektadministrator
 ### 2. App verwenden und Daten übernehmen
 
 1. In der bisherigen Drive-Version den vollständig synchronisierten Stand als JSON herunterladen und die Datei unabhängig sichern. Nicht die Drive-Datei löschen.
-2. Die Supabase-Fassung unter HTTPS oder localhost öffnen. Unter **Einstellungen → Supabase → Projekt verbinden** einmal pro Browser die Projekt-URL und den Publishable Key speichern. Mit E-Mail-Adresse und Passwort anmelden. Für einen neuen leeren Tracker „Leer starten“ wählen und den nächsten Schritt überspringen.
+2. Nur bei lokaler Vorschau oder eigener Installation unter **Einstellungen → Supabase → Projekt verbinden** einmal pro Browser die Projekt-URL und den Publishable Key speichern. Auf der oben verlinkten Website direkt mit E-Mail-Adresse und Passwort anmelden. Für einen neuen leeren Tracker „Leer starten“ wählen und den nächsten Schritt überspringen.
 3. Unter Einstellungen → Dateien & Speicherung den gesicherten JSON-Tracker importieren. Anschließend unter Supabase „Aktuellen Stand privat übernehmen“ wählen und die Anzahl von Aufgaben und Projekten prüfen. Diese Übernahme erstellt einen neuen privaten Tracker; ein bereits vorhandener privater Tracker wird nicht überschrieben.
 4. Auf weiteren Geräten mit demselben Konto anmelden und den vorhandenen privaten Tracker öffnen. Keinen weiteren Import ausführen. Vor dem endgültigen Wechsel Aufgaben, Fristen, Unteraufgaben, Projekte, Timer und unbekannte JSON-Felder anhand einer Testkopie prüfen.
 
@@ -48,7 +52,8 @@ Die lokale Datenbankprüfung nutzt PGlite. Browser-Tests simulieren die Supabase
 $env:PLAYWRIGHT_PATH = "$HOME\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules\playwright"
 $env:PLAYWRIGHT_BROWSERS_PATH = (Resolve-Path '../../Tests/.browsers').Path
 node ../Tests/supabase-test.cjs
+node ../Tests/supabase-test.cjs --hosted
 node ../Tests/sync-merge.cjs
 ```
 
-Die GitHub-Pages-Vorlage liefert ausschließlich `index.html`, `styles.css`, `app.js`, `storage.js`, `cloud.js`, `logo.svg` und `apple-touch-icon.png` aus. SQL, Tests, private Dateien, Zugangsdaten und Sicherungen gehören nicht ins öffentliche Website-Artefakt. Eine Umstellung der bisherigen Live-Website erfolgt erst nach erfolgreicher Prüfung des tatsächlichen Supabase-Projekts und geplanter Datenübernahme.
+Der Pages-Workflow auf `main` veröffentlicht unter `/Tasktracker/supabase/` aus einem geprüften Commit von `supabase` ausschließlich `index.html`, `styles.css`, `app.js`, `storage.js`, `cloud.js`, `logo.svg` und `apple-touch-icon.png`. Für ein Update die geprüfte Commit-ID im zweiten Checkout von `.github/workflows/main.yml` auf `main` aktualisieren und die Bereitstellung beider URLs prüfen. Die Projekt-URL und der [öffentliche Publishable Key](https://supabase.com/docs/guides/getting-started/api-keys) stehen in `cloud.js`. SQL, Tests, private Dateien, Passwörter und Sicherungen gehören nicht ins Website-Artefakt.

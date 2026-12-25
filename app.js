@@ -2741,6 +2741,10 @@ async function loadTasks() {
     browserProjectStyles = await taskStorage.loadProjectStyles();
     if (!fileDocument) [tasks, browserFreeTime] = await Promise.all([taskStorage.load(), taskStorage.loadFreeTime()]);
     tasksLoaded = true;
+    if (trackerCloud.hosted && !location.hash && !fileDocument && !pendingFileDraft && !tasks.length) {
+      history.replaceState(null, '', '#einstellungen');
+      updateView();
+    }
     updateProjectOptions();
     refreshHomeTasks();
   } catch (error) {
@@ -4092,7 +4096,7 @@ function updateCloudUI() {
   const account = trackerCloud.session;
   const busy = cloudBusy || cloudSyncBusy || fileBusy || savingTask;
   const hasPrivate = cloudSpaces?.some(space => space.personal);
-  cloudElement('setup').hidden = !!account;
+  cloudElement('setup').hidden = trackerCloud.hosted || !!account;
   cloudElement('login-form').hidden = !cloudReady || !trackerCloud.config || !!account;
   cloudElement('setup').querySelector('summary').textContent = trackerCloud.config ? 'Verbindung ändern' : 'Projekt verbinden';
   cloudElement('disconnect').hidden = !account;
@@ -4118,7 +4122,8 @@ async function refreshCloudSpaces() {
   const current = cloudLink?.fileId || select.value;
   select.replaceChildren(...cloudSpaces.map(space => new Option(
     (space.personal ? 'Privat' : space.owner_id === trackerCloud.session.accountId ? 'Eigenes Projekt' : 'Freigegeben') + ' · ' + space.title, space.id)));
-  if (cloudSpaces.some(space => space.id === current)) select.value = current;
+  const preferred = cloudSpaces.find(space => space.id === current) || cloudSpaces.find(space => space.personal);
+  if (preferred) select.value = preferred.id;
   if (!cloudSpaces.length) select.replaceChildren(new Option('Noch kein Tracker vorhanden', ''));
 }
 async function openCloudSpace(fileId) {
@@ -4200,6 +4205,9 @@ async function updateCloudMembers(person = null, grant = null) {
   }
   // Refreshing or revoking members must not discard a partially typed invitation.
   if (grant === true && cloudElement('person').value.trim().toLowerCase() === person) cloudElement('person').value = '';
+}
+if (trackerCloud.hosted) {
+  document.querySelector('#settings-view').prepend(document.querySelector('[aria-labelledby="cloud-title"]'));
 }
 cloudElement('config-form').addEventListener('submit', event => {
   event.preventDefault();

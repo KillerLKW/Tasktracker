@@ -5,6 +5,9 @@
 const trackerCloud = (() => {
   const configKey = 'tasktracker-sb-settings-v1';
   const clientEnabled = 'tasktracker-sb-login-v1';
+  // Only the published Tasktracker subdirectory is bound to this project.
+  // Its publishable key identifies the app. User sessions and RLS control access.
+  const hosted = location.origin === 'https://killerlkw.github.io' && location.pathname.startsWith('/Tasktracker/supabase/');
   let config = null, client = null, session = null, loading = null;
   function normalize(url, key) {
     const origin = url.trim().replace(/\/$/, '');
@@ -13,6 +16,7 @@ const trackerCloud = (() => {
     return { clientId: origin, apiKey: key.trim() };
   }
   function configure(url, key) {
+    if (hosted) throw Error('Das Supabase-Projekt dieser Website ist festgelegt.');
     if (session) throw Error('Bitte vor einem Projektwechsel abmelden.');
     const next = normalize(url, key);
     localStorage.removeItem(clientEnabled);
@@ -54,7 +58,10 @@ const trackerCloud = (() => {
     session = { accountId: user.id, displayName: user.email || user.id };
   }
   async function init() {
-    const raw = JSON.parse(localStorage.getItem(configKey) || 'null');
+    const raw = hosted ? {
+      clientId: 'https://erbksywmmjrdhzwvjojt.supabase.co',
+      apiKey: 'sb_publishable_j2o_oB1E1nH_QsG6OoG8IQ_H4De0LTE'
+    } : JSON.parse(localStorage.getItem(configKey) || 'null');
     if (!raw) return;
     config = normalize(raw.clientId, raw.apiKey);
     if (localStorage.getItem(clientEnabled) !== config.clientId) return;
@@ -124,7 +131,7 @@ const trackerCloud = (() => {
   async function membership(target, person = null, allow_access = null) {
     return checked(await client.rpc('tracker_membership', { actor: session.accountId, target, person, allow_access }));
   }
-  return { init, configure, login, logout, spaces, get, membership,
+  return { hosted, init, configure, login, logout, spaces, get, membership,
     create: (doc, title, personal) => write(doc, null, 0, title, personal),
     put: (id, doc, etag) => write(doc, id, Number(JSON.parse(etag))),
     get session() { return session; }, get config() { return config; } };
