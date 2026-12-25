@@ -300,7 +300,7 @@ const taskStorage = (() => {
   function open() {
     if (!connection) {
       connection = new Promise((resolve, reject) => {
-        const request = indexedDB.open("tasktracker-v2", 2);
+        const request = indexedDB.open("tasktracker-sb-v1", 2);
         let blocked = false;
         request.onupgradeneeded = () => {
           if (!request.result.objectStoreNames.contains("tasks")) request.result.createObjectStore("tasks", { keyPath: "id" });
@@ -524,20 +524,20 @@ const taskStorage = (() => {
     });
   }
 
-  async function saveDriveCache(value, expectedVersion) {
-    const db = await open(), key = 'drive-cache:' + value.scope;
+  async function saveCloudCache(value, expectedVersion) {
+    const db = await open(), key = 'cloud-cache:' + value.scope;
     const next = { ...structuredClone(value), cacheVersion: crypto.randomUUID() };
     return new Promise((resolve, reject) => {
       const tx = db.transaction('recovery', 'readwrite'), store = tx.objectStore('recovery'), request = store.get(key);
       let failure;
       request.onsuccess = () => {
         if (expectedVersion !== undefined && (request.result?.cacheVersion || null) !== expectedVersion) {
-          failure = new Error('Dieser Drive-Arbeitsstand wurde in einem anderen Fenster geändert. Bitte neu laden; die andere Fassung bleibt gesichert.'); tx.abort(); return;
+          failure = new Error('Dieser Cloud-Arbeitsstand wurde in einem anderen Fenster geändert. Bitte neu laden; die andere Fassung bleibt gesichert.'); tx.abort(); return;
         }
         store.put(next, key);
       };
       tx.oncomplete = () => resolve(next);
-      tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error('Der Drive-Arbeitsstand konnte nicht gesichert werden.'));
+      tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error('Der Cloud-Arbeitsstand konnte nicht gesichert werden.'));
     });
   }
 
@@ -550,9 +550,9 @@ const taskStorage = (() => {
     saveTrackerFolder: handle => draftOperation("put", handle, "tracker-folder"),
     loadRecentTracker: () => draftOperation("get", undefined, "recent-tracker"),
     saveRecentTracker: record => draftOperation("put", record, "recent-tracker"),
-    driveLoad: key => draftOperation('get', undefined, 'drive-' + key),
-    driveSave: (key, value) => draftOperation('put', value, 'drive-' + key),
-    loadDriveCache: scope => draftOperation('get', undefined, 'drive-cache:' + scope), saveDriveCache };
+    cloudLoad: key => draftOperation('get', undefined, 'cloud-' + key),
+    cloudSave: (key, value) => draftOperation('put', value, 'cloud-' + key),
+    loadCloudCache: scope => draftOperation('get', undefined, 'cloud-cache:' + scope), saveCloudCache };
 })();
 
 // Compatibility adapter: keep the original document; never rebuild it from its view.
@@ -666,7 +666,7 @@ const trackerFiles = (() => {
       ...(task.completedAt === undefined ? {} : { completedAt: task.completedAt }),
       urgency: task.urgency ?? 2, planned: task.plannedDate || "", due: task.dueDate || "",
       tags: structuredClone(task.tags ?? []), checklist: structuredClone(task.checklist ?? []), attachments: structuredClone(task.attachments ?? []), estimate: task.estimate ?? 0, timeEntries: structuredClone(task.timeEntries ?? []), recurrence: structuredClone(task.recurrence ?? null),
-      timerStarted: task.timerStarted ?? null, ...(task.timeTracking === undefined ? {} : { timeTracking: structuredClone(task.timeTracking) }), createdAt: task.createdAt });
+      timerStarted: task.timerStarted ?? null, ...(task.timeTracking === undefined ? {} : { timeTracking: structuredClone(task.timeTracking) }), ...(task.createdAt === undefined ? {} : { createdAt: task.createdAt }) });
     next.updatedAt = new Date().toISOString();
     return next;
   }

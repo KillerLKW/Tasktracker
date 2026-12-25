@@ -4,7 +4,7 @@ function createWeekView(app, views) {
   let selectedWeek = startOfWeek(new Date());
   const touchWeekLayout = window.matchMedia("(hover: none) and (pointer: coarse)");
   let weekLayoutMode = 'auto';
-  try { const saved = localStorage.getItem('tasktracker-v2-week-layout'); if (['auto', 'mobile', 'standard'].includes(saved)) weekLayoutMode = saved; } catch {}
+  try { const saved = localStorage.getItem('tasktracker-sb-v1-week-layout'); if (['auto', 'mobile', 'standard'].includes(saved)) weekLayoutMode = saved; } catch {}
   function useMobileWeekLayout() { return weekLayoutMode === 'mobile' || (weekLayoutMode === 'auto' && touchWeekLayout.matches); }
   let selectedWeekCount = useMobileWeekLayout() ? 1 : 4;
   let mobileWeekDetails = false;
@@ -527,17 +527,17 @@ function createWeekView(app, views) {
     applyWeekLayout();
     weekLayoutSelect.addEventListener('change', () => {
       weekLayoutMode = ['auto', 'mobile', 'standard'].includes(weekLayoutSelect.value) ? weekLayoutSelect.value : 'auto';
-      try { localStorage.setItem('tasktracker-v2-week-layout', weekLayoutMode); } catch {}
+      try { localStorage.setItem('tasktracker-sb-v1-week-layout', weekLayoutMode); } catch {}
       applyWeekLayout(); updateWeekRange();
       if (app.loaded) renderWeekTasks();
     });
-    try { mobileWeekDetails = localStorage.getItem("tasktracker-v2-mobile-week-details") === "1"; } catch {}
+    try { mobileWeekDetails = localStorage.getItem("tasktracker-sb-v1-mobile-week-details") === "1"; } catch {}
     weekDensity.setAttribute("aria-pressed", String(mobileWeekDetails));
     weekDensity.addEventListener("click", () => {
       mobileWeekDetails = !mobileWeekDetails;
       weekDensity.setAttribute("aria-pressed", String(mobileWeekDetails));
       document.querySelector("#week-board").classList.toggle("is-compact", !mobileWeekDetails);
-      try { localStorage.setItem("tasktracker-v2-mobile-week-details", mobileWeekDetails ? "1" : "0"); } catch {}
+      try { localStorage.setItem("tasktracker-sb-v1-mobile-week-details", mobileWeekDetails ? "1" : "0"); } catch {}
     });
 
     touchWeekLayout.addEventListener("change", () => {
@@ -1264,7 +1264,7 @@ function createTaskEditor(app, views) {
   function beginEditor(prefix) {
     const { notice } = editorElements(prefix);
     const source = app.editorDraftScope();
-    const key = "tasktracker-editor-v1:" + JSON.stringify([...source, prefix, prefix === "options" ? optionsTaskId : "new"]);
+    const key = "tasktracker-sb-editor-v1:" + JSON.stringify([...source, prefix, prefix === "options" ? optionsTaskId : "new"]);
     const session = { key, initial: editorInput(prefix), expected: prefix === "options" ? structuredClone(optionsExpected) : null, pending: false, stored: null };
     editorSessions.set(prefix, session); notice.hidden = true; notice.replaceChildren();
     let saved;
@@ -1569,7 +1569,7 @@ function createHomeView(app, views) {
     status.textContent = selectedProjectKey ? `Projekt: ${selectedName}` : "";
   }
 
-  const homeProjectPreviewKey = "tasktracker-v2-home-project-preview";
+  const homeProjectPreviewKey = "tasktracker-sb-v1-home-project-preview";
   const homePreviewOptions = [0, 1, 2, 3, 5, 10];
   let homeProjectPreview = 1;
   try {
@@ -2310,7 +2310,7 @@ function createTodayView(app, views) {
     get("content").hidden = !app.loaded;
     if (!app.loaded) return;
     endDrag();
-    const key = "tasktracker-v2-day:" + JSON.stringify(app.editorDraftScope());
+    const key = "tasktracker-sb-v1-day:" + JSON.stringify(app.editorDraftScope());
     if (scope !== key || date !== get("date").dateTime) {
       if (scope !== key) {
         query.value = project.value = kind.value = "";
@@ -2382,7 +2382,7 @@ document.querySelector("#github-hosting-note").hidden = !githubPagesHosting;
 
 // Appearance is a browser preference, separate from tracker documents and tasks.
 const colorThemeNames = { blue: "Blau", green: "Grün", purple: "Violett", sand: "Sand", dark: "Dunkel", system: "Systemeinstellung" };
-const colorThemeKey = "tasktracker-v2-color-theme";
+const colorThemeKey = "tasktracker-sb-v1-color-theme";
 const themeLogoSources = {"blue":"data:image/png;base64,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","green":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAALsElEQVR4AexdDWxVVx3/n1faIYhrBSZsqG3VqMEl6gKSzRmnkzUtVjCDsolRM7aIsA3bAluIsGzWIbSViW5E2KZm0VUWZR1tMraokWiUZmriMFky2wbZBnOs25RN+/GO53dfb7l9913Ovffdr3ff/4XTe+855//1+/163/04DRniT1kjwAIoa/qJWAAsgDJHoMzL5zMAC6DMESjz8vkMwAIocwTKtHyz7NjOALWbV1bXtzc11bU3fauurfFR1Y7XtzWdUsfn6tqasqrJlLUsajNqbGs8XoeaVe3AAFiYhES9jVQAtXesrK1rb9xS19r0O1ExNiIlHSFJdxOJFtWWSKLL1PEsIhKUvo9AbUaNJJYQala1AwNgAUyADTCiCD+RCAAqr2trelyMjQ2RFLsVvVdHWGNphBJ0NbABRsAKmEWReKgCQBFQNlSuimlWjf+5Q6AZmAE7YOjOxN+sUASA01id+o5DEfzb7o8Yw0qdFYAhsASmRl/APwIXgEp2vRgfO0H4jiP+BIOAaAGmwDYYf+e9BCqA+rbGB4jEAZKECzniT4AIGJiKAzmMg/MbiABwG1PX2vikJPH14FJjT4UQAMbAGpgXGtf15Y8XLYDaLY0LRMXoURJieb5zPg4JAYU1MAf2xUYoSgBQochSLxHua4k/kSIglgB7cFBM2KIEIDKjPcTkU3wfJQKDA/8Z+BaAcTGiTkX+Q7NlIAgoDgwufDrzJQDcjuBixGdMNgsYAXABTvy49SwA44GEEPf5CcY2ISKgODG48RjCswDE2Oguvs/3iHIU09VzAoMbj7E8CSD3XFqoN3ceo/D0iBAQLTmO7OGcejwJQGZpm5Mj7k8GAl45ci0AQ1nq5UQyyuQsHBFQHBlcOU6YPuBaAOqt1C3TTfkoqQh44cqVACavLvl9flIZt+fVPMmZfSSvx5UAxPjo6jw7Pkw4Am45cyUAyorPJ7xeTi8fAZecaQVgvGxQFxb5/vk44QgozgzuNGlqBZCZMXaVxgcPJxQBcKdLTSsASfRxnZMox993ySKqnjUnypAlG8sNd1oBkJSLk4JAa8M6emrrfhq46xH66if5pkTLiwvu9AIgqtcGimBC88c+TZuuXWtEqshU0Pbm9fTBhbXGMf9wREDLnVYAgsSlju4jGviQInrXmtumRavIZKjh8iun9fHBdATccKcVgBRUM91ttEdzZs6mgzftpJmVVbbAjw08bevjjvMIuOFOKwD16vdt511Gu5cRgu7/yp10afV8W+CHjj1OL4y8bOvnDgsCkrTc6QVAJCimT2vDl+mqD3zUFv344LN07xMP2vq5w4aAljs3ArB5LaZj7turCd/n966+lWpmv8PR1ecWL6NvfHaNbfz066/Qhp98hyayWdtYoY67v7iB/tZxiAY7jySiIRfkRCF/3LqPVAAVmQw9tmkPrVm6nFo+cR0d+eb36d3vfJct1/r5i+h7N7bb+ieyE3TLw9+mkXNv2MYKdQDodVc20eyLtGfCQuah9CEX5ITcQgng0WmkAgDp7523cCrFhdXzqGfjbrqs5pKpvlkXzaSH1u8kbKc6J3fuPLSPnj31/OSRfrPqis/oJ8U0Iym5RSqAQlgvuHguHVJnBVME+9Zto/fMPS8S0+bRPz1JfNVvohHcNlIB/OL4U3Ty7Eu27HMi2E0d12+iaz68xDb+15PP0c5fPmDr13X86plf66bENp6U3CIVwPjEOH1p/3Y6/fpZG/ALLp5HNyxrsPWf/c9rtOHHHTSmbG2Dmo4dSjSP/KGPzv3vLc3M6IaRC3JCbtFFdY4UqQCQBu7d1/xwa0ERYNzaslLSxp/uojNvvGrt9rQPoC/fvprq21ckoiEX5OSpiBAnZ0L07ej61KtnaPUPtmhF0NF7gHDP7+iIB4pGIBYBIGucCdbev83xt7v3L7+lh4/1Yio3Dwh4nRqbAJDoybOn6fp97bYzwXMvDdPWHv7rM4rgE6sAUB/OBPg6+MfLp3BIz5/5J33t4F00Oj5mHPOPcBGIXQAoDyJo6NxIK7pvo8buW9UZ4RV0c4sAgUQIAHXiMe/fXxwk3CrimFs0CCRGANGUy1HyEWAB5CNSZscsgDIjPL9cFkA+IiV67Dft2AWw8opr6PblN2ob5vktku2cEYhNAPPn1FDv5r3UfUOblnwIBPMwH3bO5fCIVwRiE8D25pvoI4ve7ylfzIedJyOefEEEYhPAtYuXTSV239Gfka6Zk612Zh9v/SMQmwBmVc2cylpHPsbNyVY7s4+3/hGITQD+U/ZmicWXWInLq4IL45ZqAYB8rMDFStzC5Uffi1yQE3KLPro9YqoFsKoMVgXbKfXWk2oBeIOiPGenWgBJWXlbSFpJyS3VAsDiS6zAxUrcQiTE0YdckBNyiyN+fsxUCwDFAmisxOVVwUDD3mITwJuj/53KBo96dc2cbLUz+3jrH4HYBPD0iT9OZa0jH+PmZKud2cdb/wjEJoCO3gc9/aEnSsQfhsIO+9yCQSA2Afzr3yPUvHcztf68S/seAI+CMQ/zYRdM6aXtJajsYxOAWcDhZ37jSgCYZ9rwNjgEYhdAcKWwJz8IsAD8oJYiGxZAisj0UwoLwA9qKbJhAaSITD+lxC6Albwq2A9vgdnEJgCs7sUqX6z2xZM+XcM8zIddYNWXoKOgU45NAFjdi1W+XgrCfNh5seG5F0YgNgFYV/fiSZ+umWVY7cw+3vpHIDYBWFf36sjHuFmi1c7s461/BGITgP+UvVli8WWYq4LhGzG8ZZWc2akWAIjBClysxA0LcvhGDMQKK0aYflMtgFURrgqOMlaQgki1AIIEKq2+Ui2AKFfehh0rLAGmWgBYEIoVuFiJGxaA8I0YiBVWjDD9ploAAA7EhLkqGL4RA7FKsbkRgAyjMOvqXt1jYIybOVjtzD7eOiKg5U4vAEFvObovYsC6uhcE65oZympn9vHWAQEX3GkFICSNOLgvqhure7HK14sTzIedF5tynuuGO60AJMkXwwARq3uxyherffGoV9cwD/NhF0Y+afTphjutABQwg6qF9g+rfXXkYxzzQksivY613OkFIMSJ9OKT/MqKytAFd1oBCKI/F5UEG8eGgBvutALIjlf+PrYKOHBRCLjhTiuA4b2HXyNJx4rKhI2jR0BxZnCniawVgGGfkU8YW/5ROgi45MyVAOSMqkOlUzlnCgTccuZKAMO7Dg8rp/xfeCkQSuRf7yRn2nRdCQBehKAfYcst+Qh44cq1AAY7+/r4YjA68n1HUhd/BlcuHbgWAPyJDH0XW27JRcArR54EkFOW7Elu+eWemezJceQeB08CgFtZWXUHCXoT+9wShIDixODGY0qeBWBcXUp5u8c4PD1sBBQnBjce43gWAPwPdfUfFCT3Y59b/AiAC3DiJxNfAkCgwa7+DSTlUexzixEBxYHBhc8UfAsA8WS2qoVIDmCfWxwIyIEcB/5jFyUAvGyQGWpmEfgnIN/S/bEiX2EPDtzb2GcWJQC4G97Tf1pOVC3nrwOgEVFTp31gDuyLjVi0AJAAVDjU3X8dLkZwzC08BIAxsAbmQUQJRABmIrmLEXkzPycwEQlwq+7z1VftzTmMg/MbqACQFm5H5IzKxSpZfmIIQAJpsgeYAttA3FmcBC4A+MYDCZXsWvVWagW/QAIiPpt6sQMMgSUw9enlgmahCMCMiOfSQ919n0IRqo/XEygQXP7rBWbADhi6tPE1LVQBmBmhiKGuvi/Iyso6EnIrnxVMZCxb9dsObIARsAJmltHQdiMRgJk9TmNDnf17oGw5UVkDlasLxh256wU5IIheUMd40aT9o0bTZwltJWozajQenqm3qoJ2AANgAUyADTCKsqZIBWAtDLcxg519fUOdfffgO061pYNdfYvU8Wz1G5BRTaSsZVCbUWNX/9Khrv616vgeYAAsrNhEuR+bAKIskmM5I8ACcMamLEZYAGVBs3ORLABnbMpihAVQFjQ7F8kCcMamLEZYADHTHHf4/wMAAP//x5iU3gAAAAZJREFUAwCcPBlbCzwI4gAAAABJRU5ErkJggg==","purple":"data:image/png;base64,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","sand":"data:image/png;base64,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","dark":"data:image/png;base64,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"};
 const systemColorScheme = window.matchMedia("(prefers-color-scheme: dark)");
 function applyColorTheme(value, persist = false) {
@@ -2418,7 +2418,7 @@ document.querySelectorAll('input[name="color-theme"]').forEach(input => {
   input.addEventListener("change", () => { if (input.checked) applyColorTheme(input.value, true); });
 });
 
-const menuDurationKey = "tasktracker-v2-menu-duration";
+const menuDurationKey = "tasktracker-sb-v1-menu-duration";
 const menuDurationInput = document.querySelector("#menu-animation-duration");
 const menuDurationValue = document.querySelector("#menu-animation-value");
 const menuDurationStatus = document.querySelector("#menu-animation-status");
@@ -2561,8 +2561,10 @@ let recentTracker = null;
 let piRevision = null;
 let piConnection = null;
 let piConnectionMessage = "";
-let driveLink = null, driveReady = false, driveBusy = false, driveSyncBusy = false;
-let driveConflict = false, driveMessage = '', driveNextSync = 0;
+let cloudSpaces = null;
+const cloudElement = id => document.getElementById('cloud-' + id);
+let cloudLink = null, cloudReady = false, cloudBusy = false, cloudSyncBusy = false;
+let cloudConflict = false, cloudMessage = '', cloudNextSync = 0;
 let piBaseDocument = null;
 let piSaveTimer = null;
 let piSaveBlockedRevision = null;
@@ -2606,7 +2608,7 @@ const viewApp = Object.freeze({
   get fileBusy() { return fileBusy; },
   get savingSubtasks() { return quickSubtaskSaving; },
   documentKey: () => fileDocument?.id || fileDocument?.name || "browser",
-  editorDraftScope: () => fileDocument ? ["file", fileDocument.id || fileName] : ["browser"],
+  editorDraftScope: () => cloudLink ? ["cloud", cloudLink.scope] : fileDocument ? ["file", fileDocument.id || fileName] : ["browser"],
   repeatSemester: () => fileDocument ? fileDocument.semester : currentSemester(),
   beginTaskSave: () => { savingTask = true; },
   endTaskSave: () => { savingTask = false; },
@@ -2624,7 +2626,7 @@ views.editor = createTaskEditor(viewApp, views);
 views.today = createTodayView(viewApp, views);
 Object.freeze(views);
 views.week.init();
-const semesterKey = "tasktracker-v2-semester";
+const semesterKey = "tasktracker-sb-v1-semester";
 let localSemester = null;
 try {
   const saved = JSON.parse(localStorage.getItem(semesterKey));
@@ -2752,7 +2754,7 @@ async function loadTasks() {
     }
   } finally {
     setFileBusy(false);
-    if (driveLink && trackerDrive.session) { driveNextSync = 0; syncDriveTracker(); }
+    if (cloudLink && trackerCloud.session) { cloudNextSync = 0; syncCloudTracker(); }
   }
 }
 
@@ -2919,7 +2921,7 @@ document.querySelector("#semester-form").addEventListener("submit", async event 
 updateView();
 
 function saveWorkingDraft(document) {
-  if (driveLink) return persistDriveCache(document);
+  if (cloudLink) return persistCloudCache(document);
   return taskStorage.saveDraft({ name: fileName, document, piRevision, piBaseDocument,
     resumeApproved: resumeApprovedDraft, savedBaseline: fileBaseline });
 }
@@ -2981,7 +2983,7 @@ async function trashTaskFromEditor(id, snapshot) {
 }
 
 function editingStorageMessage() {
-  if (driveLink) return 'Wird auf diesem Gerät gesichert und automatisch mit Google Drive abgeglichen.';
+  if (cloudLink) return 'Wird auf diesem Gerät gesichert und automatisch mit Supabase abgeglichen.';
   if (piRevision) return "Wird automatisch mit dem Pi synchronisiert.";
   if (!fileDocument) return "Wird automatisch auf diesem Gerät gespeichert.";
   if (fileHandle && !fileAutoSaveBlocked) return "Wird automatisch auf diesem Gerät und in der Trackerdatei gespeichert.";
@@ -2991,20 +2993,20 @@ function editingStorageMessage() {
 function updateStorageGuidance() {
   const directFiles = typeof window.showSaveFilePicker === "function";
   document.querySelector("#tracker-folder-controls").hidden = !trackerFolder && typeof window.showDirectoryPicker !== "function";
-  document.querySelector("#storage-explanation").textContent = driveLink
-    ? 'Du bearbeitest „' + driveLink.title + '“ in Google Drive. Ein JSON-Export erstellt eine zusätzliche lokale Sicherung.' : githubPagesHosting
+  document.querySelector("#storage-explanation").textContent = cloudLink
+    ? 'Du bearbeitest „' + cloudLink.title + '“ in Supabase. Ein JSON-Export erstellt eine zusätzliche lokale Sicherung.' : githubPagesHosting
     ? "Deine Änderungen werden automatisch in diesem Browser gespeichert und beim nächsten Öffnen wieder geladen. Über „Trackerdatei importieren“ übernimmst du deinen bisherigen Tracker."
     : "Öffne eine Trackerdatei, speichere deine Änderungen oder erstelle eine Kopie.";
-  document.querySelector("#storage-capabilities").textContent = driveLink
+  document.querySelector("#storage-capabilities").textContent = cloudLink
     ? 'Dein Arbeitsstand bleibt auch bei Verbindungsproblemen auf diesem Gerät gesichert.' : githubPagesHosting
     ? "Aufgaben bleiben auf diesem Gerät. Erstelle regelmäßig einen JSON-Export; das Löschen der Website-Daten entfernt auch den gespeicherten Arbeitsstand."
     : "";
-  document.querySelector("#file-save-hint").textContent = driveLink
-    ? 'Ein JSON-Export verändert die Drive-Verbindung nicht. Auf anderen Geräten dieselbe Drive-Datei auswählen.' : directFiles
+  document.querySelector("#file-save-hint").textContent = cloudLink
+    ? 'Ein JSON-Export verändert die Cloud-Verbindung nicht. Auf anderen Geräten denselben Tracker öffnen.' : directFiles
     ? "Eine verbundene Datei kann zusätzlich automatisch gespeichert werden. Browseraufgaben und importierte Tracker bleiben getrennt."
     : "Dieser Browser unterstützt Import und Download. Eine Datei in „Dateien“ wird dadurch nicht automatisch überschrieben; exportiere deinen aktuellen Stand zur Sicherung oder Übertragung.";
-  document.querySelector("#semester-storage-note").textContent = driveLink
-    ? 'Semesterstart, Dauer und Pausen werden mit der Drive-Datei auf deine Geräte übertragen.' : piRevision
+  document.querySelector("#semester-storage-note").textContent = cloudLink
+    ? 'Semesterstart, Dauer und Pausen werden mit der Cloud-Kopie auf deine Geräte übertragen.' : piRevision
     ? "Semesterstart, Dauer und Pausen werden automatisch mit dem Pi synchronisiert."
     : "Semesterstart, Dauer und Pausen werden auf diesem Gerät gespeichert und beim JSON-Export mitgesichert.";
 }
@@ -3031,8 +3033,8 @@ function trackerDraftPending() {
 }
 
 function updateFileStatus() {
-  document.querySelector("#settings-storage-status").textContent = driveLink
-    ? driveLink.title + (fileDirty ? ' · Änderungen lokal gesichert, Übertragung ausstehend' : ' · Google Drive') : fileDocument
+  document.querySelector("#settings-storage-status").textContent = cloudLink
+    ? cloudLink.title + (fileDirty ? ' · Änderungen lokal gesichert, Übertragung ausstehend' : ' · Supabase') : fileDocument
     ? `${fileName} · ${fileDirty ? (piRevision ? "Änderungen noch nicht auf Pi gespeichert" : "Änderungen noch nicht in Datei gespeichert") : fileMessage || "Datei geöffnet"}`
     : fileMessage || "Browseraufgaben · lokal gespeichert";
   document.querySelector("#browser-tasks").hidden = !fileDocument;
@@ -3042,19 +3044,19 @@ function updateFileStatus() {
   document.querySelector("#tracker-draft-notice").hidden = !draftPending;
   document.querySelector("#notice-restore-draft").disabled = fileBusy || savingTask;
   const enableAutoSave = document.querySelector("#enable-file-autosave");
-  enableAutoSave.hidden = !!driveLink || !fileDocument || !!piRevision || (!fileHandle && typeof window.showSaveFilePicker !== "function") || (!!fileHandle && !fileAutoSaveBlocked);
+  enableAutoSave.hidden = !!cloudLink || !fileDocument || !!piRevision || (!fileHandle && typeof window.showSaveFilePicker !== "function") || (!!fileHandle && !fileAutoSaveBlocked);
   enableAutoSave.disabled = fileBusy || savingTask || draftPending;
   document.querySelectorAll(".project-drag-handle, .week-task-drag-handle").forEach(button => { button.disabled = fileBusy || savingTask || draftPending; });
-  reopen.hidden = !!driveLink || !recentTracker || !!piRevision || (!!fileDocument && !draftPending);
+  reopen.hidden = !!cloudLink || !recentTracker || !!piRevision || (!!fileDocument && !draftPending);
   reopen.textContent = draftPending ? "Gespeicherte Datei weiterverwenden" :
     recentTracker ? "Zuletzt geöffnet: " + recentTracker.name : "Letzte Trackerdatei öffnen";
-  document.querySelector(".sync-status").classList.toggle("has-warning", driveLink
-    ? !!(driveConflict || !trackerDrive.session || fileDirty) : !!(piRevision && (piSaveBlockedRevision === piRevision || piConnectionMessage)));
-  document.querySelector("#sync-status-text").textContent = driveLink ? (driveConflict ? 'Drive-Konflikt · Einstellungen' : !trackerDrive.session ? 'Google-Verbindung erneuern' : fileDirty ? 'Drive-Übertragung ausstehend' : 'Google Drive') : !piRevision ? (githubPagesHosting ? "Auf diesem Gerät" : "Lokaler Tracker") :
+  document.querySelector(".sync-status").classList.toggle("has-warning", cloudLink
+    ? !!(cloudConflict || !trackerCloud.session || fileDirty) : !!(piRevision && (piSaveBlockedRevision === piRevision || piConnectionMessage)));
+  document.querySelector("#sync-status-text").textContent = cloudLink ? (cloudConflict ? 'Cloud-Konflikt · Einstellungen' : !trackerCloud.session ? 'Supabase-Anmeldung prüfen' : fileDirty ? 'Übertragung ausstehend' : cloudLink.personal ? 'Supabase · Privat' : 'Geteilt · ' + cloudLink.title) : !piRevision ? (githubPagesHosting ? "Auf diesem Gerät" : "Lokaler Tracker") :
     piSaveBlockedRevision === piRevision ? "Pi-Synchronisierung angehalten" : piConnectionMessage ? "Pi-Verbindung unterbrochen" : "Pi-Tracker geöffnet";
-  document.querySelector("#save-tracker").textContent = driveLink ? 'JSON-Sicherung exportieren' : piRevision ? "Auf Pi speichern" : githubPagesHosting && !fileHandle ? "Trackerdatei exportieren" : "Datei speichern";
+  document.querySelector("#save-tracker").textContent = cloudLink ? 'JSON-Sicherung exportieren' : piRevision ? "Auf Pi speichern" : githubPagesHosting && !fileHandle ? "Trackerdatei exportieren" : "Datei speichern";
   document.querySelector("#open-tracker").textContent = githubPagesHosting ? "Trackerdatei importieren" : "Trackerdatei öffnen";
-  document.querySelector("#copy-tracker").hidden = !!driveLink || (githubPagesHosting && !fileDocument);
+  document.querySelector("#copy-tracker").hidden = !!cloudLink || (githubPagesHosting && !fileDocument);
   updateStorageGuidance();
   document.querySelector("#pi-open").disabled = !canChangeFile() || location.protocol !== "https:";
   document.querySelector("#pi-initialize").disabled = !canChangeFile() || !tasksLoaded || !!pendingFileDraft || !!piRevision || location.protocol !== "https:";
@@ -3100,7 +3102,7 @@ function updateFileStatus() {
   document.querySelectorAll(".trash-action").forEach(button => { button.disabled = !canChangeFile() || trackerDraftPending(); });
   schedulePiSave();
   scheduleFileSave();
-  updateDriveUI();
+  updateCloudUI();
 }
 
 function scheduleFileSave() {
@@ -3187,6 +3189,7 @@ function canChangeFile() {
 }
 
 async function confirmDataSwitch() {
+  if (cloudLink && fileDirty) { showFileError(new Error("Bitte vor dem Wechsel synchronisieren oder deine Änderungen als JSON sichern und abmelden.")); return false; }
   if (!fileDirty && !pendingFileDraft) return true;
   const dialog = document.querySelector("#switch-data-dialog");
   dialog.returnValue = "cancel";
@@ -3232,7 +3235,7 @@ async function readTrackerFile(file, handle = null, { startup = false, cached = 
   }
   const nextTasks = trackerFiles.toTasks(doc);
   if (!startup && !await confirmDataSwitch()) return;
-  if (driveLink) await leaveDriveTracker();
+  if (cloudLink) await leaveCloudTracker();
   completionUndo = null;
   document.querySelector("#completion-feedback").hidden = true;
   // All validation finishes before replacing the visible document.
@@ -3288,7 +3291,7 @@ document.querySelector("#tracker-file-input").addEventListener("change", async e
 });
 
 async function saveTracker(copy = false, automatic = false) {
-  if (driveLink) copy = true;
+  if (cloudLink) copy = true;
   if (piRevision && !copy) return savePiTracker();
   if (fileBusy || savingTask || !tasksLoaded || trackerDraftPending()) return;
   setFileBusy(true);
@@ -3314,8 +3317,8 @@ async function saveTracker(copy = false, automatic = false) {
       const writer = await handle.createWritable();
       try { await writer.write(snapshot); await writer.close(); }
       catch (error) { try { await writer.abort(); } catch {} throw error; }
-      if (driveLink) {
-        fileMessage = 'Drive-Tracker als lokale Kopie gespeichert';
+      if (cloudLink) {
+        fileMessage = 'Cloud-Tracker als lokale Kopie gespeichert';
       } else if (piRevision) {
         fileMessage = "Lokale Kopie gespeichert";
       } else if (fileDocument) {
@@ -3343,8 +3346,8 @@ async function saveTracker(copy = false, automatic = false) {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      if (driveLink) {
-        fileMessage = 'Drive-Tracker zum Download bereitgestellt';
+      if (cloudLink) {
+        fileMessage = 'Cloud-Tracker zum Download bereitgestellt';
       } else if (piRevision) {
         fileMessage = "Lokale Kopie zum Download bereitgestellt";
       } else if (fileDocument) {
@@ -3371,7 +3374,7 @@ document.querySelector("#browser-tasks").addEventListener("click", async () => {
   try {
     const [browserTasks, freeTime] = await Promise.all([taskStorage.load(), taskStorage.loadFreeTime()]);
     if (!await confirmDataSwitch()) return;
-    if (driveLink) await leaveDriveTracker();
+    if (cloudLink) await leaveCloudTracker();
     completionUndo = null;
     document.querySelector("#completion-feedback").hidden = true;
     fileDocument = null; piBaseDocument = null; piRevision = null; fileHandle = null; fileBaseline = null; fileName = ""; fileMessage = "";
@@ -3513,7 +3516,7 @@ document.querySelector("#refresh-tracker-folder").addEventListener("click", asyn
 });
 
 async function restoreTrackerSession() {
-  if (await restoreDriveTracker()) return;
+  if (await restoreCloudTracker()) return;
   const [draft, folder, recent] = await Promise.allSettled([
     taskStorage.loadDraft(), taskStorage.loadTrackerFolder(), taskStorage.loadRecentTracker()
   ]);
@@ -3633,9 +3636,9 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
 
 const piKeyInput = document.querySelector("#pi-key");
 const piAddressInput = document.querySelector("#pi-address");
-try { piKeyInput.value = localStorage.getItem("tasktracker2-pi-key") || ""; } catch {}
+try { piKeyInput.value = localStorage.getItem("tasktracker-sb-pi-key") || ""; } catch {}
 try {
-  const savedEndpoint = localStorage.getItem("tasktracker2-pi-endpoint");
+  const savedEndpoint = localStorage.getItem("tasktracker-sb-pi-endpoint");
   piAddressInput.value = savedEndpoint ? new URL(savedEndpoint).origin : (githubPagesHosting ? "https://homeserver.fritz.box" : location.protocol === "https:" ? location.origin : "https://homeserver.fritz.box");
 } catch {}
 
@@ -3667,12 +3670,12 @@ function rememberPi(enabled) {
   try {
     if (enabled) {
       if (!piConnection) return;
-      localStorage.setItem("tasktracker2-pi-key", piConnection.key);
-      localStorage.setItem("tasktracker2-pi-endpoint", piConnection.endpoint);
-      localStorage.setItem('tasktracker-v2-sync-provider', 'pi');
-      localStorage.setItem("tasktracker2-pi-enabled", "1");
+      localStorage.setItem("tasktracker-sb-pi-key", piConnection.key);
+      localStorage.setItem("tasktracker-sb-pi-endpoint", piConnection.endpoint);
+      localStorage.setItem('tasktracker-sb-v1-sync-provider', 'pi');
+      localStorage.setItem("tasktracker-sb-pi-enabled", "1");
     } else {
-      localStorage.removeItem("tasktracker2-pi-enabled");
+      localStorage.removeItem("tasktracker-sb-pi-enabled");
     }
   } catch {}
 }
@@ -3756,9 +3759,9 @@ async function openPiTracker(startup = false) {
 
 async function restorePiTracker() {
   try {
-    if (location.protocol === "https:" && localStorage.getItem("tasktracker2-pi-enabled") === "1") {
-      if (githubPagesHosting && localStorage.getItem('tasktracker-v2-sync-provider') !== 'pi') return false;
-      if (githubPagesHosting && !localStorage.getItem("tasktracker2-pi-endpoint")) return false;
+    if (location.protocol === "https:" && localStorage.getItem("tasktracker-sb-pi-enabled") === "1") {
+      if (githubPagesHosting && localStorage.getItem('tasktracker-sb-v1-sync-provider') !== 'pi') return false;
+      if (githubPagesHosting && !localStorage.getItem("tasktracker-sb-pi-endpoint")) return false;
       piConnection = piConnectionFromInputs();
       return await openPiTracker(true);
     }
@@ -3820,7 +3823,7 @@ function choosePiConflicts(base, local, remote, wholeDocument = false) {
       const label = document.createElement("label"); label.className = "sync-conflict-choice";
       const input = document.createElement("input");
       input.type = "radio"; input.name = "conflict-" + index; input.value = side; input.required = true;
-      const title = document.createElement("strong"); title.textContent = side === "local" ? "Dieses Gerät" : driveLink ? 'Google Drive / anderes Gerät' : "Pi / anderes Gerät";
+      const title = document.createElement("strong"); title.textContent = side === "local" ? "Dieses Gerät" : cloudLink ? 'Supabase / anderes Gerät' : "Pi / anderes Gerät";
       const content = document.createElement("pre");
       content.textContent = syncConflictValue(conflict[side], conflict.path, side === "local" ? local : remote);
       label.append(input, title, content); choices.append(label);
@@ -3929,7 +3932,7 @@ async function connectPi(initialize = false) {
   if (!canChangeFile()) return;
   const previous = piConnection;
   try {
-    if (initialize && driveLink) throw new Error('Bitte zuerst zu Browseraufgaben oder einer lokalen Trackerdatei wechseln, bevor du eine Erstkopie auf dem Pi anlegst.');
+    if (initialize && cloudLink) throw new Error('Bitte zuerst zu Browseraufgaben oder einer lokalen Trackerdatei wechseln, bevor du eine Erstkopie auf dem Pi anlegst.');
     const next = piConnectionFromInputs();
     if (piRevision && previous && (previous.endpoint !== next.endpoint || previous.key !== next.key)) {
       throw new Error("Bitte zuerst zu den Browseraufgaben oder einer lokalen Trackerdatei wechseln, bevor du einen anderen Pi verbindest. Der aktuelle Tracker bleibt unverändert.");
@@ -3949,251 +3952,300 @@ document.querySelector("#pi-save").addEventListener("click", () => savePiTracker
 setInterval(pollPiChanges, 500);
 document.addEventListener("visibilitychange", pollPiChanges);
 // Editor drafts are local input snapshots, never replacements for tracker documents.
-function driveScope(fileId, accountId = trackerDrive.session?.accountId) {
-  if (!trackerDrive.config || !accountId) throw new Error('Bitte zuerst mit Google verbinden.');
-  return trackerDrive.config.clientId + '|' + accountId + '|' + fileId;
+function cloudScope(fileId, accountId = trackerCloud.session?.accountId) {
+  if (!trackerCloud.config || !accountId) throw new Error('Bitte zuerst bei Supabase anmelden.');
+  return trackerCloud.config.clientId + '|' + accountId + '|' + fileId;
 }
-function driveCache(document, link = driveLink) { return { ...structuredClone(link), working: structuredClone(document), enabled: true }; }
-async function persistDriveCache(document) {
+function cloudCache(document, link = cloudLink) { return { ...structuredClone(link), working: structuredClone(document), enabled: true }; }
+async function persistCloudCache(document) {
   trackerMerge.validate(document);
-  const saved = await taskStorage.saveDriveCache(driveCache(document), driveLink.cacheVersion);
-  driveLink.cacheVersion = saved.cacheVersion; driveNextSync = 0;
+  const saved = await taskStorage.saveCloudCache(cloudCache(document), cloudLink.cacheVersion);
+  cloudLink.cacheVersion = saved.cacheVersion; cloudNextSync = 0;
 }
-function driveError(error) {
-  const output = document.querySelector('#drive-error');
-  output.textContent = error?.message || 'Die Drive-Verbindung konnte nicht hergestellt werden. Dein Arbeitsstand bleibt auf diesem Gerät.';
+function cloudError(error) {
+  const output = document.querySelector('#cloud-error');
+  output.textContent = error?.message || 'Die Cloud-Verbindung konnte nicht hergestellt werden. Dein Arbeitsstand bleibt auf diesem Gerät.';
   output.hidden = false;
 }
-function updateDriveUI() {
-  const configured = !!trackerDrive.config, signedIn = !!trackerDrive.session;
-  const busy = driveBusy || fileBusy || savingTask;
-  document.querySelector('#drive-login').hidden = !configured;
-  document.querySelector('#drive-login').textContent = !trackerDrive.ready ? 'Google-Anmeldung laden' : signedIn ? 'Google-Verbindung erneuern' : 'Mit Google verbinden';
-  document.querySelector('#drive-disconnect').hidden = !signedIn && !driveLink;
-  document.querySelector('#drive-files').hidden = !signedIn;
-  document.querySelector('#drive-sync').hidden = !driveLink;
-  document.querySelector('#drive-sync').textContent = driveConflict ? 'Konflikte klären' : 'Jetzt synchronisieren';
-  for (const control of document.querySelectorAll('#drive-config-form input, #drive-config-form button, #drive-login, #drive-disconnect, #drive-files button, #drive-file-list, #drive-new-name')) control.disabled = busy || driveSyncBusy;
-  document.querySelector('#drive-status').textContent = !driveReady ? 'Drive-Verbindung wird vorbereitet …' : !configured
-    ? 'Noch nicht eingerichtet. Der Tracker bleibt auf diesem Gerät nutzbar.'
-    : driveMessage || (driveLink ? !signedIn ? 'Arbeitsstand wieder geöffnet · bitte Google-Verbindung erneuern.' : fileDirty ? 'Änderungen lokal gesichert · Übertragung ausstehend' : '„' + driveLink.title + '“ · automatisch mit Google Drive verbunden'
-      : signedIn ? 'Mit ' + trackerDrive.session.displayName + ' verbunden. Eine Trackerdatei auswählen oder eine neue Kopie erstellen.' : 'Projekt eingerichtet. Über den Anmeldeknopf mit Google verbinden.');
-}
-async function applyDriveRecord(record, working = record.document, expectedVersion = driveLink?.cacheVersion, accountId = trackerDrive.session?.accountId) {
+async function applyCloudRecord(record, working = record.document, expectedVersion = cloudLink?.cacheVersion, accountId = trackerCloud.session?.accountId) {
   trackerMerge.validate(working); trackerMerge.validate(record.document);
-  if (!/^"[^"\r\n]+"$/.test(record.etag) || !/^[A-Za-z0-9_-]{6,200}$/.test(record.id)) throw new Error('Ungültiger gespeicherter Drive-Stand.');
-  const link = { scope: driveScope(record.id, accountId), clientId: trackerDrive.config.clientId, accountId,
-    fileId: record.id, title: record.title, etag: record.etag, base: structuredClone(record.document), enabled: true };
-  const persisted = await taskStorage.saveDriveCache(driveCache(working, link), expectedVersion);
+  if (!/^"[^"\r\n]+"$/.test(record.etag) || !/^[A-Za-z0-9_-]{6,200}$/.test(record.id)) throw new Error('Ungültiger gespeicherter Cloud-Stand.');
+  const link = { scope: cloudScope(record.id, accountId), clientId: trackerCloud.config.clientId, accountId,
+    fileId: record.id, title: record.title, personal: record.personal, owner: record.owner, etag: record.etag, base: structuredClone(record.document), enabled: true };
+  const persisted = await taskStorage.saveCloudCache(cloudCache(working, link), expectedVersion);
   link.cacheVersion = persisted.cacheVersion;
-  await taskStorage.driveSave('active', { scope: link.scope, clientId: link.clientId, accountId, fileId: link.fileId, enabled: true });
-  driveLink = link; fileDocument = structuredClone(working); tasks = trackerFiles.toTasks(fileDocument);
-  fileHandle = null; fileBaseline = null; fileName = record.title || 'Drive-Tracker.json';
+  await taskStorage.cloudSave('active', { scope: link.scope, clientId: link.clientId, accountId, fileId: link.fileId, enabled: true });
+  if (cloudLink?.scope !== link.scope) {
+    cloudElement('sharing').open = false;
+    cloudElement('members').replaceChildren();
+    cloudElement('person').value = '';
+    cloudElement('list').value = record.id;
+  }
+  cloudLink = link; fileDocument = structuredClone(working); tasks = trackerFiles.toTasks(fileDocument);
+  fileHandle = null; fileBaseline = null; fileName = record.title || 'Cloud-Tracker.json';
   piRevision = null; piBaseDocument = null; pendingFileDraft = null;
   fileDirty = !trackerMerge.equal(working, record.document); fileAutoSaveBlocked = true; tasksLoaded = true;
-  completionUndo = null; driveConflict = false; driveMessage = '';
+  completionUndo = null; cloudConflict = false; cloudMessage = '';
   document.querySelector('#completion-feedback').hidden = true;
   rememberPi(false);
-  try { localStorage.setItem('tasktracker-v2-sync-provider', 'drive'); } catch {}
+  try { localStorage.setItem('tasktracker-sb-v1-sync-provider', 'cloud'); } catch {}
   updateProjectOptions(); refreshHomeTasks(); updateFileStatus();
 }
-async function leaveDriveTracker() {
-  if (!driveLink) return;
-  const cache = driveCache(fileDocument); cache.enabled = false;
-  await taskStorage.saveDriveCache(cache, driveLink.cacheVersion);
-  await taskStorage.driveSave('active', { scope: driveLink.scope, clientId: driveLink.clientId, accountId: driveLink.accountId, fileId: driveLink.fileId, enabled: false });
-  driveLink = null; driveConflict = false; driveMessage = '';
+async function leaveCloudTracker() {
+  if (!cloudLink) return;
+  const cache = cloudCache(fileDocument); cache.enabled = false;
+  await taskStorage.saveCloudCache(cache, cloudLink.cacheVersion);
+  await taskStorage.cloudSave('active', { scope: cloudLink.scope, clientId: cloudLink.clientId, accountId: cloudLink.accountId, fileId: cloudLink.fileId, enabled: false });
+  cloudElement('sharing').open = false;
+  cloudElement('members').replaceChildren();
+  cloudLink = null; cloudConflict = false; cloudMessage = '';
 }
-async function restoreDriveTracker() {
-  try {
-    await trackerDrive.init(); driveReady = true;
-    if (trackerDrive.config) {
-      document.querySelector('#drive-client-id').value = trackerDrive.config.clientId;
-      document.querySelector('#drive-api-key').value = trackerDrive.config.apiKey;
-    } else document.querySelector('#drive-setup').open = true;
-    updateDriveUI();
-    const active = await taskStorage.driveLoad('active');
-    if (!active?.enabled || active.clientId !== trackerDrive.config?.clientId || (trackerDrive.session && active.accountId !== trackerDrive.session.accountId)) return false;
-    const saved = await taskStorage.loadDriveCache(active.scope);
-    if (!saved || saved.scope !== driveScope(active.fileId, active.accountId) || saved.accountId !== active.accountId || saved.clientId !== active.clientId) throw new Error('Der gespeicherte Drive-Arbeitsstand gehört zu einem anderen Konto oder Projekt und wurde nicht geladen.');
-    await applyDriveRecord({ id: saved.fileId, title: saved.title, etag: saved.etag, document: saved.base }, saved.working, saved.cacheVersion, active.accountId);
-    prepareRememberedDriveLogin();
-    return true;
-  } catch (error) { driveReady = true; driveError(error); return false; }
-}
-function canApplyDrive() {
-  return !views.home.checklistRefreshDelay() && !quickSubtaskSaving && !views.week.isDragging() && !!driveLink && trackerDrive.session?.accountId === driveLink.accountId && trackerDrive.config?.clientId === driveLink.clientId &&
+function canApplyCloud() {
+  return !views.home.checklistRefreshDelay() && !quickSubtaskSaving && !views.week.isDragging() && !!cloudLink && trackerCloud.session?.accountId === cloudLink.accountId && trackerCloud.config?.clientId === cloudLink.clientId &&
     canChangeFile() && !views.editor.isOpen() && !semesterDialog.open && !syncConflictDialog.open && !views.home.isProjectDragging() && !views.today.isDragging();
 }
-async function rememberDriveUpload(link, snapshot) {
+async function rememberCloudUpload(link, snapshot) {
   // A verified upload can finish after a newer local save. Preserve that save,
   // but remember the uploaded local ancestor so it cannot conflict with itself.
   // Wait only for local persistence; network transfer never locks the timer.
-  while (driveLink === link && !canChangeFile()) await new Promise(resolve => setTimeout(resolve, 25));
-  if (driveLink !== link) return;
+  while (cloudLink === link && !canChangeFile()) await new Promise(resolve => setTimeout(resolve, 25));
+  if (cloudLink !== link) return;
   setFileBusy(true);
   try {
     const nextLink = { ...link, base: structuredClone(snapshot) };
-    // Keep the previous ETag intentionally: even after a reload Drive must be
+    // Keep the previous ETag intentionally: even after a reload Cloud must be
     // fetched again to reconcile independent remote fields from the upload.
-    const cached = await taskStorage.saveDriveCache(driveCache(fileDocument, nextLink), link.cacheVersion);
+    const cached = await taskStorage.saveCloudCache(cloudCache(fileDocument, nextLink), link.cacheVersion);
     nextLink.cacheVersion = cached.cacheVersion;
-    driveLink = nextLink;
-    fileDirty = true; driveConflict = false; driveMessage = ''; driveNextSync = 0;
+    cloudLink = nextLink;
+    fileDirty = true; cloudConflict = false; cloudMessage = ''; cloudNextSync = 0;
   } finally { setFileBusy(false); }
 }
-async function syncDriveTracker(resolveConflicts = false) {
-  if (driveSyncBusy || driveBusy || !canApplyDrive() || (driveConflict && !resolveConflicts)) return;
-  driveSyncBusy = true; driveNextSync = Date.now() + 3000; updateDriveUI();
-  const scope = driveLink.scope;
+async function syncCloudTracker(resolveConflicts = false) {
+  if (cloudSyncBusy || cloudBusy || !canApplyCloud() || (cloudConflict && !resolveConflicts)) return;
+  cloudSyncBusy = true; cloudNextSync = Date.now() + 3000; updateCloudUI();
+  const scope = cloudLink.scope;
   try {
     if (!navigator.onLine) throw new Error('Offline · Änderungen bleiben auf diesem Gerät und werden nach der Wiederverbindung abgeglichen.');
-    let remote = await trackerDrive.get(driveLink.fileId, driveLink.etag);
-    if (!canApplyDrive() || driveLink.scope !== scope) return;
-    if (remote.unchanged && !fileDirty) { driveMessage = ''; document.querySelector('#drive-error').hidden = true; return; }
-    if (remote.unchanged) remote = await trackerDrive.get(driveLink.fileId);
-    if (!canApplyDrive() || driveLink.scope !== scope) return;
-    const cache = await taskStorage.loadDriveCache(scope);
-    if (cache?.cacheVersion !== driveLink.cacheVersion) throw new Error('Der Drive-Arbeitsstand wurde in einem anderen Fenster geändert. Bitte neu laden.');
-    if (!canApplyDrive() || driveLink.scope !== scope) return;
+    let remote = await trackerCloud.get(cloudLink.fileId, cloudLink.etag);
+    if (!canApplyCloud() || cloudLink.scope !== scope) return;
+    if (remote.unchanged && !fileDirty) { cloudMessage = ''; document.querySelector('#cloud-error').hidden = true; return; }
+    if (remote.unchanged) remote = await trackerCloud.get(cloudLink.fileId);
+    if (!canApplyCloud() || cloudLink.scope !== scope) return;
+    const cache = await taskStorage.loadCloudCache(scope);
+    if (cache?.cacheVersion !== cloudLink.cacheVersion) throw new Error('Der Cloud-Arbeitsstand wurde in einem anderen Fenster geändert. Bitte neu laden.');
+    if (!canApplyCloud() || cloudLink.scope !== scope) return;
     const snapshot = structuredClone(fileDocument);
-    let base = driveLink.base;
+    let base = cloudLink.base;
     if (snapshot.id !== remote.document.id || base.id !== snapshot.id) base = null;
     const plan = trackerMerge.plan(base, snapshot, remote.document);
     let merged;
     try { if (!plan.conflicts.length) merged = trackerMerge.validate(plan.document); } catch { /* Ask for a complete valid version. */ }
     if (!merged) {
-      driveConflict = true; driveMessage = 'Gleichzeitige Änderungen benötigen deine Auswahl. Öffne „Konflikte klären“.';
+      cloudConflict = true; cloudMessage = 'Gleichzeitige Änderungen benötigen deine Auswahl. Öffne „Konflikte klären“.';
       if (!resolveConflicts) return;
       setFileBusy(true);
       try { merged = await choosePiConflicts(base, snapshot, remote.document, !plan.conflicts.length); } finally { setFileBusy(false); }
       if (!merged) return;
     }
     let saved = remote;
-    const uploadLink = driveLink;
+    const uploadLink = cloudLink;
     const uploaded = !trackerMerge.equal(merged, remote.document);
-    if (uploaded) saved = await trackerDrive.put(uploadLink.fileId, merged, remote.etag);
-    if (!canApplyDrive() || driveLink !== uploadLink || !trackerMerge.equal(fileDocument, snapshot)) {
-      if (uploaded) await rememberDriveUpload(uploadLink, snapshot);
+    if (uploaded) saved = await trackerCloud.put(uploadLink.fileId, merged, remote.etag);
+    if (!canApplyCloud() || cloudLink !== uploadLink || !trackerMerge.equal(fileDocument, snapshot)) {
+      if (uploaded) await rememberCloudUpload(uploadLink, snapshot);
       return;
     }
     setFileBusy(true);
-    try { await applyDriveRecord(saved); } finally { setFileBusy(false); }
-    document.querySelector('#drive-error').hidden = true;
+    try { await applyCloudRecord(saved); } finally { setFileBusy(false); }
+    document.querySelector('#cloud-error').hidden = true;
   } catch (error) {
-    if (error.conflict) driveNextSync = Date.now() + 500;
-    else { driveMessage = error.auth ? 'Google-Verbindung bitte erneuern · Änderungen bleiben lokal gesichert.' : 'Abgleich unterbrochen · Arbeitsstand auf diesem Gerät gesichert'; driveError(error); driveNextSync = error.auth ? Infinity : Date.now() + Math.max(10000, (error.retryAfter || 0) * 1000); }
-  } finally { driveSyncBusy = false; updateFileStatus(); }
+    if (error.revoked && cloudLink?.scope === scope) {
+      if (!fileDirty && canApplyCloud()) {
+        setFileBusy(true);
+        try { await showBrowserAfterCloud(); await refreshCloudSpaces(); }
+        finally { setFileBusy(false); }
+      } else {
+        cloudMessage = 'Freigabe entzogen · Änderungen als JSON exportieren';
+        cloudNextSync = Infinity;
+      }
+      cloudError(error);
+    } else if (error.conflict) cloudNextSync = Date.now() + 500;
+    else { cloudMessage = error.auth ? 'Supabase-Anmeldung prüfen · Änderungen bleiben lokal gesichert.' : 'Abgleich unterbrochen · Arbeitsstand auf diesem Gerät gesichert'; cloudError(error); cloudNextSync = error.auth ? Infinity : Date.now() + Math.max(10000, (error.retryAfter || 0) * 1000); }
+  } finally { cloudSyncBusy = false; updateFileStatus(); }
 }
-async function driveAction(action, { allowSync = false } = {}) {
-  if (driveBusy || (driveSyncBusy && !allowSync) || !canChangeFile()) return;
-  driveBusy = true; setFileBusy(true); document.querySelector('#drive-error').hidden = true;
-  try { await action(); } catch (error) { driveError(error); }
-  finally { driveBusy = false; setFileBusy(false); }
+async function cloudAction(action) {
+  if (cloudBusy || cloudSyncBusy || !canChangeFile()) return;
+  cloudBusy = true; setFileBusy(true); document.querySelector('#cloud-error').hidden = true;
+  try { await action(); } catch (error) { cloudError(error); }
+  finally { cloudBusy = false; setFileBusy(false); }
 }
-async function refreshDriveFiles() {
-  const files = await trackerDrive.files(), select = document.querySelector('#drive-file-list');
-  const selected = select.value; select.replaceChildren(new Option('Bitte auswählen', ''));
-  for (const file of files) select.append(new Option(file.title, file.id));
-  if (files.some(file => file.id === selected)) select.value = selected;
-}
-async function openDriveFile(fileId) {
-  if (!fileId) throw new Error('Bitte eine Trackerdatei auswählen.');
-  const remote = await trackerDrive.get(fileId);
-  const saved = await taskStorage.loadDriveCache(driveScope(fileId));
-  if (!await confirmDataSwitch()) return;
-  if (driveLink && driveLink.fileId !== fileId) await leaveDriveTracker();
-  if (saved?.working && !trackerMerge.equal(saved.working, saved.base)) {
-    await applyDriveRecord({ id: saved.fileId, title: saved.title, etag: saved.etag, document: saved.base }, saved.working, saved.cacheVersion);
-  } else await applyDriveRecord(remote, remote.document, saved?.cacheVersion || null);
-  driveNextSync = 0;
-}
-document.querySelector('#drive-config-form').addEventListener('submit', event => {
-  event.preventDefault(); driveAction(async () => {
-    if (driveLink) throw new Error('Bitte zuerst zu Browseraufgaben oder einer lokalen Datei wechseln, bevor du die Google-Projektangaben änderst.');
-    await trackerDrive.configure({ clientId: document.querySelector('#drive-client-id').value, apiKey: document.querySelector('#drive-api-key').value });
-    await trackerDrive.prepare(); driveMessage = 'Anmeldung vorbereitet. Jetzt „Mit Google verbinden“ wählen.';
-    document.querySelector('#drive-setup').open = false;
-  });
-});
-async function renewDriveLogin() {
-  try { await trackerDrive.authorize(); }
-  finally {
-    if (driveLink && trackerDrive.session && driveLink.accountId !== trackerDrive.session.accountId) await showBrowserAfterDrive();
-  }
-  driveMessage = ''; driveNextSync = 0; await refreshDriveFiles();
-}
-document.querySelector('#drive-login').addEventListener('click', () => driveAction(async () => {
-  if (!trackerDrive.ready) { await trackerDrive.prepare(); driveMessage = 'Google-Anmeldung geladen. Jetzt „Mit Google verbinden“ wählen.'; return; }
-  await renewDriveLogin();
-}));
-
-function prepareRememberedDriveLogin() {
-  // A previously chosen Drive tracker may load the SDK, but never open sign-in
-  // without a click. Prepare early so the brand click retains its popup gesture.
-  if (driveLink && navigator.onLine && location.protocol === 'https:') trackerDrive.prepare().catch(() => {});
-}
-let logoRefreshPending = false;
-document.querySelector('.brand').addEventListener('click', event => {
-  // Modified clicks retain normal link/new-tab behavior.
-  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  if (logoRefreshPending || driveBusy || !tasksLoaded || fileBusy || savingTask) return;
-  if (!views.editor.persistDrafts()) {
-    showFileError(new Error("Die Formulareingaben konnten nicht gesichert werden. Bitte zuerst speichern oder verwerfen."));
-    return;
-  }
-  const target = new URL(event.currentTarget.href);
-  target.searchParams.delete("v");
-  target.searchParams.set("_refresh", String(Date.now()));
-  const destination = target.href;
-  if (location.protocol !== 'https:' || !trackerDrive.config || (!driveLink && !trackerDrive.session)) {
-    location.assign(destination); return;
-  }
-  logoRefreshPending = true;
-  const logo = event.currentTarget;
-  logo.setAttribute("aria-busy", "true");
-  driveAction(async () => {
-    if (!trackerDrive.ready) await trackerDrive.prepare();
-    await renewDriveLogin();
-  }, { allowSync: true }).then(() => syncDriveTracker()).finally(() => {
-    // Retain the full home navigation/reload, including native beforeunload
-    // protection, even if Google is cancelled or unavailable. Working data is cached.
-    logoRefreshPending = false; logo.removeAttribute("aria-busy"); location.assign(destination);
-  });
-});
-document.querySelector('#drive-refresh').addEventListener('click', () => driveAction(refreshDriveFiles));
-document.querySelector('#drive-open').addEventListener('click', () => driveAction(() => openDriveFile(document.querySelector('#drive-file-list').value)));
-document.querySelector('#drive-pick').addEventListener('click', () => driveAction(async () => {
-  if (!trackerDrive.ready) { await trackerDrive.prepare(); driveMessage = 'Dateiauswahl geladen. Bitte „Andere Drive-Datei auswählen“ erneut wählen.'; return; }
-  const fileId = await trackerDrive.pick(); if (fileId) { await openDriveFile(fileId); await refreshDriveFiles(); }
-}));
-document.querySelector('#drive-create').addEventListener('click', () => driveAction(async () => {
-  if (!tasksLoaded || pendingFileDraft || driveLink) throw new Error('Bitte zuerst die gewünschte lokale Trackerdatei oder die Browseraufgaben öffnen.');
-  const source = currentTrackerDocument();
-  let record = await trackerDrive.create(document.querySelector('#drive-new-name').value.trim(), source);
-  if (!trackerMerge.equal(source, record.document)) {
-    const chosen = await choosePiConflicts(null, source, record.document, true);
-    if (!chosen) return;
-    if (!trackerMerge.equal(chosen, record.document)) record = await trackerDrive.put(record.id, chosen, record.etag);
-  }
-  await applyDriveRecord(record); await refreshDriveFiles();
-}));
-document.querySelector('#drive-sync').addEventListener('click', () => { driveNextSync = 0; syncDriveTracker(true); });
-async function showBrowserAfterDrive() {
-  await leaveDriveTracker();
+async function showBrowserAfterCloud() {
+  await leaveCloudTracker();
   const [localTasks, freeTime, order, styles] = await Promise.all([taskStorage.load(), taskStorage.loadFreeTime(), taskStorage.loadProjectOrder(), taskStorage.loadProjectStyles()]);
   fileDocument = null; fileHandle = null; fileBaseline = null; fileName = ''; fileDirty = false;
   tasks = localTasks; browserFreeTime = freeTime; browserProjectOrder = order; browserProjectStyles = styles;
   views.home.clearProjectFilter(); updateProjectOptions(); refreshHomeTasks();
 }
-document.querySelector('#drive-disconnect').addEventListener('click', () => driveAction(async () => {
-  if (driveLink) await showBrowserAfterDrive();
-  trackerDrive.disconnect(); driveMessage = 'Auf diesem Gerät getrennt. Deine Datei bleibt in Google Drive erhalten.';
+function updateCloudUI() {
+  const account = trackerCloud.session;
+  const busy = cloudBusy || cloudSyncBusy || fileBusy || savingTask;
+  const hasPrivate = cloudSpaces?.some(space => space.personal);
+  cloudElement('setup').hidden = !!account;
+  cloudElement('login').hidden = !trackerCloud.config || !!account;
+  cloudElement('disconnect').hidden = !account;
+  cloudElement('spaces').hidden = !account;
+  cloudElement('sync').hidden = !cloudLink;
+  cloudElement('sync').textContent = cloudConflict ? 'Konflikte klären' : 'Jetzt synchronisieren';
+  cloudElement('first').hidden = !cloudSpaces || hasPrivate || !!cloudLink;
+  cloudElement('self').value = account?.accountId || '';
+  const manages = !!cloudLink && !cloudLink.personal && cloudLink.owner === account?.accountId;
+  cloudElement('sharing').hidden = !manages;
+  cloudElement('share-hint').textContent = manages ? 'Freigaben gelten für alle Inhalte von „' + cloudLink.title + '“. Dein privater Tracker bleibt getrennt.' : '';
+  for (const control of document.querySelectorAll('[aria-labelledby="cloud-title"] button, .cloud-form input, #cloud-list')) control.disabled = busy;
+  cloudElement('open').disabled = busy || !cloudElement('list').value;
+  cloudElement('status').textContent = !cloudReady ? 'Verbindung wird geprüft …' :
+    !trackerCloud.config ? 'Optional mit Supabase synchronisieren. Bis zur Anmeldung bleiben deine Aufgaben lokal.' :
+    !account ? 'Mit Google anmelden, um deinen Tracker zu öffnen.' :
+    account.displayName + ' · ' + (cloudMessage || (cloudLink ? (cloudLink.personal ? 'Privat' : 'Gemeinsames Projekt') +
+      ' · ' + cloudLink.title + (fileDirty ? ' · Übertragung ausstehend' : ' · synchronisiert') : 'Bitte einen Tracker auswählen.'));
+}
+async function refreshCloudSpaces() {
+  cloudSpaces = await trackerCloud.spaces();
+  const select = cloudElement('list');
+  const current = cloudLink?.fileId || select.value;
+  select.replaceChildren(...cloudSpaces.map(space => new Option(
+    (space.personal ? 'Privat' : space.owner_id === trackerCloud.session.accountId ? 'Eigenes Projekt' : 'Freigegeben') + ' · ' + space.title, space.id)));
+  if (cloudSpaces.some(space => space.id === current)) select.value = current;
+  if (!cloudSpaces.length) select.replaceChildren(new Option('Noch kein Tracker vorhanden', ''));
+}
+async function openCloudSpace(fileId) {
+  const remote = await trackerCloud.get(fileId);
+  const saved = await taskStorage.loadCloudCache(cloudScope(fileId));
+  if (!await confirmDataSwitch()) return;
+  if (cloudLink && cloudLink.fileId !== fileId) await leaveCloudTracker();
+  if (saved?.working && !trackerMerge.equal(saved.working, saved.base)) {
+    await applyCloudRecord({ ...remote, etag: saved.etag, document: saved.base }, saved.working, saved.cacheVersion);
+  } else await applyCloudRecord(remote, remote.document, saved?.cacheVersion || null);
+  cloudNextSync = 0;
+}
+async function restoreCloudTracker() {
+  try {
+    await trackerCloud.init();
+    cloudReady = true;
+    if (trackerCloud.config) {
+      cloudElement('url').value = trackerCloud.config.clientId;
+      cloudElement('api-key').value = trackerCloud.config.apiKey;
+    }
+    if (!trackerCloud.session) return false;
+    const active = await taskStorage.cloudLoad('active');
+    const scoped = active?.enabled && active.clientId === trackerCloud.config.clientId && active.accountId === trackerCloud.session.accountId;
+    try {
+      if (!navigator.onLine) throw Object.assign(Error('Offline · Arbeitsstand auf diesem Gerät'), { offline: true });
+      await refreshCloudSpaces();
+      if (!scoped) return false;
+      if (!cloudSpaces.some(s => s.id === active.fileId)) throw Object.assign(Error('Keine Freigabe mehr für dieses Projekt.'), { revoked: true });
+      await openCloudSpace(active.fileId);
+      return true;
+    } catch (error) {
+      // Recover only this account's existing local copy; a revoked clean copy is never opened.
+      if ((!error.offline && !error.revoked) || !scoped || active.scope !== cloudScope(active.fileId)) throw error;
+      const saved = await taskStorage.loadCloudCache(active.scope);
+      if (!saved?.enabled || saved.scope !== active.scope || saved.clientId !== active.clientId ||
+          saved.accountId !== active.accountId || saved.fileId !== active.fileId || !saved.cacheVersion) throw error;
+      if (error.revoked && trackerMerge.equal(saved.working, saved.base)) return false;
+      await applyCloudRecord({ id: saved.fileId, title: saved.title, personal: saved.personal,
+        owner: saved.owner, etag: saved.etag, document: saved.base }, saved.working, saved.cacheVersion);
+      cloudMessage = error.revoked ? 'Freigabe entzogen · Änderungen als JSON exportieren' : 'Offline · Arbeitsstand auf diesem Gerät';
+      cloudError(error);
+      return true;
+    }
+  } catch (error) { cloudError(error); return false; }
+  finally { cloudReady = true; updateCloudUI(); }
+}
+async function createCloudSpace(personal, copy) {
+  if (!tasksLoaded || pendingFileDraft || fileDirty || (personal && cloudLink)) throw Error('Bitte zuerst die aktuellen Änderungen sichern und ausstehende Konflikte klären.');
+  const title = personal ? 'Mein Tracker' : cloudElement('name').value.trim();
+  if (!title) throw Error('Bitte einen Projektnamen eingeben.');
+  const doc = copy ? currentTrackerDocument() : trackerFiles.fromTasks([]);
+  if (copy && !window.confirm('Aktuellen Stand mit ' + doc.tasks.length + ' Aufgaben und ' + doc.projects.length + ' Projekten als privaten Tracker in Supabase speichern?')) return;
+  if (!personal) {
+    doc.name = title;
+    doc.projects.push({ id: crypto.randomUUID(), name: title, parentId: '' });
+  }
+  const created = await trackerCloud.create(doc, title, personal);
+  if (cloudLink) await leaveCloudTracker();
+  await applyCloudRecord(created, created.document, null);
+  cloudElement('new-project').reset();
+  cloudElement('create-details').open = false;
+  await refreshCloudSpaces();
+}
+async function updateCloudMembers(person = null, grant = null) {
+  const link = cloudLink;
+  if (!link || link.personal || link.owner !== trackerCloud.session?.accountId) return;
+  const members = await trackerCloud.membership(link.fileId, person, grant);
+  if (cloudLink !== link) return;
+  const list = cloudElement('members');
+  list.replaceChildren();
+  if (!members.length) list.textContent = 'Noch keine weiteren Mitglieder.';
+  for (const id of members) {
+    const row = document.createElement('p');
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'button'; remove.textContent = 'Zugriff entziehen';
+    remove.addEventListener('click', () => cloudAction(() => updateCloudMembers(id, false)));
+    row.append(id + ' ', remove);
+    list.append(row);
+  }
+  // Refreshing or revoking members must not discard a partially typed invitation.
+  if (grant === true && cloudElement('person').value.trim().toLowerCase() === person) cloudElement('person').value = '';
+}
+cloudElement('config-form').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(async () => {
+    trackerCloud.configure(cloudElement('url').value, cloudElement('api-key').value);
+    cloudElement('setup').open = false;
+  });
+});
+cloudElement('login').addEventListener('click', () => cloudAction(async () => {
+  if (fileDirty || pendingFileDraft || !views.editor.persistDrafts()) throw Error('Vor der Anmeldung bitte offene Änderungen sichern.');
+  await trackerCloud.login();
+  if (trackerCloud.session) await refreshCloudSpaces();
 }));
-setInterval(() => { if (driveLink && !document.hidden && Date.now() >= driveNextSync) syncDriveTracker(); }, 500);
-window.addEventListener('online', () => { prepareRememberedDriveLogin(); driveNextSync = 0; syncDriveTracker(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { driveNextSync = 0; syncDriveTracker(); } });
+cloudElement('open').addEventListener('click', () => cloudAction(() => openCloudSpace(cloudElement('list').value)));
+cloudElement('refresh').addEventListener('click', () => cloudAction(refreshCloudSpaces));
+cloudElement('empty').addEventListener('click', () => cloudAction(() => createCloudSpace(true, false)));
+cloudElement('import').addEventListener('click', () => cloudAction(() => createCloudSpace(true, true)));
+cloudElement('new-project').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(() => createCloudSpace(false, false));
+});
+cloudElement('sharing').addEventListener('toggle', () => {
+  if (cloudElement('sharing').open) cloudAction(() => updateCloudMembers());
+});
+cloudElement('grant').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(async () => {
+    const id = cloudElement('person').value.trim().toLowerCase();
+    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id) || id === trackerCloud.session.accountId)
+      throw Error('Bitte die gültige Konto-ID einer anderen Person eintragen.');
+    if (window.confirm('Gesamtes Projekt „' + cloudLink.title + '“ zur Bearbeitung für ' + id + ' freigeben?')) await updateCloudMembers(id, true);
+  });
+});
+cloudElement('sync').addEventListener('click', () => syncCloudTracker(true));
+cloudElement('disconnect').addEventListener('click', () => cloudAction(async () => {
+  if (cloudLink && fileDirty && !window.confirm('Noch nicht übertragene Änderungen bleiben auf diesem Gerät. Trotzdem abmelden?')) return;
+  if (cloudLink) await showBrowserAfterCloud();
+  await trackerCloud.logout();
+  cloudSpaces = null;
+  cloudElement('list').replaceChildren();
+  cloudElement('members').replaceChildren();
+  cloudElement('person').value = '';
+  cloudElement('sharing').open = false;
+  cloudMessage = '';
+}));
+setInterval(() => { if (cloudLink && !document.hidden && Date.now() >= cloudNextSync) syncCloudTracker(); }, 500);
+window.addEventListener('online', () => { cloudNextSync = 0; syncCloudTracker(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { cloudNextSync = 0; syncCloudTracker(); } });
 
 views.editor.init();
 loadTasks();

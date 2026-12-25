@@ -1,4 +1,8 @@
-# tasktracker
+# tasktracker mit Supabase
+
+Der Branch `supabase` enthält die getrennte Entwicklungsfassung. Die [Drive-Version auf main](https://github.com/KillerLKW/Tasktracker/tree/main) bleibt unter [GitHub Pages](https://killerlkw.github.io/Tasktracker/) erreichbar. Die beiden Fassungen teilen keine Synchronisierung.
+
+Für einen lokalen Test im Ordner dieses Branches mit Node.js `node preview.cjs` starten. Danach [die lokale Vorschau](http://127.0.0.1:43127/) öffnen. Strg+C beendet die Vorschau. Der Server lauscht nur auf diesem Computer und liefert ausschließlich die Website-Dateien aus.
 
 Statische Web-App für Aufgaben, Projekte, Wochen- und Semesterplanung sowie Standard- und Pomodoro-Zeiterfassung.
 
@@ -10,50 +14,43 @@ Unter „Pomodoro einstellen“ lassen sich Fokuszeit, kurze und lange Pause sow
 
 In der Wochenansicht lassen sich Aufgaben am Punktgriff in eine andere Woche ziehen, mit Maus oder Touch. Am fokussierten Griff verschieben Pfeil nach oben/unten um eine Woche. Der Wochentag bleibt erhalten; geändert wird nur das Bearbeitungsdatum, nicht die Frist oder das Projekt. Das gilt auch beim Ablegen über einer anderen Projektspalte. Bei Serien wird nur der ausgewählte Termin verschoben; bereits angelegte Folgetermine und das ursprüngliche Folgeschema unbegrenzter Serien bleiben erhalten. Escape beziehungsweise Abbrechen der Berührung verwirft den laufenden Ziehvorgang.
 
-**Website:** [killerlkw.github.io/Tasktracker](https://killerlkw.github.io/Tasktracker/)
+## Supabase einrichten
 
-## Google Drive verbinden
+Google dient der Anmeldung. Die App verwendet einen eigenen Browserspeicher. Du kannst sie ohne Anmeldung lokal verwenden.
 
-Unter **Einstellungen → Google Drive** eine JSON-Trackerdatei auswählen oder den aktuellen Bestand als neue Drive-Datei speichern. Auf allen Geräten dieselbe Datei verwenden. Änderungen werden lokal gesichert und bei aktiver Google-Verbindung automatisch in dieselbe Datei geschrieben. Der Pi und eine VPN-Verbindung werden dafür nicht benötigt.
+### 1. Supabase vorbereiten
 
-Die öffentlichen Google-Projektangaben sind für diese Website hinterlegt. Unter **Einstellungen → Google Drive → Google-Anmeldung laden** und anschließend **Mit Google verbinden** anmelden. Im Google-Testmodus muss das verwendete Konto als Testnutzer freigegeben sein. Eine Anmeldung des Drive-Connectors im Chat ersetzt diese Website-Anmeldung nicht. Die vollständigen Schritte und die Einrichtung eines eigenen Google-Projekts stehen in **[DRIVE-EINRICHTUNG.md](DRIVE-EINRICHTUNG.md)**. Bestehende bewusst gespeicherte Projektangaben im Browser bleiben erhalten.
+- Im Supabase-Dashboard das gewünschte Projekt öffnen. Im SQL Editor den vollständigen Inhalt von `supabase/setup.sql` ausführen. Die Einrichtung ist wiederholbar; vorhandene Tracker werden nicht gelöscht. Die Rollen und Zeilenrichtlinien begrenzen die Daten auf Eigentümer und freigegebene Mitglieder.
+- Für die Vorschau unter **Authentication → URL Configuration → Redirect URLs** die genaue Adresse `http://127.0.0.1:43127/` hinzufügen. Eine bereits verwendete Site URL kann bleiben. Beim späteren Hosting die tatsächliche URL der Supabase-Fassung eintragen. Der Pfad der Drive-Website gehört nur zur Drive-Fassung.
+- In der Google Auth Platform einen OAuth-Client vom Typ Webanwendung anlegen. Für die Vorschau `http://127.0.0.1:43127` als JavaScript-Ursprung eintragen. Den Google-Anmeldeanbieter in Supabase öffnen und dessen genaue Callback-URL (typischerweise `https://<projekt-ref>.supabase.co/auth/v1/callback`) als autorisierte Weiterleitungs-URI beim Google-Client eintragen. Client ID und Client Secret nur beim Google-Anbieter in Supabase hinterlegen. Für diese App reichen die Berechtigungen für Identität (openid, email, profile).
+- Projekt-URL und öffentlichen Publishable Key (`sb_publishable_…`) aus dem Projekt übernehmen. Niemals einen Secret Key, Service-Role-Key, Datenbankpasswort oder Google Client Secret in der Website speichern.
 
-Die App verwendet nur `drive.file`: Zugriff auf selbst erstellte oder bewusst über Google Picker freigegebene Dateien. Die Anmeldung wird auf diesem Gerät bis zum ursprünglichen Ablauf des Google-Zugriffstokens gespeichert und beim erneuten Öffnen wiederverwendet. Zugangstokens gelangen nicht in Tracker-Exporte oder das Repository. „Auf diesem Gerät trennen“ entfernt die gespeicherte Anmeldung. Keine Client Secrets oder Dienstkontoschlüssel hinterlegen. Die offiziellen Google-Anmelde- und Picker-Skripte werden erst nach einer bewussten Einrichtung beziehungsweise für einen zuvor gewählten Drive-Tracker geladen. Für die lokale Nutzung werden sie nicht benötigt.
+Siehe [Google-Anmeldung in Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) und [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
 
-Beim Start wird die zuletzt ausgewählte Drive-Datei mit einer noch gültigen Anmeldung sofort automatisch abgeglichen. Danach prüfen geöffnete Geräte ungefähr alle drei Sekunden die Dateiversion. Hintergrund-Tabs können später aktualisieren. Google-Tokens laufen ab; dann **tasktracker oben links** oder **Google-Verbindung erneuern** wählen. Der letzte Arbeitsstand bleibt auch ohne Anmeldung nach dem Neuladen bearbeitbar und wird nach Wiederverbindung abgeglichen.
+### 2. App verwenden und Daten übernehmen
 
-Unabhängige Änderungen werden anhand der zuletzt gemeinsam geladenen Version zusammengeführt. Bei widersprüchlichen Änderungen erscheint eine Auswahl. Jede Ersetzung einer vorhandenen Datei benötigt eine passende Dateiversion. Vor Schreibzugriffen prüft die App den Versionsschutz mit einer neuen temporären Testdatei und verschiebt diese anschließend in den Papierkorb. Bei fehlendem Schutz verweigert sie Schreibzugriffe. Der echte Google-Zugriff muss nach Einrichtung des Projekts noch geprüft werden; automatisierte Tests simulieren Google.
+1. In der bisherigen Drive-Version den vollständig synchronisierten Stand als JSON herunterladen und die Datei unabhängig sichern. Nicht die Drive-Datei löschen.
+2. Die Supabase-Fassung unter HTTPS oder localhost öffnen. Unter Einstellungen → Supabase die Projekt-URL und den Publishable Key speichern und „Mit Google anmelden“ wählen.
+3. Unter Einstellungen → Dateien & Speicherung den gesicherten JSON-Tracker importieren. Anschließend unter Supabase „Aktuellen Stand privat übernehmen“ wählen und die Anzahl von Aufgaben und Projekten prüfen. Diese Übernahme erstellt einen neuen privaten Tracker; ein bereits vorhandener privater Tracker wird nicht überschrieben.
+4. Auf weiteren Geräten mit demselben Konto anmelden und den vorhandenen privaten Tracker öffnen. Keinen weiteren Import ausführen. Vor dem endgültigen Wechsel Aufgaben, Fristen, Unteraufgaben, Projekte, Timer und unbekannte JSON-Felder anhand einer Testkopie prüfen.
 
-## Vorhandene Aufgaben übernehmen
+### Gemeinsame Projekte
 
-1. Einen aktuellen JSON-Export des bisherigen Trackers sichern.
-2. Auf der Website **Einstellungen → Dateien & Speicherung → Trackerdatei importieren** wählen. Alternativ die bereits in Drive liegende Datei direkt über Google Picker auswählen.
-3. Bei lokal geöffnetem Bestand im Drive-Bereich **Aktuellen Tracker als neue Drive-Datei speichern** wählen.
-4. Auf dem nächsten Gerät dieselbe Datei öffnen, keine weitere Kopie anlegen.
+Eigentümer erstellen ein zunächst leeres gemeinsames Projekt. Teilnehmende melden sich einmal an und geben ihre Konto-ID aus den Supabase-Einstellungen an den Eigentümer. Dieser öffnet Projektzugriff verwalten und erteilt Bearbeitungszugriff. Alle Mitglieder können den gesamten Inhalt dieses gemeinsamen Trackers sehen und bearbeiten; der private Tracker ist getrennt und nicht freigebbar. Eigentümer können den Zugriff widerrufen. Bereits auf einem anderen Gerät gespeicherte Kopien können technisch nicht zurückgerufen werden.
 
-Unbekannte Felder alter Trackerdateien bleiben erhalten. Aufgaben, Projekte, Papierkorb, Zeitprotokolle und Semestereinstellungen werden als vollständige JSON-Datei weitergeführt. **Trackerdatei exportieren** bleibt als unabhängige Sicherung verfügbar. Browserdaten nicht löschen, solange Änderungen noch nicht übertragen wurden.
+### Speicherung und Sicherheit
 
-Ohne Drive-Verbindung bleiben Aufgaben und importierte Dateien lokal im jeweiligen Browser gespeichert. Desktop-Browser mit entsprechender Unterstützung können zusätzlich eine lokale Datei zum automatischen Speichern verbinden. Auf dem iPhone erfolgt der JSON-Export als normaler Download. Ein Download überschreibt keine importierte Datei. Die Option **Gerätespeicher dauerhaft anfordern** kann den Browser um dauerhafte Speicherung bitten; sie ersetzt keine Sicherung.
+Die Website verwendet einen fest versionierten Supabase-Browserclient mit Integritätsprüfung, der erst bei bewusster Anmeldung geladen wird. Anmeldung mit PKCE; keine Zugangstokens in Tracker-Exporten. Änderungen werden zunächst lokal gespeichert und bei geöffneter Website ungefähr alle drei Sekunden abgeglichen. Der Server akzeptiert Änderungen nur mit der aktuellen Revision; unabhängige Änderungen werden zusammengeführt und bei Widersprüchen entscheidet die Person selbst. Es handelt sich derzeit um periodischen Abgleich, nicht um Supabase-Realtime. Keine parallele Drive-Synchronisierung. Ist die App inklusive SDK und gültiger gespeicherter Anmeldung verfügbar, stellt sie auch bei nicht erreichbarer Daten-API den zuletzt geöffneten kontogebundenen Arbeitsstand wieder her. Nach Wiederverbindung synchronisiert sie ausstehende Änderungen. Eine entzogene Freigabe erlaubt keinen Upload; ausstehende lokale Änderungen bleiben zur JSON-Sicherung erhalten. Ein vollständiger Offline-Start ohne verfügbare App-Dateien/SDK oder gültige Anmeldung ist damit noch nicht garantiert.
 
-## Bisheriger Pi
+### Testen und veröffentlichen
 
-Die bisherige Verbindung bleibt unter **Einstellungen → Synchronisierung → Bisherige Pi-Verbindung** für eine bewusste Übernahme verfügbar. Die GitHub-App kontaktiert keinen Pi allein aufgrund alter Verbindungseinträge; nur eine ausdrücklich ausgewählte Pi-Verbindung wird wiederhergestellt. Sobald eine Drive-Datei geöffnet ist, wird die Pi-Verbindung nicht mehr automatisch aufgenommen. Daten, Sicherungen und Dienste auf dem Pi werden durch die Drive-Einrichtung nicht gelöscht oder verändert.
+Die lokale Datenbankprüfung nutzt PGlite; Browser-Tests simulieren Google/Supabase mit synthetischen Konten und Aufgaben. Sie ersetzen keine End-to-End-Prüfung mit einem echten getrennten Testprojekt. Im Verzeichnis `website`:
 
-## Website veröffentlichen
+```powershell
+$env:PLAYWRIGHT_PATH = "$HOME\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules\playwright"
+$env:PLAYWRIGHT_BROWSERS_PATH = (Resolve-Path '../../Tests/.browsers').Path
+node ../Tests/supabase-test.cjs
+node ../Tests/sync-merge.cjs
+```
 
-Kein Build-Schritt erforderlich. Die Anwendung besteht aus `index.html`, `styles.css`, `app.js`, `storage.js`, `drive.js` und den Logo-Dateien. Die lokale App funktioniert ohne die optionalen Google-Skripte.
-
-`GitHub-Paket-erstellen.cmd` erzeugt ein neues Paket unter `GitHub-Veroeffentlichung`. Nur diesen Paketinhalt verwenden, niemals den gesamten ursprünglichen Projektordner hochladen. Das Paket umfasst zwölf Dateien: sieben Anwendungsdateien, README, Drive-Anleitung, `.gitignore`, `.nojekyll` und den Pages-Workflow. Private Trackerdateien, Backups, Pi-Schlüssel und Zertifikate sind ausgeschlossen.
-
-Der Workflow kopiert ausschließlich die ausdrücklich aufgelisteten Website-Dateien und die Drive-Anleitung nach `_site`, prüft die JavaScript-Syntax und veröffentlicht mit GitHub Pages. Im vorhandenen Repository liegt der Workflow unter `.github/workflows/main.yml`; die lokale Paketvorlage heißt `.github/workflows/pages.yml`. Bei Aktualisierungen den vorhandenen Workflow ersetzen, keinen zweiten Veröffentlichungsworkflow anlegen.
-
-GitHub: **Settings → Pages → Build and deployment → Source → GitHub Actions**. Jeder Push auf `main` startet die Veröffentlichung. Unter **Actions** den erfolgreichen Build und das Deployment prüfen. Aufgaben werden dadurch weder ins Repository noch auf die öffentliche Website hochgeladen.
-
-## Referenzen
-
-- [Google Drive einrichten](DRIVE-EINRICHTUNG.md)
-- [Google-Anmeldung und Token-Laufzeit](https://developers.google.com/identity/oauth2/web/guides/use-token-model)
-- [Google Picker](https://developers.google.com/workspace/drive/picker/guides/web-picker)
-- [GitHub Pages mit Actions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
-
-Stand: 26.11.2026.
+Die GitHub-Pages-Vorlage liefert ausschließlich `index.html`, `styles.css`, `app.js`, `storage.js`, `cloud.js`, `logo.svg` und `apple-touch-icon.png` aus. SQL, Tests, private Dateien, Zugangsdaten und Sicherungen gehören nicht ins öffentliche Website-Artefakt. Eine Umstellung der bisherigen Live-Website erfolgt erst nach erfolgreicher Prüfung des tatsächlichen Supabase-Projekts und geplanter Datenübernahme.
