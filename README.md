@@ -10,7 +10,9 @@ Unter „Pomodoro einstellen“ lassen sich Fokuszeit, kurze und lange Pause sow
 
 In der Wochenansicht lassen sich Aufgaben am Punktgriff in eine andere Woche ziehen, mit Maus oder Touch. Am fokussierten Griff verschieben Pfeil nach oben/unten um eine Woche. Der Wochentag bleibt erhalten; geändert wird nur das Bearbeitungsdatum, nicht die Frist oder das Projekt. Das gilt auch beim Ablegen über einer anderen Projektspalte. Bei Serien wird nur der ausgewählte Termin verschoben; bereits angelegte Folgetermine und das ursprüngliche Folgeschema unbegrenzter Serien bleiben erhalten. Escape beziehungsweise Abbrechen der Berührung verwirft den laufenden Ziehvorgang.
 
-**Website:** [killerlkw.github.io/Tasktracker](https://killerlkw.github.io/Tasktracker/)
+**[Drive-Version](https://killerlkw.github.io/Tasktracker/)** · **[Supabase-Version](https://killerlkw.github.io/Tasktracker/supabase/)**
+
+Beide Versionen synchronisieren unabhängig voneinander. Für Supabase mit einem eingerichteten Konto anmelden, „Privat · Mein Tracker“ auswählen und „Öffnen“ drücken. Bei einem vorhandenen Tracker ist kein erneuter Datenimport erforderlich.
 
 ## Google Drive verbinden
 
@@ -45,7 +47,7 @@ Kein Build-Schritt erforderlich. Die Anwendung besteht aus `index.html`, `styles
 
 `GitHub-Paket-erstellen.cmd` erzeugt ein neues Paket unter `GitHub-Veroeffentlichung`. Nur diesen Paketinhalt verwenden, niemals den gesamten ursprünglichen Projektordner hochladen. Das Paket umfasst zwölf Dateien: sieben Anwendungsdateien, README, Drive-Anleitung, `.gitignore`, `.nojekyll` und den Pages-Workflow. Private Trackerdateien, Backups, Pi-Schlüssel und Zertifikate sind ausgeschlossen.
 
-Der Workflow kopiert ausschließlich die ausdrücklich aufgelisteten Website-Dateien und die Drive-Anleitung nach `_site`, prüft die JavaScript-Syntax und veröffentlicht mit GitHub Pages. Im vorhandenen Repository liegt der Workflow unter `.github/workflows/main.yml`; die lokale Paketvorlage heißt `.github/workflows/pages.yml`. Bei Aktualisierungen den vorhandenen Workflow ersetzen, keinen zweiten Veröffentlichungsworkflow anlegen.
+Der Workflow auf `main` veröffentlicht die Drive-Version im Stammverzeichnis und die sieben freigegebenen Website-Dateien der Supabase-Version unter `supabase/`. Der zweite Checkout verweist auf einen geprüften Commit des Branches `supabase`. Für eine neue Supabase-Version die Commit-ID bei `Checkout tested Supabase release` in `.github/workflows/main.yml` und in der lokalen Vorlage `.github/workflows/pages.yml` aktualisieren. Beide Live-Adressen nach der Veröffentlichung prüfen.
 
 GitHub: **Settings → Pages → Build and deployment → Source → GitHub Actions**. Jeder Push auf `main` startet die Veröffentlichung. Unter **Actions** den erfolgreichen Build und das Deployment prüfen. Aufgaben werden dadurch weder ins Repository noch auf die öffentliche Website hochgeladen.
 
