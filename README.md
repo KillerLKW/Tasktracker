@@ -16,21 +16,19 @@ In der Wochenansicht lassen sich Aufgaben am Punktgriff in eine andere Woche zie
 
 ## Supabase einrichten
 
-Google dient der Anmeldung. Die App verwendet einen eigenen Browserspeicher. Du kannst sie ohne Anmeldung lokal verwenden.
+Die Anmeldung erfolgt per E-Mail und Passwort mit einem vom Projektadministrator angelegten Konto. Ohne Anmeldung kannst du weiter lokal arbeiten. Die Supabase-Fassung hat einen eigenen Browserspeicher.
 
 ### 1. Supabase vorbereiten
 
 - Im Supabase-Dashboard das gewünschte Projekt öffnen. Im SQL Editor den vollständigen Inhalt von `supabase/setup.sql` ausführen. Die Einrichtung ist wiederholbar; vorhandene Tracker werden nicht gelöscht. Die Rollen und Zeilenrichtlinien begrenzen die Daten auf Eigentümer und freigegebene Mitglieder.
-- Für die Vorschau unter **Authentication → URL Configuration → Redirect URLs** die genaue Adresse `http://127.0.0.1:43127/` hinzufügen. Eine bereits verwendete Site URL kann bleiben. Beim späteren Hosting die tatsächliche URL der Supabase-Fassung eintragen. Der Pfad der Drive-Website gehört nur zur Drive-Fassung.
-- In der Google Auth Platform einen OAuth-Client vom Typ Webanwendung anlegen. Für die Vorschau `http://127.0.0.1:43127` als JavaScript-Ursprung eintragen. Den Google-Anmeldeanbieter in Supabase öffnen und dessen genaue Callback-URL (typischerweise `https://<projekt-ref>.supabase.co/auth/v1/callback`) als autorisierte Weiterleitungs-URI beim Google-Client eintragen. Client ID und Client Secret nur beim Google-Anbieter in Supabase hinterlegen. Für diese App reichen die Berechtigungen für Identität (openid, email, profile).
-- Projekt-URL und öffentlichen Publishable Key (`sb_publishable_…`) aus dem Projekt übernehmen. Niemals einen Secret Key, Service-Role-Key, Datenbankpasswort oder Google Client Secret in der Website speichern.
-
-Siehe [Google-Anmeldung in Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) und [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+- Unter **Authentication → Sign In / Providers** den Anbieter **Email** aktivieren. **Allow new users to sign up** und anonyme Anmeldungen ausschalten und speichern. Die [Registrierungssperre](https://supabase.com/docs/guides/auth/general-configuration) gilt für das gesamte Supabase-Projekt.
+- Für jede Person unter **Authentication → Users → Add user → Create new user** eine E-Mail-Adresse und ein eigenes Passwort eintragen. Prüfe die Adresse vorab und lasse **Auto confirm user?** aktiviert. Mit **Create user** anlegen. Diese Konten können sich sofort ohne Bestätigungsmail anmelden. Zugangsdaten vertraulich übergeben.
+- Die Website braucht nur die Projekt-URL und den öffentlichen Publishable Key (`sb_publishable_…`). Secret Keys, Service-Role-Keys und Datenbankpasswörter gehören niemals in die Website.
 
 ### 2. App verwenden und Daten übernehmen
 
 1. In der bisherigen Drive-Version den vollständig synchronisierten Stand als JSON herunterladen und die Datei unabhängig sichern. Nicht die Drive-Datei löschen.
-2. Die Supabase-Fassung unter HTTPS oder localhost öffnen. Unter Einstellungen → Supabase die Projekt-URL und den Publishable Key speichern und „Mit Google anmelden“ wählen.
+2. Die Supabase-Fassung unter HTTPS oder localhost öffnen. Unter **Einstellungen → Supabase → Projekt verbinden** einmal pro Browser die Projekt-URL und den Publishable Key speichern. Mit E-Mail-Adresse und Passwort anmelden. Für einen neuen leeren Tracker „Leer starten“ wählen und den nächsten Schritt überspringen.
 3. Unter Einstellungen → Dateien & Speicherung den gesicherten JSON-Tracker importieren. Anschließend unter Supabase „Aktuellen Stand privat übernehmen“ wählen und die Anzahl von Aufgaben und Projekten prüfen. Diese Übernahme erstellt einen neuen privaten Tracker; ein bereits vorhandener privater Tracker wird nicht überschrieben.
 4. Auf weiteren Geräten mit demselben Konto anmelden und den vorhandenen privaten Tracker öffnen. Keinen weiteren Import ausführen. Vor dem endgültigen Wechsel Aufgaben, Fristen, Unteraufgaben, Projekte, Timer und unbekannte JSON-Felder anhand einer Testkopie prüfen.
 
@@ -40,11 +38,11 @@ Eigentümer erstellen ein zunächst leeres gemeinsames Projekt. Teilnehmende mel
 
 ### Speicherung und Sicherheit
 
-Die Website verwendet einen fest versionierten Supabase-Browserclient mit Integritätsprüfung, der erst bei bewusster Anmeldung geladen wird. Anmeldung mit PKCE; keine Zugangstokens in Tracker-Exporten. Änderungen werden zunächst lokal gespeichert und bei geöffneter Website ungefähr alle drei Sekunden abgeglichen. Der Server akzeptiert Änderungen nur mit der aktuellen Revision; unabhängige Änderungen werden zusammengeführt und bei Widersprüchen entscheidet die Person selbst. Es handelt sich derzeit um periodischen Abgleich, nicht um Supabase-Realtime. Keine parallele Drive-Synchronisierung. Ist die App inklusive SDK und gültiger gespeicherter Anmeldung verfügbar, stellt sie auch bei nicht erreichbarer Daten-API den zuletzt geöffneten kontogebundenen Arbeitsstand wieder her. Nach Wiederverbindung synchronisiert sie ausstehende Änderungen. Eine entzogene Freigabe erlaubt keinen Upload; ausstehende lokale Änderungen bleiben zur JSON-Sicherung erhalten. Ein vollständiger Offline-Start ohne verfügbare App-Dateien/SDK oder gültige Anmeldung ist damit noch nicht garantiert.
+Die Website verwendet einen fest versionierten Supabase-Browserclient mit Integritätsprüfung, der erst bei bewusster Anmeldung geladen wird. Die App speichert die Supabase-Sitzung im Browser. Passwörter und Zugangstokens gehören nicht zu den Trackerdaten oder JSON-Exporten. Auf gemeinsam genutzten Geräten getrennte Browserprofile verwenden. Lokale Dateien und Arbeitskopien bleiben nach der Abmeldung auf dem Gerät. Änderungen werden zunächst lokal gespeichert und bei geöffneter Website ungefähr alle drei Sekunden abgeglichen. Der Server akzeptiert Änderungen nur mit der aktuellen Revision; unabhängige Änderungen werden zusammengeführt und bei Widersprüchen entscheidet die Person selbst. Es handelt sich derzeit um periodischen Abgleich, nicht um Supabase-Realtime. Keine parallele Drive-Synchronisierung. Ist die App inklusive SDK und gültiger gespeicherter Anmeldung verfügbar, stellt sie auch bei nicht erreichbarer Daten-API den zuletzt geöffneten kontogebundenen Arbeitsstand wieder her. Nach Wiederverbindung synchronisiert sie ausstehende Änderungen. Eine entzogene Freigabe erlaubt keinen Upload; ausstehende lokale Änderungen bleiben zur JSON-Sicherung erhalten. Ein vollständiger Offline-Start ohne verfügbare App-Dateien/SDK oder gültige Anmeldung ist damit noch nicht garantiert.
 
 ### Testen und veröffentlichen
 
-Die lokale Datenbankprüfung nutzt PGlite; Browser-Tests simulieren Google/Supabase mit synthetischen Konten und Aufgaben. Sie ersetzen keine End-to-End-Prüfung mit einem echten getrennten Testprojekt. Im Verzeichnis `website`:
+Die lokale Datenbankprüfung nutzt PGlite. Browser-Tests simulieren die Supabase-Anmeldung mit E-Mail, Passwort und synthetischen Konten. Die Anmeldung mit einem echten Konto muss separat geprüft werden. Die folgenden Tests setzen die lokale Testumgebung neben dem Ordner `website` voraus.
 
 ```powershell
 $env:PLAYWRIGHT_PATH = "$HOME\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules\playwright"

@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=supabase-4">
+    <link rel="stylesheet" href="styles.css?v=email-login-1">
     <script src="storage.js?v=supabase-4" defer></script>
-    <script src="cloud.js?v=supabase-4" defer></script>
-    <script src="app.js?v=supabase-4" defer></script>
+    <script src="cloud.js?v=email-login-1" defer></script>
+    <script src="app.js?v=email-login-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -164,6 +164,11 @@
         <section class="settings-card" aria-labelledby="cloud-title">
           <h2 id="cloud-title">Supabase</h2>
           <p id="cloud-status" role="status">Auf diesem Gerät</p>
+          <form id="cloud-login-form" class="cloud-form" method="post" hidden>
+            <label>E-Mail-Adresse<input id="cloud-email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+            <label>Passwort<input id="cloud-password" type="password" autocomplete="current-password" required></label>
+            <button class="button button-primary" id="cloud-login" type="submit">Anmelden</button>
+          </form>
           <details id="cloud-setup">
             <summary>Projekt verbinden</summary>
             <form id="cloud-config-form" class="cloud-form">
@@ -174,7 +179,6 @@
             <p class="settings-hint">Nur den öffentlichen Schlüssel eintragen. Projekt und Anmeldung werden in diesem Browser gespeichert.</p>
           </details>
           <div class="file-actions">
-            <button class="button button-primary" id="cloud-login" type="button" hidden>Mit Google anmelden</button>
             <button class="button" id="cloud-disconnect" type="button" hidden>Abmelden</button>
             <button class="button" id="cloud-sync" type="button" hidden>Jetzt synchronisieren</button>
           </div>

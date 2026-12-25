@@ -2808,6 +2808,7 @@ function updateView() {
   document.querySelector("#week-view").hidden = activeView !== "week";
   document.querySelector("#time-view").hidden = activeView !== "time";
   document.querySelector("#settings-view").hidden = activeView !== "settings";
+  if (previous === "settings" && activeView !== "settings") cloudElement('password').value = '';
   document.querySelector("#new-task").hidden = ["time", "settings", "trash"].includes(activeView);
   const title = activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
   document.querySelector("#welcome-title").textContent = title;
@@ -4092,7 +4093,8 @@ function updateCloudUI() {
   const busy = cloudBusy || cloudSyncBusy || fileBusy || savingTask;
   const hasPrivate = cloudSpaces?.some(space => space.personal);
   cloudElement('setup').hidden = !!account;
-  cloudElement('login').hidden = !trackerCloud.config || !!account;
+  cloudElement('login-form').hidden = !cloudReady || !trackerCloud.config || !!account;
+  cloudElement('setup').querySelector('summary').textContent = trackerCloud.config ? 'Verbindung ändern' : 'Projekt verbinden';
   cloudElement('disconnect').hidden = !account;
   cloudElement('spaces').hidden = !account;
   cloudElement('sync').hidden = !cloudLink;
@@ -4106,7 +4108,7 @@ function updateCloudUI() {
   cloudElement('open').disabled = busy || !cloudElement('list').value;
   cloudElement('status').textContent = !cloudReady ? 'Verbindung wird geprüft …' :
     !trackerCloud.config ? 'Optional mit Supabase synchronisieren. Bis zur Anmeldung bleiben deine Aufgaben lokal.' :
-    !account ? 'Mit Google anmelden, um deinen Tracker zu öffnen.' :
+    !account ? 'Melde dich mit einem bereits eingerichteten Konto an.' :
     account.displayName + ' · ' + (cloudMessage || (cloudLink ? (cloudLink.personal ? 'Privat' : 'Gemeinsames Projekt') +
       ' · ' + cloudLink.title + (fileDirty ? ' · Übertragung ausstehend' : ' · synchronisiert') : 'Bitte einen Tracker auswählen.'));
 }
@@ -4203,14 +4205,22 @@ cloudElement('config-form').addEventListener('submit', event => {
   event.preventDefault();
   cloudAction(async () => {
     trackerCloud.configure(cloudElement('url').value, cloudElement('api-key').value);
+    cloudElement('login-form').reset();
     cloudElement('setup').open = false;
   });
 });
-cloudElement('login').addEventListener('click', () => cloudAction(async () => {
-  if (fileDirty || pendingFileDraft || !views.editor.persistDrafts()) throw Error('Vor der Anmeldung bitte offene Änderungen sichern.');
-  await trackerCloud.login();
-  if (trackerCloud.session) await refreshCloudSpaces();
-}));
+cloudElement('login-form').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(async () => {
+    if (fileDirty || pendingFileDraft || !views.editor.persistDrafts()) throw Error('Vor der Anmeldung bitte offene Änderungen sichern.');
+    const email = cloudElement('email').value.trim();
+    const password = cloudElement('password').value;
+    cloudElement('password').value = '';
+    await trackerCloud.login(email, password);
+    cloudElement('login-form').reset();
+    await refreshCloudSpaces();
+  });
+});
 cloudElement('open').addEventListener('click', () => cloudAction(() => openCloudSpace(cloudElement('list').value)));
 cloudElement('refresh').addEventListener('click', () => cloudAction(refreshCloudSpaces));
 cloudElement('empty').addEventListener('click', () => cloudAction(() => createCloudSpace(true, false)));
@@ -4236,6 +4246,7 @@ cloudElement('disconnect').addEventListener('click', () => cloudAction(async () 
   if (cloudLink && fileDirty && !window.confirm('Noch nicht übertragene Änderungen bleiben auf diesem Gerät. Trotzdem abmelden?')) return;
   if (cloudLink) await showBrowserAfterCloud();
   await trackerCloud.logout();
+  cloudElement('login-form').reset();
   cloudSpaces = null;
   cloudElement('list').replaceChildren();
   cloudElement('members').replaceChildren();

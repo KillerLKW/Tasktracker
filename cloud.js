@@ -41,46 +41,39 @@ const trackerCloud = (() => {
     await loadSDK();
     const storageKey = 'tasktracker-sb-auth-' + new URL(config.clientId).hostname;
     client = window.supabase.createClient(config.clientId, config.apiKey, {
-      auth: { storageKey, flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+      auth: { storageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
     });
-    const callback = new URL(location.href);
-    const code = callback.searchParams.get('code');
-    if (code && sessionStorage.getItem('tasktracker-sb-callback') === config.clientId) {
-      sessionStorage.removeItem('tasktracker-sb-callback');
-      callback.searchParams.delete('code');
-      callback.hash = 'einstellungen';
-      history.replaceState(null, '', callback);
-      window.dispatchEvent(new Event('hashchange'));
-      const {error} = await client.auth.exchangeCodeForSession(code);
-      if (error) throw Error('Die Anmeldung konnte nicht abgeschlossen werden. Bitte erneut anmelden.');
-    }
-    const { data, error } = await client.auth.getSession();
-    if (error) throw error;
-    if (data.session) {
-      const accountId = data.session.user.id;
-      session = { accountId, displayName: data.session.user.email || accountId };
-      client.auth.onAuthStateChange((_event, next) => {
-        if (session && next?.user.id !== accountId) {
-          session = null;
-          location.reload();
-        }
-      });
-    }
+    client.auth.onAuthStateChange((_event, next) => {
+      if (session && next?.user.id !== session.accountId) {
+        session = null;
+        location.reload();
+      }
+    });
+  }
+  function rememberAccount(user) {
+    session = { accountId: user.id, displayName: user.email || user.id };
   }
   async function init() {
     const raw = JSON.parse(localStorage.getItem(configKey) || 'null');
     if (!raw) return;
     config = normalize(raw.clientId, raw.apiKey);
-    if (localStorage.getItem(clientEnabled) === config.clientId) await connect();
-  }
-  async function login() {
-    localStorage.setItem(clientEnabled, config.clientId);
+    if (localStorage.getItem(clientEnabled) !== config.clientId) return;
     await connect();
+    const { data, error } = await client.auth.getSession();
+    if (error) throw Error('Die Sitzung konnte nicht wiederhergestellt werden. Bitte erneut anmelden.');
+    if (data.session) rememberAccount(data.session.user);
+    else localStorage.removeItem(clientEnabled);
+  }
+  async function login(email, password) {
     if (session) return;
-    sessionStorage.setItem('tasktracker-sb-callback', config.clientId);
-    const redirectTo = new URL('./', location.href).href;
-    const { error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
-    if (error) throw error;
+    await connect();
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    if (error?.code === 'invalid_credentials') throw Error('E-Mail-Adresse oder Passwort ist falsch.');
+    if (error?.code === 'email_not_confirmed') throw Error('Das Konto ist noch nicht freigeschaltet. Bitte wende dich an die Person, die es angelegt hat.');
+    if (error?.status === 429) throw Error('Zu viele Anmeldeversuche. Bitte warte einige Minuten.');
+    if (error || !data.session) throw Error('Anmeldung fehlgeschlagen. Bitte prüfe die Verbindung und die Supabase-Einstellungen.');
+    localStorage.setItem(clientEnabled, config.clientId);
+    rememberAccount(data.session.user);
   }
   async function logout() {
     const previous = session;
