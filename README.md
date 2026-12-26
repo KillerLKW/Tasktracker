@@ -4,7 +4,7 @@
 
 Beide Versionen laufen unabhängig. Der Branch `supabase` enthält die Supabase-Version. Die [Drive-Version auf main](https://github.com/KillerLKW/Tasktracker/tree/main) bleibt unter ihrer bisherigen Adresse erreichbar. Änderungen werden zwischen den beiden Versionen nicht abgeglichen.
 
-Auf einem neuen Gerät die Supabase-Version öffnen, mit E-Mail-Adresse und Passwort anmelden, **Privat · Mein Tracker** auswählen und **Öffnen** drücken. Das Projekt ist auf dieser Website bereits hinterlegt. Bei einem vorhandenen Tracker ist kein erneuter Datenimport erforderlich.
+Nach der Anmeldung öffnet sich dein privater Tracker automatisch. Beim nächsten Start im selben Browser bleibt die Sitzung erhalten und der zuletzt geöffnete private Tracker oder das gemeinsame Projekt wird wieder geladen. Mit **Abmelden** beendest du die Sitzung auf diesem Gerät. Das Projekt ist auf dieser Website bereits hinterlegt. Bei einem vorhandenen Tracker ist kein erneuter Datenimport erforderlich.
 
 Für einen lokalen Test im Ordner dieses Branches mit Node.js `node preview.cjs` starten. Danach [die lokale Vorschau](http://127.0.0.1:43127/) öffnen. Strg+C beendet die Vorschau. Der Server lauscht nur auf diesem Computer und liefert ausschließlich die Website-Dateien aus.
 

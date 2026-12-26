@@ -3981,9 +3981,8 @@ async function applyCloudRecord(record, working = record.document, expectedVersi
   if (!/^"[^"\r\n]+"$/.test(record.etag) || !/^[A-Za-z0-9_-]{6,200}$/.test(record.id)) throw new Error('Ungültiger gespeicherter Cloud-Stand.');
   const link = { scope: cloudScope(record.id, accountId), clientId: trackerCloud.config.clientId, accountId,
     fileId: record.id, title: record.title, personal: record.personal, owner: record.owner, etag: record.etag, base: structuredClone(record.document), enabled: true };
-  const persisted = await taskStorage.saveCloudCache(cloudCache(working, link), expectedVersion);
+  const persisted = await taskStorage.saveCloudCache(cloudCache(working, link), expectedVersion, true);
   link.cacheVersion = persisted.cacheVersion;
-  await taskStorage.cloudSave('active', { scope: link.scope, clientId: link.clientId, accountId, fileId: link.fileId, enabled: true });
   if (cloudLink?.scope !== link.scope) {
     cloudElement('sharing').open = false;
     cloudElement('members').replaceChildren();
@@ -4003,8 +4002,7 @@ async function applyCloudRecord(record, working = record.document, expectedVersi
 async function leaveCloudTracker() {
   if (!cloudLink) return;
   const cache = cloudCache(fileDocument); cache.enabled = false;
-  await taskStorage.saveCloudCache(cache, cloudLink.cacheVersion);
-  await taskStorage.cloudSave('active', { scope: cloudLink.scope, clientId: cloudLink.clientId, accountId: cloudLink.accountId, fileId: cloudLink.fileId, enabled: false });
+  await taskStorage.saveCloudCache(cache, cloudLink.cacheVersion, true);
   cloudElement('sharing').open = false;
   cloudElement('members').replaceChildren();
   cloudLink = null; cloudConflict = false; cloudMessage = '';
@@ -4165,12 +4163,21 @@ async function restoreCloudTracker() {
       cloudElement('api-key').value = trackerCloud.config.apiKey;
     }
     if (!trackerCloud.session) return false;
-    const active = await taskStorage.cloudLoad('active');
+    const key = 'active:' + trackerCloud.config.clientId + '|' + trackerCloud.session.accountId;
+    const active = await taskStorage.cloudLoad(key) ?? await taskStorage.cloudLoad('active');
     const scoped = active?.enabled && active.clientId === trackerCloud.config.clientId && active.accountId === trackerCloud.session.accountId;
     try {
       if (!navigator.onLine) throw Object.assign(Error('Offline · Arbeitsstand auf diesem Gerät'), { offline: true });
       await refreshCloudSpaces();
-      if (!scoped) return false;
+      if (!scoped) {
+        // An intentional switch to browser, file or Pi data takes priority.
+        if (active?.enabled === false || localStorage.getItem('tasktracker-sb-v1-sync-provider') === 'pi' ||
+            await taskStorage.loadDraft() || await taskStorage.loadRecentTracker()) return false;
+        const own = cloudSpaces.find(space => space.personal);
+        if (!own) return false;
+        await openCloudSpace(own.id);
+        return !!cloudLink;
+      }
       if (!cloudSpaces.some(s => s.id === active.fileId)) throw Object.assign(Error('Keine Freigabe mehr für dieses Projekt.'), { revoked: true });
       await openCloudSpace(active.fileId);
       return true;
@@ -4382,9 +4389,13 @@ cloudElement('login-form').addEventListener('submit', event => {
     } else await trackerCloud.login(email, password);
     cloudElement('login-form').reset();
     await refreshCloudSpaces();
-    if (registering) {
-      const own = cloudSpaces.find(space => space.personal);
-      if (own) await openCloudSpace(own.id);
+    const own = cloudSpaces.find(space => space.personal);
+    if (own && !fileDirty && !pendingFileDraft) {
+      await openCloudSpace(own.id);
+      if (cloudLink && activeView === 'settings') {
+        history.replaceState(null, '', '#heute');
+        updateView();
+      }
     }
   });
 });

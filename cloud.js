@@ -37,15 +37,17 @@ const trackerCloud = (() => {
     });
     return loading;
   }
+  function sessionKey() {
+    return 'tasktracker-sb-auth-' + new URL(config.clientId).hostname;
+  }
   async function connect() {
     if (client) return;
     if (location.protocol !== 'https:' && !['localhost','127.0.0.1'].includes(location.hostname)) {
       throw Error('Für die Anmeldung diese Version über HTTPS oder localhost öffnen.');
     }
     await loadSDK();
-    const storageKey = 'tasktracker-sb-auth-' + new URL(config.clientId).hostname;
     client = window.supabase.createClient(config.clientId, config.apiKey, {
-      auth: { storageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+      auth: { storageKey: sessionKey(), storage: window.localStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
     });
     client.auth.onAuthStateChange((_event, next) => {
       if (session && next?.user.id !== session.accountId) {
@@ -64,12 +66,15 @@ const trackerCloud = (() => {
     } : JSON.parse(localStorage.getItem(configKey) || 'null');
     if (!raw) return;
     config = normalize(raw.clientId, raw.apiKey);
-    if (localStorage.getItem(clientEnabled) !== config.clientId) return;
+    // A window can close after Auth persists its session but before the login marker is written.
+    if (localStorage.getItem(clientEnabled) !== config.clientId && !(hosted && localStorage.getItem(sessionKey()))) return;
     await connect();
     const { data, error } = await client.auth.getSession();
     if (error) throw Error('Die Sitzung konnte nicht wiederhergestellt werden. Bitte erneut anmelden.');
-    if (data.session) rememberAccount(data.session.user);
-    else localStorage.removeItem(clientEnabled);
+    if (data.session) {
+      localStorage.setItem(clientEnabled, config.clientId);
+      rememberAccount(data.session.user);
+    } else localStorage.removeItem(clientEnabled);
   }
   async function login(email, password) {
     if (session) return;

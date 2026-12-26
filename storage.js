@@ -524,7 +524,7 @@ const taskStorage = (() => {
     });
   }
 
-  async function saveCloudCache(value, expectedVersion) {
+  async function saveCloudCache(value, expectedVersion, rememberSelection = false) {
     const db = await open(), key = 'cloud-cache:' + value.scope;
     const next = { ...structuredClone(value), cacheVersion: crypto.randomUUID() };
     return new Promise((resolve, reject) => {
@@ -535,6 +535,11 @@ const taskStorage = (() => {
           failure = new Error('Dieser Cloud-Arbeitsstand wurde in einem anderen Fenster geändert. Bitte neu laden; die andere Fassung bleibt gesichert.'); tx.abort(); return;
         }
         store.put(next, key);
+        if (rememberSelection) {
+          // A restart must never see a selection without its matching working copy.
+          const { scope, clientId, accountId, fileId, enabled } = next;
+          store.put({ scope, clientId, accountId, fileId, enabled }, 'cloud-active:' + clientId + '|' + accountId);
+        }
       };
       tx.oncomplete = () => resolve(next);
       tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error('Der Cloud-Arbeitsstand konnte nicht gesichert werden.'));
@@ -551,7 +556,6 @@ const taskStorage = (() => {
     loadRecentTracker: () => draftOperation("get", undefined, "recent-tracker"),
     saveRecentTracker: record => draftOperation("put", record, "recent-tracker"),
     cloudLoad: key => draftOperation('get', undefined, 'cloud-' + key),
-    cloudSave: (key, value) => draftOperation('put', value, 'cloud-' + key),
     loadCloudCache: scope => draftOperation('get', undefined, 'cloud-cache:' + scope), saveCloudCache };
 })();
 
