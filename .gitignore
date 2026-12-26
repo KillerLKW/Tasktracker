@@ -11,6 +11,7 @@
 !preview.cjs
 !supabase/
 !supabase/setup.sql
+!supabase/invites.sql
 !logo.svg
 !apple-touch-icon.png
 !.github/

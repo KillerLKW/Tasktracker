@@ -2812,7 +2812,13 @@ function updateView() {
   document.querySelector("#week-view").hidden = activeView !== "week";
   document.querySelector("#time-view").hidden = activeView !== "time";
   document.querySelector("#settings-view").hidden = activeView !== "settings";
-  if (previous === "settings" && activeView !== "settings") cloudElement('password').value = '';
+  if (previous === "settings" && activeView !== "settings") {
+    cloudElement('password').value = '';
+    cloudElement('code').value = '';
+    cloudElement('token').value = '';
+    cloudElement('issued').hidden = true;
+    cloudElement('notice').textContent = '';
+  }
   document.querySelector("#new-task").hidden = ["time", "settings", "trash"].includes(activeView);
   const title = activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
   document.querySelector("#welcome-title").textContent = title;
@@ -4100,6 +4106,13 @@ function updateCloudUI() {
   cloudElement('login-form').hidden = !cloudReady || !trackerCloud.config || !!account;
   cloudElement('setup').querySelector('summary').textContent = trackerCloud.config ? 'Verbindung ändern' : 'Projekt verbinden';
   cloudElement('disconnect').hidden = !account;
+  if (!account || cloudElement('invites').dataset.owner !== account.accountId) {
+    cloudElement('invites').hidden = true;
+    cloudElement('invites').open = false;
+    cloudElement('token').value = '';
+    cloudElement('issued').hidden = true;
+    cloudElement('notice').textContent = '';
+  }
   cloudElement('spaces').hidden = !account;
   cloudElement('sync').hidden = !cloudLink;
   cloudElement('sync').textContent = cloudConflict ? 'Konflikte klären' : 'Jetzt synchronisieren';
@@ -4112,12 +4125,22 @@ function updateCloudUI() {
   cloudElement('open').disabled = busy || !cloudElement('list').value;
   cloudElement('status').textContent = !cloudReady ? 'Verbindung wird geprüft …' :
     !trackerCloud.config ? 'Optional mit Supabase synchronisieren. Bis zur Anmeldung bleiben deine Aufgaben lokal.' :
-    !account ? 'Melde dich mit einem bereits eingerichteten Konto an.' :
+    !account ? 'Melde dich an oder erstelle mit einem Einladungscode ein Konto.' :
     account.displayName + ' · ' + (cloudMessage || (cloudLink ? (cloudLink.personal ? 'Privat' : 'Gemeinsames Projekt') +
       ' · ' + cloudLink.title + (fileDirty ? ' · Übertragung ausstehend' : ' · synchronisiert') : 'Bitte einen Tracker auswählen.'));
 }
 async function refreshCloudSpaces() {
+  const actor = trackerCloud.session;
   cloudSpaces = await trackerCloud.spaces();
+  if (actor !== trackerCloud.session) return;
+  if (cloudElement('invites').dataset.owner !== actor.accountId) {
+    try {
+      const admin = await trackerCloud.invite('check');
+      if (actor !== trackerCloud.session) return;
+      cloudElement('invites').dataset.owner = actor.accountId;
+      cloudElement('invites').hidden = admin !== 'yes';
+    } catch { cloudElement('invites').hidden = true; }
+  }
   const select = cloudElement('list');
   const current = cloudLink?.fileId || select.value;
   select.replaceChildren(...cloudSpaces.map(space => new Option(
@@ -4213,8 +4236,46 @@ cloudElement('config-form').addEventListener('submit', event => {
   event.preventDefault();
   cloudAction(async () => {
     trackerCloud.configure(cloudElement('url').value, cloudElement('api-key').value);
+    registrationMode(false);
     cloudElement('login-form').reset();
     cloudElement('setup').open = false;
+  });
+});
+function registrationMode(enabled) {
+  cloudElement('code-label').hidden = !enabled;
+  cloudElement('code').required = enabled;
+  cloudElement('code').value = '';
+  cloudElement('password').value = '';
+  cloudElement('password').autocomplete = enabled ? 'new-password' : 'current-password';
+  cloudElement('password').minLength = enabled ? 8 : 1;
+  cloudElement('login').textContent = enabled ? 'Konto erstellen' : 'Anmelden';
+  cloudElement('mode').textContent = enabled ? 'Zurück zur Anmeldung' : 'Konto erstellen';
+  cloudElement('error').hidden = true;
+}
+cloudElement('mode').addEventListener('click', () => registrationMode(cloudElement('code-label').hidden));
+cloudElement('generate').addEventListener('click', () => cloudAction(async () => {
+  const account = trackerCloud.session;
+  const code = await trackerCloud.invite('create');
+  if (account !== trackerCloud.session) return;
+  cloudElement('token').value = code;
+  cloudElement('issued').hidden = false;
+  cloudElement('notice').textContent = 'Jetzt kopieren. Der Code wird nur einmal angezeigt.';
+}));
+cloudElement('copy').addEventListener('click', async () => {
+  const token = cloudElement('token');
+  token.select();
+  try {
+    await navigator.clipboard.writeText(token.value);
+    cloudElement('notice').textContent = 'Code kopiert.';
+  } catch { cloudElement('notice').textContent = 'Bitte den markierten Code manuell kopieren.'; }
+});
+cloudElement('revoke').addEventListener('click', () => {
+  if (!confirm('Alle noch offenen Einladungscodes ungültig machen?')) return;
+  cloudAction(async () => {
+    await trackerCloud.invite('revoke');
+    cloudElement('token').value = '';
+    cloudElement('issued').hidden = true;
+    cloudElement('notice').textContent = 'Alle offenen Codes wurden widerrufen.';
   });
 });
 cloudElement('login-form').addEventListener('submit', event => {
@@ -4224,9 +4285,19 @@ cloudElement('login-form').addEventListener('submit', event => {
     const email = cloudElement('email').value.trim();
     const password = cloudElement('password').value;
     cloudElement('password').value = '';
-    await trackerCloud.login(email, password);
+    const registering = cloudElement('code').required;
+    if (registering) {
+      const code = cloudElement('code').value.trim().toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(code)) throw Error('Bitte den vollständigen 32-stelligen Einladungscode eingeben.');
+      await trackerCloud.signup(email, password, code);
+      registrationMode(false);
+    } else await trackerCloud.login(email, password);
     cloudElement('login-form').reset();
     await refreshCloudSpaces();
+    if (registering) {
+      const own = cloudSpaces.find(space => space.personal);
+      if (own) await openCloudSpace(own.id);
+    }
   });
 });
 cloudElement('open').addEventListener('click', () => cloudAction(() => openCloudSpace(cloudElement('list').value)));

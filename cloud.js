@@ -82,6 +82,22 @@ const trackerCloud = (() => {
     localStorage.setItem(clientEnabled, config.clientId);
     rememberAccount(data.session.user);
   }
+  async function signup(email, password, code) {
+    if (session) throw Error('Bitte zuerst abmelden.');
+    await connect();
+    const { data, error } = await client.auth.signUp({
+      email, password, options: { data: { tracker_invite: code } }
+    });
+    if (error?.status === 429) throw Error('Zu viele Versuche. Bitte später erneut versuchen.');
+    if (error?.code === 'weak_password') throw Error('Bitte ein stärkeres Passwort wählen.');
+    if (error?.code === 'user_already_exists') throw Error('Diese E-Mail-Adresse ist bereits registriert. Bitte anmelden.');
+    if (error || !data.session) throw Error('Konto konnte nicht erstellt werden. Bitte E-Mail und Einladungscode prüfen. Jeder Code gilt nur einmal und läuft nach sieben Tagen ab.');
+    localStorage.setItem(clientEnabled, config.clientId);
+    rememberAccount(data.session.user);
+  }
+  async function invite(operation) {
+    return checked(await client.rpc('tracker_invite', { operation }));
+  }
   async function logout() {
     const previous = session;
     session = null;
@@ -131,7 +147,7 @@ const trackerCloud = (() => {
   async function membership(target, person = null, allow_access = null) {
     return checked(await client.rpc('tracker_membership', { actor: session.accountId, target, person, allow_access }));
   }
-  return { hosted, init, configure, login, logout, spaces, get, membership,
+  return { hosted, init, configure, login, signup, invite, logout, spaces, get, membership,
     create: (doc, title, personal) => write(doc, null, 0, title, personal),
     put: (id, doc, etag) => write(doc, id, Number(JSON.parse(etag))),
     get session() { return session; }, get config() { return config; } };

@@ -20,13 +20,14 @@ In der Wochenansicht lassen sich Aufgaben am Punktgriff in eine andere Woche zie
 
 ## Supabase einrichten
 
-Die Anmeldung erfolgt per E-Mail und Passwort mit einem vom Projektadministrator angelegten Konto. Ohne Anmeldung kannst du weiter lokal arbeiten. Die Supabase-Fassung hat einen eigenen Browserspeicher.
+Die Anmeldung erfolgt per E-Mail und Passwort. Neue Konten benötigen eine Einladung. Lokale Daten bleiben getrennt.
 
 ### 1. Supabase vorbereiten
 
 - Im Supabase-Dashboard das gewünschte Projekt öffnen. Im SQL Editor den vollständigen Inhalt von `supabase/setup.sql` ausführen. Die Einrichtung ist wiederholbar; vorhandene Tracker werden nicht gelöscht. Die Rollen und Zeilenrichtlinien begrenzen die Daten auf Eigentümer und freigegebene Mitglieder.
-- Unter **Authentication → Sign In / Providers** den Anbieter **Email** aktivieren. **Allow new users to sign up** und anonyme Anmeldungen ausschalten und speichern. Die [Registrierungssperre](https://supabase.com/docs/guides/auth/general-configuration) gilt für das gesamte Supabase-Projekt.
-- Für jede Person unter **Authentication → Users → Add user → Create new user** eine E-Mail-Adresse und ein eigenes Passwort eintragen. Prüfe die Adresse vorab und lasse **Auto confirm user?** aktiviert. Mit **Create user** anlegen. Diese Konten können sich sofort ohne Bestätigungsmail anmelden. Zugangsdaten vertraulich übergeben.
+- Mit genau einem bestehenden Administratorkonto zuerst [invites.sql](supabase/invites.sql) im SQL-Editor ausführen. Die Trigger betreffen alle neuen Konten im Projekt. Sie verbrauchen einen gültigen Code und legen den privaten Tracker in derselben Transaktion an.
+- Erst nach Prüfung der Sperre unter Authentication → Sign In / Providers Email und Allow new users to sign up aktivieren, Confirm email sowie anonyme Anmeldungen ausschalten. E-Mail-Adressen sind unbestätigt. Projekte nur über persönlich geprüfte Konto-IDs freigeben.
+- Unter Einstellungen → Supabase → Einladungscodes einen Code erstellen, kopieren und vertraulich weitergeben. Jeder Code funktioniert einmal für sieben Tage. Alle offenen Codes lassen sich gemeinsam widerrufen. Neue Nutzer wählen Konto erstellen und tragen E-Mail, Passwort und Code ein.
 - Die Website braucht nur die Projekt-URL und den öffentlichen Publishable Key (`sb_publishable_…`). Secret Keys, Service-Role-Keys und Datenbankpasswörter gehören niemals in die Website.
 
 ### 2. App verwenden und Daten übernehmen
