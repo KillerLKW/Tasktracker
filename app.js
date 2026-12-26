@@ -4118,6 +4118,7 @@ function updateCloudUI() {
   cloudElement('sharing').hidden = !manages;
   cloudElement('share-hint').textContent = manages ? 'Freigaben gelten für alle Inhalte von „' + cloudLink.title + '“. Dein privater Tracker bleibt getrennt.' : '';
   for (const control of document.querySelectorAll('[aria-labelledby="cloud-title"] button, .cloud-form input, #cloud-list')) control.disabled = busy;
+  cloudElement('invite-note').disabled = busy;
   cloudElement('open').disabled = busy || !cloudElement('list').value;
   cloudElement('status').textContent = !cloudReady ? 'Verbindung wird geprüft …' :
     !trackerCloud.config ? 'Optional mit Supabase synchronisieren. Bis zur Anmeldung bleiben deine Aufgaben lokal.' :
@@ -4257,6 +4258,7 @@ function clearInvitationCode() {
   delete cloudElement('issued').dataset.invite;
 }
 function resetInvitations() {
+  cloudElement('invite-note').value = '';
   invitationRequest++;
   clearTimeout(invitationTimer);
   clearInvitationCode();
@@ -4284,14 +4286,21 @@ function renderInvitations(active, serverTime) {
     const expiry = document.createElement('time');
     expiry.dateTime = item.expires;
     expiry.textContent = 'Gültig bis ' + invitationDate.format(new Date(item.expires)) + ' Uhr';
+    if (item.note) {
+      const note = document.createElement('span');
+      note.className = 'invite-note';
+      note.textContent = item.note;
+      info.append(note);
+    }
     info.append(label, expiry);
+    const identifier = item.note ? item.note + ' (' + label.textContent + ')' : label.textContent;
     const revoke = document.createElement('button');
     revoke.className = 'button';
     revoke.type = 'button';
     revoke.textContent = 'Widerrufen';
-    revoke.setAttribute('aria-label', 'Code ' + label.textContent + ' widerrufen');
+    revoke.setAttribute('aria-label', 'Code ' + identifier + ' widerrufen');
     revoke.addEventListener('click', () => {
-      if (confirm('Einladungscode „' + label.textContent + '“ widerrufen? Alle anderen Codes bleiben gültig.')) {
+      if (confirm('Einladungscode „' + identifier + '“ widerrufen? Alle anderen Codes bleiben gültig.')) {
         cloudAction(() => manageInvitations('revoke_one', item.id));
       }
     });
@@ -4307,13 +4316,15 @@ async function manageInvitations(action, target = null) {
   const request = ++invitationRequest;
   let result;
   try {
-    result = await trackerCloud.invitations(action, target);
+    const note = action === 'create' ? cloudElement('invite-note').value.trim() : '';
+    result = await trackerCloud.invitations(action, target, note || null);
   } catch (error) {
     if (request === invitationRequest) cloudElement('active-codes').textContent = 'Liste konnte nicht geladen werden. Bitte erneut aktualisieren.';
     throw error;
   }
   if (account !== trackerCloud.session || request !== invitationRequest || !cloudElement('invites').open) return;
   if (result.code) {
+    cloudElement('invite-note').value = '';
     cloudElement('token').value = result.code;
     cloudElement('issued').dataset.invite = result.issued;
     cloudElement('issued').hidden = false;

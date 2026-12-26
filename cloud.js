@@ -110,8 +110,8 @@ const trackerCloud = (() => {
   async function invite(operation) {
     return checked(await client.rpc('tracker_invite', { operation }));
   }
-  async function invitations(action, target = null) {
-    return checked(await client.rpc('tracker_invitations', { action, target }));
+  async function invitations(action, target = null, note = null) {
+    return checked(await client.rpc('tracker_invitations', { action, target, invite_note: note }));
   }
   async function logout() {
     const previous = session;

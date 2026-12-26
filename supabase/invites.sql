@@ -100,7 +100,12 @@ alter table tracker_private.invites add column if not exists invite_id uuid not 
 alter table tracker_private.invites add column if not exists hint text;
 create unique index if not exists tracker_invite_id on tracker_private.invites(invite_id);
 
-create or replace function public.tracker_invitations(action text, target uuid default null)
+alter table tracker_private.invites add column if not exists note text
+  check (char_length(note) <= 120);
+
+-- Retire the earlier signature to keep RPC calls with optional arguments unambiguous.
+drop function if exists public.tracker_invitations(text,uuid);
+create or replace function public.tracker_invitations(action text, target uuid default null, invite_note text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   code text;
@@ -112,8 +117,11 @@ begin
     raise exception 'admin_required' using errcode='42501';
   end if;
   if action = 'create' then
+    if char_length(invite_note) > 120 then
+      raise exception 'invite_note_too_long' using errcode='22001';
+    end if;
     code := public.tracker_invite('create');
-    update tracker_private.invites set hint = left(code,4) || '…' || right(code,4)
+    update tracker_private.invites set note = nullif(btrim(invite_note),''), hint = left(code,4) || '…' || right(code,4)
       where digest = sha256(convert_to(code,'UTF8')) returning invite_id into strict issued;
   elsif action = 'revoke_one' and target is not null then
     delete from tracker_private.invites where invite_id=target and expires > clock_timestamp();
@@ -121,11 +129,11 @@ begin
   elsif action <> 'list' or action is null then
     raise exception 'unknown_operation';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id',invite_id,'hint',hint,'expires',expires)
+  select coalesce(jsonb_agg(jsonb_build_object('id',invite_id,'hint',hint,'note',note,'expires',expires)
     order by expires,invite_id),'[]'::jsonb) into active
     from tracker_private.invites where expires > clock_timestamp();
   return jsonb_build_object('active',active,'issued',issued,'code',code,'removed',removed,'server_time',clock_timestamp());
 end $$;
-revoke all on function public.tracker_invitations(text,uuid) from public, anon;
-grant execute on function public.tracker_invitations(text,uuid) to authenticated;
+revoke all on function public.tracker_invitations(text,uuid,text) from public, anon;
+grant execute on function public.tracker_invitations(text,uuid,text) to authenticated;
 commit;
