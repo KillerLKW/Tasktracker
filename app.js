@@ -4126,11 +4126,14 @@ function updateCloudUI() {
     ++inboxVersion;
     delete cloudElement('inbox').dataset.account;
     cloudElement('inbox').open = cloudElement('id-info').open = false;
-    cloudElement('handle').defaultValue = cloudElement('handle').value = '';
+    cloudElement('handle').value = '';
+    delete cloudElement('handle').dataset.edited;
     cloudElement('requests').replaceChildren();
     for (const id of ['badge', 'profile-status', 'people-note']) cloudElement(id).textContent = '';
   }
-  for (const control of document.querySelectorAll('[aria-labelledby="cloud-title"] button, .cloud-form input, #cloud-list')) control.disabled = busy;
+  // Periodic sync must not blur text fields or dismiss the mobile keyboard.
+  for (const control of document.querySelectorAll('[aria-labelledby="cloud-title"] button, #cloud-list')) control.disabled = busy;
+  for (const input of document.querySelectorAll('.cloud-form input')) input.disabled = cloudBusy;
   cloudElement('open').disabled = busy || !cloudElement('list').value;
   cloudElement('status').textContent = !cloudReady ? 'Verbindung wird geprüft …' :
     !trackerCloud.config ? 'Optional mit Supabase synchronisieren. Bis zur Anmeldung bleiben deine Aufgaben lokal.' :
@@ -4276,8 +4279,9 @@ async function loadInbox(operation = 'inbox', term = '') {
   if (account !== trackerCloud.session || version !== inboxVersion) return;
   cloudElement('people-note').textContent = '';
   const input = cloudElement('handle');
-  if (operation === 'profile' || input.value === input.defaultValue) {
-    input.defaultValue = input.value = result.handle || '';
+  if (operation === 'profile' || (!input.dataset.edited && input !== document.activeElement)) {
+    if (input.value !== (result.handle || '')) input.value = result.handle || '';
+    delete input.dataset.edited;
   }
   if (operation === 'profile') cloudElement('profile-status').textContent = result.handle
     ? 'Du bist als ' + result.handle + ' sichtbar.' : 'Du bist aus der Suche ausgeblendet.';
@@ -4368,7 +4372,10 @@ cloudElement('profile').addEventListener('submit', event => {
   event.preventDefault();
   cloudAction(() => loadInbox('profile', cloudElement('handle').value.trim()));
 });
-cloudElement('handle').addEventListener('input', () => { cloudElement('profile-status').textContent = ''; });
+cloudElement('handle').addEventListener('input', event => {
+  event.target.dataset.edited = 'true';
+  cloudElement('profile-status').textContent = '';
+});
 cloudElement('reload').addEventListener('click', () => cloudAction(() => loadInbox()));
 cloudElement('inbox').addEventListener('toggle', () => {
   if (cloudElement('inbox').open) refreshInbox();
