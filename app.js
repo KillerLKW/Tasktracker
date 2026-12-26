@@ -3977,7 +3977,7 @@ function updateDriveUI() {
   document.querySelector('#drive-status').textContent = !driveReady ? 'Drive-Verbindung wird vorbereitet …' : !configured
     ? 'Noch nicht eingerichtet. Der Tracker bleibt auf diesem Gerät nutzbar.'
     : driveMessage || (driveLink ? !signedIn ? 'Arbeitsstand wieder geöffnet · bitte Google-Verbindung erneuern.' : fileDirty ? 'Änderungen lokal gesichert · Übertragung ausstehend' : '„' + driveLink.title + '“ · automatisch mit Google Drive verbunden'
-      : signedIn ? 'Mit ' + trackerDrive.session.displayName + ' verbunden. Eine Trackerdatei auswählen oder eine neue Kopie erstellen.' : 'Projekt eingerichtet. Über den Anmeldeknopf mit Google verbinden.');
+      : signedIn ? 'Mit ' + trackerDrive.session.displayName + ' verbunden. Eine Trackerdatei auswählen oder eine neue Kopie erstellen.' : 'Wähle „' + document.querySelector('#drive-login').textContent + '“, um Google Drive zu verbinden.');
 }
 async function applyDriveRecord(record, working = record.document, expectedVersion = driveLink?.cacheVersion, accountId = trackerDrive.session?.accountId) {
   trackerMerge.validate(working); trackerMerge.validate(record.document);

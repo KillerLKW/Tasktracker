@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=today-1">
+    <link rel="stylesheet" href="styles.css?v=cleanup-1">
     <script src="storage.js?v=today-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=today-1" defer></script>
+    <script src="app.js?v=cleanup-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -146,27 +146,15 @@
           <label class="home-preview-setting" for="home-project-preview">Sichtbare Aufgaben pro eingeklapptem Projekt
             <select id="home-project-preview"><option value="0">Keine</option><option value="1" selected>1 Aufgabe</option><option value="2">2 Aufgaben</option><option value="3">3 Aufgaben</option><option value="5">5 Aufgaben</option><option value="10">10 Aufgaben</option></select>
           </label>
-          <p class="settings-hint">Über die Projektüberschrift klappst du jede Gruppe einzeln auf und zu. Die Anzahl wird auf diesem Gerät gespeichert; nach dem Neuladen sind alle Projekte eingeklappt.</p>
+          <p class="settings-hint">Nach dem Neuladen sind alle Projekte eingeklappt. Tippe auf einen Projektnamen, um alle Aufgaben zu sehen.</p>
           <p id="home-preview-status" class="settings-hint" role="status"></p>
-        </section>
-        <section class="settings-card" aria-labelledby="settings-animation-title">
-          <h2 id="settings-animation-title">Animationsgeschwindigkeit</h2>
-          <div class="animation-setting">
-            <label for="menu-animation-duration">Dauer pro Animation</label>
-            <output id="menu-animation-value" for="menu-animation-duration" aria-hidden="true">220 ms</output>
-            <input id="menu-animation-duration" type="range" min="0" max="600" step="10" value="220" aria-describedby="menu-animation-hint" aria-valuetext="220 Millisekunden">
-            <div class="animation-range-labels" aria-hidden="true"><span>Sofort</span><span>Langsam</span></div>
-          </div>
-          <p id="menu-animation-hint" class="settings-hint">Gilt für Öffnen und Schließen. Die Einstellung wird in diesem Browser gespeichert. Bei „Bewegung reduzieren“ sind Animationen deaktiviert.</p>
-          <button class="button" id="menu-animation-reset" type="button">Standard (220 ms)</button>
-          <p id="menu-animation-status" class="settings-hint" role="status" hidden></p>
         </section>
         <section class="settings-card" aria-labelledby="drive-title">
           <h2 id="drive-title">Google Drive</h2>
           <p id="drive-status" role="status">Trackerdateien ohne Pi und VPN synchronisieren.</p>
           <details id="drive-setup"><summary>Google-Anbindung einrichten</summary>
             <div>
-              <p class="settings-hint">Einmalige Einrichtung für diese Website: <a href="DRIVE-EINRICHTUNG.md" target="_blank" rel="noopener">Anleitung öffnen</a>. Die Verbindung dieses Chats gilt nicht automatisch für die Website.</p>
+              <p class="settings-hint"><a href="DRIVE-EINRICHTUNG.md" target="_blank" rel="noopener">Anleitung zur Einrichtung öffnen</a></p>
               <form id="drive-config-form" class="drive-form">
                 <label>OAuth-Client-ID<input id="drive-client-id" type="text" required autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></label>
                 <label>Öffentlicher API-Key für die Dateiauswahl<input id="drive-api-key" type="text" required autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
@@ -198,7 +186,7 @@
           <p class="form-error" id="drive-error" role="alert" hidden></p>
         </section>
         <section class="settings-card" aria-labelledby="settings-files-title">
-          <h2 id="settings-files-title">Dateien &amp; Speicherung</h2>
+          <h2 id="settings-files-title">Lokale Dateien &amp; Browser</h2>
           <p id="settings-storage-status" role="status">Browseraufgaben · lokal gespeichert</p>
           <p id="storage-explanation">Öffne eine Trackerdatei, speichere deine Änderungen oder erstelle eine Kopie.</p>
           <p id="storage-capabilities" class="settings-hint"></p>
@@ -246,10 +234,22 @@
           <p class="settings-hint">Die Auswahl wird sofort angewendet und für diesen Browser gespeichert. „Systemeinstellung“ folgt automatisch dem hellen oder dunklen Erscheinungsbild deines Geräts.</p>
           <p id="theme-status" role="status" class="settings-hint"></p>
         </section>
+        <section class="settings-card" aria-labelledby="settings-animation-title">
+          <h2 id="settings-animation-title">Animationsgeschwindigkeit</h2>
+          <div class="animation-setting">
+            <label for="menu-animation-duration">Dauer pro Animation</label>
+            <output id="menu-animation-value" for="menu-animation-duration" aria-hidden="true">220 ms</output>
+            <input id="menu-animation-duration" type="range" min="0" max="600" step="10" value="220" aria-describedby="menu-animation-hint" aria-valuetext="220 Millisekunden">
+            <div class="animation-range-labels" aria-hidden="true"><span>Sofort</span><span>Langsam</span></div>
+          </div>
+          <p id="menu-animation-hint" class="settings-hint">Gilt beim Öffnen und Schließen von Menüs. „Bewegung reduzieren“ deaktiviert die Animationen.</p>
+          <button class="button" id="menu-animation-reset" type="button">Standard (220 ms)</button>
+          <p id="menu-animation-status" class="settings-hint" role="status" hidden></p>
+        </section>
         <section class="settings-card" aria-labelledby="settings-sync-title">
-          <h2 id="settings-sync-title">Synchronisierung</h2>
-          <p id="github-hosting-note" class="settings-hint" hidden>Google Drive ist die vorgesehene geräteübergreifende Speicherung. Ein bisheriger Pi-Tracker kann hier bei Bedarf einmalig geöffnet und anschließend oben als neue Drive-Datei gespeichert werden.</p>
-          <details id="pi-legacy"><summary>Bisherige Pi-Verbindung</summary><div id="pi-sync-controls">
+          <h2 id="settings-sync-title">Raspberry Pi</h2>
+          <p id="github-hosting-note" class="settings-hint" hidden>Für den Wechsel zu Google Drive öffne hier deinen Pi-Tracker und speichere ihn unter „Google Drive“ als neue Datei.</p>
+          <details id="pi-legacy"><summary>Pi-Verbindung einrichten</summary><div id="pi-sync-controls">
           <p>Geräte mit dem Freigabeschlüssel können den gemeinsamen Tracker auf dem Pi laden und bearbeiten.</p>
           <label for="pi-address">HTTPS-Adresse deines Pi</label>
           <input id="pi-address" type="url" placeholder="https://homeserver.fritz.box" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -447,7 +447,7 @@
           <button class="button" id="current-week" type="button" aria-label="Ab dieser Woche"><span class="current-week-full">Ab dieser Woche</span><span class="current-week-short" aria-hidden="true">Heute</span></button>
         </div>
         <p class="week-note" id="semester-note" hidden></p>
-        <p class="week-note">Montag bis Sonntag · Aufgaben bleiben in der Woche ihres Bearbeitungsdatums oder, ohne Bearbeitungsdatum, ihrer Frist. Das gilt auch für überfällige und erledigte Aufgaben.</p>
+        <p class="week-note">Die Woche richtet sich nach dem Bearbeitungsdatum, sonst nach der Frist. Das gilt auch für überfällige und erledigte Aufgaben.</p>
         <div class="week-sticky-header" id="week-sticky-header" aria-hidden="true"><div class="week-sticky-viewport" hidden></div></div>
         <p id="week-move-feedback" class="week-move-feedback" role="status"></p>
         <div class="week-board" id="week-board" tabindex="0" role="region" aria-label="Projektspalten – seitlich scrollbar"></div>
