@@ -60,3 +60,11 @@ node ../Tests/sync-merge.cjs
 ```
 
 Der Pages-Workflow auf `main` veröffentlicht unter `/Tasktracker/supabase/` aus einem geprüften Commit von `supabase` ausschließlich `index.html`, `styles.css`, `app.js`, `storage.js`, `cloud.js`, `logo.svg` und `apple-touch-icon.png`. Für ein Update die geprüfte Commit-ID im zweiten Checkout von `.github/workflows/main.yml` auf `main` aktualisieren und die Bereitstellung beider URLs prüfen. Die Projekt-URL und der [öffentliche Publishable Key](https://supabase.com/docs/guides/getting-started/api-keys) stehen in `cloud.js`. SQL, Tests, private Dateien, Passwörter und Sicherungen gehören nicht ins Website-Artefakt.
+
+### Bestehendes Projekt aus der Seitenleiste teilen
+
+Nach [people.sql](supabase/people.sql) einmal [project-sharing.sql](supabase/project-sharing.sql) im SQL-Editor ausführen. Die Installation verändert keine bestehenden Aufgaben. Ein Eigentümer kann über das Personensymbol neben dem Projektnamen nach Nutzern suchen und sie einladen. Die Einladung erscheint unter **Einstellungen → Projekteinladungen**. Bis zur Annahme besteht kein Zugriff.
+
+Erst die erste Einladung legt einen separaten synchronisierten Bereich an. Der Eigentümer arbeitet im ursprünglichen Tracker weiter. Mitglieder öffnen den freigegebenen Bereich über **Tracker auswählen**. Freigegeben sind die Aufgaben des gewählten Projekts inklusive ihrer Notizen, Checklisten, Anhänge und Zeitdaten. Andere Projekte, Unterprojekte, bestehende Papierkorbeinträge und persönliche Einstellungen bleiben getrennt. Wird eine Aufgabe in das Projekt verschoben, wird sie sichtbar. Beim Verschieben aus dem Projekt verschwindet sie aus der gemeinsamen Ansicht. Bereits übertragene Kopien bleiben auf anderen Geräten erhalten.
+
+Im selben Dialog können Eigentümer Einladungen zurücknehmen und Zugriffe entziehen. Ein verknüpftes Projekt kann im Quelltracker nicht gelöscht werden. Bei parallelen Bearbeitungen gilt die Versionsprüfung des Cloud-Trackers.

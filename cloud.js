@@ -146,9 +146,15 @@ const trackerCloud = (() => {
     if (!trackerMerge.equal(result.document, payload)) throw Error('Gesicherte Kopie weicht ab. Bitte den lokalen Stand exportieren.');
     return result;
   }
-  async function people(operation, target = null, person = null, term = '') {
-    const result = await client.rpc('tracker_people', { actor: session.accountId, operation, target, person, term });
+  async function people(operation, target = null, person = null, term = '', scope = null) {
+    const args = { actor: session.accountId, operation, person, term };
+    const result = scope
+      ? await client.rpc('tracker_project_people', { ...args, source_id: target, project_key: scope.key, expected: scope.revision })
+      : await client.rpc('tracker_people', { ...args, target });
     const error = result.error;
+    if (scope && error?.code === 'PGRST202') throw Error('Bitte einmalig project-sharing.sql nach people.sql in Supabase ausführen.');
+    if (scope && error?.code === '40001') throw Error('Das Projekt hat sich geändert. Bitte synchronisieren und neu öffnen.');
+    if (scope && error?.message === 'shared_project_missing') throw Error('Dieses Projekt wurde verschoben oder entfernt. Bitte neu laden.');
     if (error?.code === 'PGRST202') throw Error('Für die Nutzersuche muss der Betreiber einmalig people.sql in Supabase ausführen.');
     if (error?.code === '23505') throw Error('Dieser Nutzername ist bereits vergeben.');
     if (error?.message === 'invitation_unavailable') throw Error('Diese Einladung ist nicht mehr offen. Bitte aktualisieren.');

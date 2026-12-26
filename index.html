@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=people-1">
+    <link rel="stylesheet" href="styles.css?v=project-share-1">
     <script src="storage.js?v=resume-1" defer></script>
-    <script src="cloud.js?v=people-1" defer></script>
-    <script src="app.js?v=focus-1" defer></script>
+    <script src="cloud.js?v=project-share-1" defer></script>
+    <script src="app.js?v=project-share-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -187,6 +187,7 @@
             <details id="cloud-sharing" hidden>
               <summary>Personen einladen und Zugriff verwalten</summary>
               <p id="cloud-share-hint" class="settings-hint"></p>
+              <div id="cloud-directory">
               <form class="cloud-form" id="cloud-grant" role="search">
                 <label>Nutzer suchen<input type="search" id="cloud-person" placeholder="Nutzername oder genaue Konto-ID" autocomplete="off" spellcheck="false" maxlength="36"></label>
                 <button class="button" type="submit">Suchen</button>
@@ -195,6 +196,7 @@
               <ul id="cloud-results" class="people-list"></ul>
               <h3>Mitglieder und offene Einladungen</h3>
               <ul id="cloud-members" class="people-list"></ul>
+              </div>
             </details>
             <details id="cloud-inbox">
               <summary>Projekteinladungen <span id="cloud-badge"></span></summary>
@@ -531,6 +533,18 @@
       </button>
     </nav>
 
+    <dialog id="project-share" class="task-dialog settings-card" aria-labelledby="share-title">
+      <div class="dialog-heading">
+        <h2 id="share-title">Projekt teilen</h2>
+        <button type="button" class="button" id="share-close" aria-label="Schließen">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p class="settings-hint" id="share-scope"></p>
+      <p id="share-error" class="form-error" role="alert" hidden></p>
+      <a class="button" href="#einstellungen" id="share-settings">Konto &amp; Projekte öffnen</a>
+      <div id="share-panel"></div>
+    </dialog>
     <dialog class="task-dialog" id="switch-data-dialog" aria-labelledby="switch-data-title" aria-describedby="switch-data-description">
       <form method="dialog">
         <h2 id="switch-data-title">Datenstand wechseln?</h2>
