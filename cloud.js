@@ -128,7 +128,7 @@ const trackerCloud = (() => {
       etag: '"' + row.revision + '"', document: row.document };
   }
   async function spaces() {
-    return checked(await client.from('tracker_spaces').select('id,title,owner_id,personal').order('title'));
+    return checked(await client.from('tracker_spaces').select('id,title,owner_id,personal,revision,project_rows:document->projects,shared_key:document->>sharedProjectId').order('title'));
   }
   async function get(id, etag) {
     const columns = etag ? 'revision' : '*';

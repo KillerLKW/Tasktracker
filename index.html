@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=project-share-1">
+    <link rel="stylesheet" href="styles.css?v=tracker-tree-1">
     <script src="storage.js?v=resume-1" defer></script>
-    <script src="cloud.js?v=project-share-1" defer></script>
-    <script src="app.js?v=project-share-1" defer></script>
+    <script src="cloud.js?v=tracker-tree-1" defer></script>
+    <script src="app.js?v=tracker-tree-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -66,7 +66,7 @@
             Einstellungen
           </a>
           <section class="sidebar-projects" aria-labelledby="sidebar-projects-title">
-            <h3 id="sidebar-projects-title">Projekte</h3>
+            <h3 id="sidebar-projects-title">Tracker &amp; Projekte</h3>
             <div id="project-menu"></div>
           </section>
         </nav>
@@ -163,12 +163,33 @@
             <button class="button" id="cloud-sync" type="button" hidden>Jetzt synchronisieren</button>
           </div>
           <div id="cloud-spaces" hidden>
+            <details id="cloud-inbox">
+              <summary>Einladungen <span id="cloud-badge"></span></summary>
+              <p class="settings-hint">Mit der Annahme kannst du das ganze Projekt sehen und bearbeiten.</p>
+              <ul id="cloud-requests" class="people-list"></ul>
+              <button type="button" class="button" id="cloud-reload">Einladungen aktualisieren</button>
+            </details>
             <label for="cloud-list">Tracker auswählen</label>
             <select id="cloud-list"></select>
             <div class="file-actions">
               <button class="button button-primary" id="cloud-open" type="button">Öffnen</button>
               <button class="button" id="cloud-refresh" type="button">Liste aktualisieren</button>
             </div>
+            <details id="cloud-sharing" hidden>
+              <summary>Personen einladen und Zugriff verwalten</summary>
+              <label for="cloud-target">Was möchtest du teilen?</label>
+              <select id="cloud-target"></select>
+              <p id="cloud-share-hint" class="settings-hint"></p>
+              <p id="cloud-sent" class="settings-hint" role="status"></p>
+              <form class="cloud-form" id="cloud-grant" role="search">
+                <label>Nutzer suchen<input type="search" id="cloud-person" placeholder="Nutzername oder genaue Konto-ID" autocomplete="off" spellcheck="false" maxlength="36"></label>
+                <button class="button" type="submit">Suchen</button>
+              </form>
+              <p id="cloud-found" class="settings-hint" role="status"></p>
+              <ul id="cloud-results" class="people-list"></ul>
+              <h3>Mitglieder und offene Einladungen</h3>
+              <ul id="cloud-members" class="people-list"></ul>
+            </details>
             <div id="cloud-first" hidden>
               <p class="settings-hint">Dein privater Tracker gehört nur dir. Zum Übernehmen zuerst unter „Dateien &amp; Speicherung“ die gewünschte JSON-Datei importieren.</p>
               <div class="file-actions">
@@ -183,26 +204,6 @@
                 <label>Projektname<input id="cloud-name" required maxlength="100" autocomplete="off"></label>
                 <button class="button" type="submit">Projekt anlegen</button>
               </form>
-            </details>
-            <details id="cloud-sharing" hidden>
-              <summary>Personen einladen und Zugriff verwalten</summary>
-              <p id="cloud-share-hint" class="settings-hint"></p>
-              <div id="cloud-directory">
-              <form class="cloud-form" id="cloud-grant" role="search">
-                <label>Nutzer suchen<input type="search" id="cloud-person" placeholder="Nutzername oder genaue Konto-ID" autocomplete="off" spellcheck="false" maxlength="36"></label>
-                <button class="button" type="submit">Suchen</button>
-              </form>
-              <p id="cloud-found" class="settings-hint" role="status"></p>
-              <ul id="cloud-results" class="people-list"></ul>
-              <h3>Mitglieder und offene Einladungen</h3>
-              <ul id="cloud-members" class="people-list"></ul>
-              </div>
-            </details>
-            <details id="cloud-inbox">
-              <summary>Projekteinladungen <span id="cloud-badge"></span></summary>
-              <p class="settings-hint">Mit der Annahme kannst du das ganze Projekt sehen und bearbeiten.</p>
-              <ul id="cloud-requests" class="people-list"></ul>
-              <button type="button" class="button" id="cloud-reload">Einladungen aktualisieren</button>
             </details>
             <details id="cloud-id-info">
               <summary>Mein Nutzername und meine Konto-ID</summary>
@@ -533,18 +534,6 @@
       </button>
     </nav>
 
-    <dialog id="project-share" class="task-dialog settings-card" aria-labelledby="share-title">
-      <div class="dialog-heading">
-        <h2 id="share-title">Projekt teilen</h2>
-        <button type="button" class="button" id="share-close" aria-label="Schließen">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        </button>
-      </div>
-      <p class="settings-hint" id="share-scope"></p>
-      <p id="share-error" class="form-error" role="alert" hidden></p>
-      <a class="button" href="#einstellungen" id="share-settings">Konto &amp; Projekte öffnen</a>
-      <div id="share-panel"></div>
-    </dialog>
     <dialog class="task-dialog" id="switch-data-dialog" aria-labelledby="switch-data-title" aria-describedby="switch-data-description">
       <form method="dialog">
         <h2 id="switch-data-title">Datenstand wechseln?</h2>

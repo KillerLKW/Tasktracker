@@ -40,8 +40,7 @@ In der Wochenansicht lassen sich Aufgaben am Punktgriff in eine andere Woche zie
 
 1. Nach `setup.sql` einmal [people.sql](supabase/people.sql) im Supabase SQL Editor ausführen. Beim erneuten Ausführen von setup.sql anschließend auch people.sql wiederholen. Die bisherige direkte Freigabe wird durch Einladungen ersetzt. Bestehende Mitglieder behalten ihren Zugriff.
 2. Unter **Einstellungen → Mein Nutzername und meine Konto-ID** einen eindeutigen Namen speichern. Der Name ist für angemeldete Projekteigentümer suchbar. Leeres Speichern blendet ihn aus. Ohne Suchprofil ist eine Einladung per genauer Konto-ID möglich.
-3. Unter **Tracker auswählen** ein bestehendes eigenes gemeinsames Projekt wählen. **Personen einladen und Zugriff verwalten** öffnen, Nutzer suchen und **Einladen** wählen. Nur der Eigentümer kann Einladungen zurückziehen und Zugriffe entziehen.
-4. Eingeladene wählen unter **Projekteinladungen** die Aktion **Annehmen** oder **Ablehnen**. Bei Bedarf die Liste aktualisieren. Erst nach Annahme können sie alle Inhalte des Projekts sehen und bearbeiten. Der private Tracker ist getrennt. Bereits gespeicherte Kopien können nicht zurückgerufen werden.
+3. Unter **Tracker auswählen** den gewünschten Tracker wählen und **Personen einladen und Zugriff verwalten** öffnen. Eingeladene können unter **Einladungen** annehmen oder ablehnen.
 
 ### Speicherung und Sicherheit
 
@@ -61,10 +60,14 @@ node ../Tests/sync-merge.cjs
 
 Der Pages-Workflow auf `main` veröffentlicht unter `/Tasktracker/supabase/` aus einem geprüften Commit von `supabase` ausschließlich `index.html`, `styles.css`, `app.js`, `storage.js`, `cloud.js`, `logo.svg` und `apple-touch-icon.png`. Für ein Update die geprüfte Commit-ID im zweiten Checkout von `.github/workflows/main.yml` auf `main` aktualisieren und die Bereitstellung beider URLs prüfen. Die Projekt-URL und der [öffentliche Publishable Key](https://supabase.com/docs/guides/getting-started/api-keys) stehen in `cloud.js`. SQL, Tests, private Dateien, Passwörter und Sicherungen gehören nicht ins Website-Artefakt.
 
-### Bestehendes Projekt aus der Seitenleiste teilen
+### Tracker und Projekte in der Seitenleiste
 
-Nach [people.sql](supabase/people.sql) einmal [project-sharing.sql](supabase/project-sharing.sql) im SQL-Editor ausführen. Die Installation verändert keine bestehenden Aufgaben. Ein Eigentümer kann über das Personensymbol neben dem Projektnamen nach Nutzern suchen und sie einladen. Die Einladung erscheint unter **Einstellungen → Projekteinladungen**. Bis zur Annahme besteht kein Zugriff.
+Der Pfeil vor einem Tracker oder einem Projekt mit Unterprojekten klappt den jeweiligen Zweig ein oder aus. Die Auswahl wird für dieses Konto in diesem Browser gespeichert. Der Name öffnet den Tracker oder filtert die Aufgaben auf das Projekt. Für den Wechsel gelten dieselben Prüfungen auf ausstehende Änderungen wie beim Öffnen in den Einstellungen. Die Liste zeigt die aktive Arbeitskopie und die Projekte der zugänglichen Supabase-Tracker. Über **Liste aktualisieren** werden Änderungen anderer Geräte geladen.
+
+### Bestehendes Projekt in den Einstellungen teilen
+
+Nach [people.sql](supabase/people.sql) einmal [project-sharing.sql](supabase/project-sharing.sql) im SQL-Editor ausführen. Ist das schon erfolgt, ist für die neue Navigation keine weitere Installation nötig. Unter **Einstellungen → Konto & Projekte** den eigenen Tracker auswählen und **Personen einladen und Zugriff verwalten** aufklappen. Unter **Was möchtest du teilen?** das Projekt auswählen, nach dem Nutzernamen suchen und die Einladung bestätigen. Die Option „Gesamter Tracker“ bei gemeinsamen Trackern umfasst sämtliche darin enthaltenen Projekte. Private Tracker können nur projektweise freigegeben werden. Eingehende Anfragen stehen unter **Einladungen**.
 
 Erst die erste Einladung legt einen separaten synchronisierten Bereich an. Der Eigentümer arbeitet im ursprünglichen Tracker weiter. Mitglieder öffnen den freigegebenen Bereich über **Tracker auswählen**. Freigegeben sind die Aufgaben des gewählten Projekts inklusive ihrer Notizen, Checklisten, Anhänge und Zeitdaten. Andere Projekte, Unterprojekte, bestehende Papierkorbeinträge und persönliche Einstellungen bleiben getrennt. Wird eine Aufgabe in das Projekt verschoben, wird sie sichtbar. Beim Verschieben aus dem Projekt verschwindet sie aus der gemeinsamen Ansicht. Bereits übertragene Kopien bleiben auf anderen Geräten erhalten.
 
-Im selben Dialog können Eigentümer Einladungen zurücknehmen und Zugriffe entziehen. Ein verknüpftes Projekt kann im Quelltracker nicht gelöscht werden. Bei parallelen Bearbeitungen gilt die Versionsprüfung des Cloud-Trackers.
+In den Einstellungen können Eigentümer Einladungen zurücknehmen und Zugriffe entziehen. Ein verknüpftes Projekt kann im Quelltracker nicht gelöscht werden. Bei parallelen Bearbeitungen gilt die Versionsprüfung des Cloud-Trackers.

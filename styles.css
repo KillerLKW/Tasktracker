@@ -529,7 +529,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .settings-view { max-width: 720px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .cloud-form { display: grid; gap: 12px; margin-top: 16px; min-width: 0; }
 .cloud-form label { display: grid; gap: 6px; font-size: 14px; min-width: 0; }
-.cloud-form input, #cloud-self, #cloud-list { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; padding: 11px; margin: 6px 0 12px; border: 1px solid var(--control-border); border-radius: 8px; color: var(--text); background: var(--surface); }
+.cloud-form input, #cloud-self, #cloud-list, #cloud-target { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; padding: 11px; margin: 6px 0 12px; border: 1px solid var(--control-border); border-radius: 8px; color: var(--text); background: var(--surface); }
 #cloud-login-form input { margin: 0; font-size: 16px; }
 #cloud-login-form { margin-bottom: 18px; }
 #cloud-login-form button { min-height: 44px; }
@@ -1433,29 +1433,37 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #cloud-share-hint, #cloud-profile-status { font-size: 14px; overflow-wrap: anywhere; }
 #cloud-person, #cloud-handle { margin: 0; font-size: 16px; }
 #cloud-people-note:empty { display: none; }
-#cloud-list { max-width: 100%; text-overflow: ellipsis; }
+#cloud-list, #cloud-target { max-width: 100%; text-overflow: ellipsis; }
 #sync-status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
 
-.project-share-button {
-  display: inline-flex; align-items: center; justify-content: center;
-  flex: 0 0 44px; min-height: 44px; border: 0; border-radius: 9px;
-  padding: 0; background: transparent; color: var(--muted); cursor: pointer;
+/* The disclosure and the tracker switch are separate touch targets. */
+#project-menu { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.tracker-group { min-width: 0; }
+.tracker-heading, .tracker-item { display: flex; align-items: center; min-width: 0; }
+.tracker-heading { background: var(--hover); border-radius: 10px; }
+.tracker-group.is-current .tracker-heading { background: var(--accent-soft); color: var(--accent); }
+.tracker-title, .tree-toggle, .inactive-project {
+  border: none; background: transparent; padding: 0; color: inherit; border-radius: 8px;
+  font: inherit; cursor: pointer; min-height: 44px;
 }
-.project-share-button:hover, .project-share-button:focus-visible { background: var(--accent-soft); color: var(--accent); }
-.project-menu-row .project-menu-button { overflow-wrap: anywhere; }
-#project-share { width: min(510px, calc(100vw - 24px)); box-sizing: border-box; max-height: calc(100dvh - 32px); padding: 20px; }
-#project-share .dialog-heading { margin: 0; align-items: flex-start; }
-#share-title { overflow-wrap: anywhere; margin: 8px 0; font-size: 21px; line-height: 1.3; }
-#share-close { flex: 0 0 44px; display: grid; place-items: center; padding: 0; height: 44px; }
-#share-panel:empty { display: none; }
-#share-panel h3 { margin: 20px 0 8px; font-size: 16px; }
-#share-scope { overflow-wrap: anywhere; }
-#share-panel .people-list { overflow-y: auto; max-height: min(32dvh, 280px); overscroll-behavior: contain; }
-#share-panel .people-list li:first-child { border-top: 0; }
-#share-panel .cloud-form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px; }
-#share-panel .cloud-form input { width: 100%; min-width: 0; }
-#share-panel .cloud-form button { margin: 0; min-height: 44px; }
-@media (max-width: 460px) {
-  #project-share { padding: 16px; }
-  #share-panel .people-list li > span { flex-basis: 110px; }
+.tracker-title, .inactive-project { flex: 1; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.tracker-title { padding: 8px 10px 8px 0; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.tracker-title small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; margin-top: 2px; }
+.tracker-title[aria-current] small { color: inherit; }
+.tree-toggle { flex: 0 0 36px; display: grid; place-items: center; }
+.tree-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
+.tracker-heading:has(button:hover), .inactive-project:hover, .tree-toggle:hover { background-color: var(--accent-soft); color: var(--accent); }
+.tracker-group button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tracker-branches, .project-branch { margin: 3px 0 0 17px; padding-left: 5px; border-left: 1px solid var(--border); }
+.tracker-item .project-menu-button, .inactive-project { font-size: 13px; overflow-wrap: anywhere; line-height: 1.35; padding: 8px 5px; }
+.tracker-item .project-menu-button { min-width: 0; }
+.inactive-project { padding-left: 10px; color: var(--muted); }
+.project-branch .project-branch { margin-left: 5px; padding-left: 2px; }
+#cloud-sharing, #cloud-inbox { margin: 16px 0; }
+#cloud-target { font-size: 16px; }
+#cloud-sharing .people-list { max-height: min(36dvh, 300px); overflow-y: auto; overscroll-behavior: contain; }
+#cloud-sent:empty { display: none; }
+@media (width < 1000px) {
+  .tree-toggle { flex-basis: 44px; }
+  .tracker-branches, .project-branch { margin-left: 12px; }
 }
