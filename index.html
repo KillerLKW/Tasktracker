@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=uniform-1">
+    <link rel="stylesheet" href="styles.css?v=sidebar-only-1">
     <script src="storage.js?v=resume-1" defer></script>
     <script src="cloud.js?v=all-spaces-1" defer></script>
-    <script src="app.js?v=all-spaces-1" defer></script>
+    <script src="app.js?v=sidebar-only-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -28,11 +28,6 @@
           <span id="timer-mini-task"></span><span id="timer-mini-clock" role="timer" aria-label="Aktuelle Timerzeit"></span>
         </button>
         <div class="header-actions">
-          <label class="scope-switch" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" width="17" height="17" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
-            <select id="task-scope" aria-label="Aufgaben anzeigen aus"></select>
-            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg>
-          </label>
         <span class="sync-status" role="status">
           <span class="sync-status-dot" aria-hidden="true"></span>
           <span id="sync-status-text">Lokaler Tracker</span>

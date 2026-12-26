@@ -2706,7 +2706,6 @@ function readTask(id) {
 // The active tracker keeps its normal offline and merge path. Other trackers use
 // their own revision-checked writes, without replacing the open working copy.
 function createTaskScope() {
-  const selector = document.getElementById('task-scope');
   const notice = document.getElementById('scope-notice');
   const target = document.getElementById('task-destination');
   const records = new Map();
@@ -2744,20 +2743,14 @@ function createTaskScope() {
       // A late response from the previous space must never become a write target.
       reset(); context = id;
     }
-    selector.parentElement.hidden = !available;
     allToggle.hidden = !available;
     allToggle.setAttribute('aria-pressed',String(active()));
     allToggle.disabled = !canChangeFile() || trackerDraftPending();
     const options = JSON.stringify(spaces.map(space => [space.id,space.title,space.owner_id,space.personal]));
     if (signature !== options) {
       signature = options;
-      selector.replaceChildren(new Option('Alle Tracker','*'), ...spaces.map(space => new Option(
-        uniqueLabel(space) + (space.personal ? ' · Privat' : space.owner_id === trackerCloud.session.accountId ? ' · Eigen' : ' · Freigegeben'), space.id)));
       invalidate(); nextPoll = 0;
     }
-    selector.value = active() ? '*' : id;
-    selector.title = active() ? 'Alle Tracker · Neue Aufgaben standardmäßig in „' + cloudLink.title + '“' : (cloudLink?.title || 'Tracker auswählen');
-    selector.disabled = fileBusy || savingTask || cloudBusy || !!pendingFileDraft;
     document.body.classList.toggle('all-trackers', active());
 
     if (active() && !pending && !loaded && tasksLoaded && Date.now() >= nextPoll) queueMicrotask(refresh);
@@ -2774,14 +2767,6 @@ function createTaskScope() {
     controls(); updateProjectOptions(); refreshHomeTasks(); updateFileStatus();
   }
   function chooseOne(switched = false) { if (active()) toggle(false,switched); }
-  selector.addEventListener('change', async () => {
-    const id = selector.value;
-    controls();
-    if (id === '*') return toggle(true);
-    if (id === cloudLink?.fileId) return chooseOne();
-    const group = trackerGroups().find(space => space.id === id);
-    if (group) await switchSidebarTracker(group,'', () => { chooseOne(); views.home.clearProjectFilter(); refreshHomeTasks(); });
-  });
   function status() {
     notice.hidden = !active() || (!issues && loaded);
     document.getElementById('scope-retry').hidden = !issues;
