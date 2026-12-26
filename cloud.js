@@ -85,15 +85,27 @@ const trackerCloud = (() => {
   async function signup(email, password, code) {
     if (session) throw Error('Bitte zuerst abmelden.');
     await connect();
-    const { data, error } = await client.auth.signUp({
+    const invalidCode = 'Dieser Einladungscode ist ungültig, abgelaufen oder bereits verwendet. Prüfe die Eingabe oder fordere einen neuen Code an.';
+    const valid = await client.rpc('tracker_invite_valid', { candidate: code });
+    if (valid.error) throw Error('Einladungscode konnte nicht geprüft werden. Bitte versuche es später erneut.');
+    if (valid.data !== true) throw Error(invalidCode);
+    // Auth can echo the original metadata in its initial JWT. Keep that session in memory only.
+    const registration = window.supabase.createClient(config.clientId, config.apiKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'tracker-signup-' + crypto.randomUUID() }
+    });
+    const { data, error } = await registration.auth.signUp({
       email, password, options: { data: { tracker_invite: code } }
     });
     if (error?.status === 429) throw Error('Zu viele Versuche. Bitte später erneut versuchen.');
     if (error?.code === 'weak_password') throw Error('Bitte ein stärkeres Passwort wählen.');
     if (error?.code === 'user_already_exists') throw Error('Diese E-Mail-Adresse ist bereits registriert. Bitte anmelden.');
-    if (error || !data.session) throw Error('Konto konnte nicht erstellt werden. Bitte E-Mail und Einladungscode prüfen. Jeder Code gilt nur einmal und läuft nach sieben Tagen ab.');
+    // A concurrent registration can redeem the code after the first check.
+    if (error?.code === 'P0001') throw Error(invalidCode);
+    if (error || !data.session) throw Error('Konto konnte nicht erstellt werden. Bitte E-Mail und Passwort prüfen oder später erneut versuchen.');
+    const fresh = await client.auth.refreshSession({ refresh_token: data.session.refresh_token });
+    if (fresh.error || !fresh.data.session) throw Error('Dein Konto wurde erstellt. Bitte melde dich mit E-Mail-Adresse und Passwort an.');
     localStorage.setItem(clientEnabled, config.clientId);
-    rememberAccount(data.session.user);
+    rememberAccount(fresh.data.session.user);
   }
   async function invite(operation) {
     return checked(await client.rpc('tracker_invite', { operation }));

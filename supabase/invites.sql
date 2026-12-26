@@ -70,4 +70,30 @@ create or replace trigger tracker_require_invitation before insert on auth.users
 for each row execute function tracker_private.register_user();
 create or replace trigger tracker_initialize after insert on auth.users
 for each row execute function tracker_private.initialize_tracker();
+-- Read-only hint for the form. Only register_user can redeem an invitation.
+create or replace function public.tracker_invite_valid(candidate text)
+returns boolean language sql security definer set search_path = '' as $$
+  select exists (select from tracker_private.invites
+    where candidate ~ '^[0-9a-f]{32}$'
+      and digest = sha256(convert_to(candidate,'UTF8')) and expires > clock_timestamp());
+$$;
+revoke all on function public.tracker_invite_valid(text) from public;
+grant execute on function public.tracker_invite_valid(text) to anon, authenticated;
+
+-- Auth may write the original signup metadata again after inserting the user.
+create or replace function tracker_private.strip_invite()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_table_name = 'users' then
+    new.raw_user_meta_data := new.raw_user_meta_data - 'tracker_invite';
+  else
+    new.identity_data := new.identity_data - 'tracker_invite';
+  end if;
+  return new;
+end $$;
+revoke all on function tracker_private.strip_invite() from public, anon, authenticated;
+create or replace trigger tracker_strip_user_invite before update of raw_user_meta_data on auth.users
+for each row when (new.raw_user_meta_data ? 'tracker_invite') execute function tracker_private.strip_invite();
+create or replace trigger tracker_strip_identity_invite before insert or update of identity_data on auth.identities
+for each row when (new.identity_data ? 'tracker_invite') execute function tracker_private.strip_invite();
 commit;
