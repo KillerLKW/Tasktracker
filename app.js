@@ -1955,11 +1955,16 @@ function createHomeView(app, views) {
       updateFilterInteractivity();
     });
 
+    function showPreviewCount() {
+      document.querySelector('#preview-value').textContent = homePreviewSelect.selectedOptions[0].textContent;
+    }
     homePreviewSelect.value = String(homeProjectPreview);
+    showPreviewCount();
     homePreviewSelect.addEventListener("change", () => {
       const value = Number(homePreviewSelect.value);
       if (!homePreviewOptions.includes(value)) return;
       homeProjectPreview = value;
+      showPreviewCount();
       let message = "Auswahl gespeichert.";
       try { localStorage.setItem(homeProjectPreviewKey, String(value)); }
       catch { message = "Auswahl gilt für diese Sitzung; dauerhaftes Speichern ist nicht möglich."; }
@@ -2392,6 +2397,7 @@ function applyColorTheme(value, persist = false) {
   document.documentElement.dataset.colorTheme = effective;
   updateThemeLogo();
   document.querySelectorAll('input[name="color-theme"]').forEach(input => { input.checked = input.value === theme; });
+  document.querySelector('#theme-value').textContent = theme === 'system' ? 'System' : colorThemeNames[theme];
   let message = "Aktives Theme: " + colorThemeNames[theme] + (theme === "system" ? " (" + (effective === "dark" ? "Dunkel" : "Hell") + ")" : "");
   if (persist) {
     try { localStorage.setItem(colorThemeKey, theme); }
@@ -2429,6 +2435,7 @@ function applyMenuDuration(persist = false) {
   root.style.setProperty("--menu-duration", duration + "ms");
   root.toggleAttribute("data-fast-menu-motion", duration > 0 && duration <= 220);
   menuDurationValue.value = duration ? duration + " ms" : "Aus";
+  document.querySelector('#animation-value').textContent = menuDurationValue.value;
   menuDurationInput.setAttribute("aria-valuetext", duration ? duration + " Millisekunden" : "Aus");
   if (persist) {
     menuDurationStatus.hidden = true;
@@ -4237,9 +4244,6 @@ async function updateCloudMembers(person = null, grant = null) {
   }
   // Refreshing or revoking members must not discard a partially typed invitation.
   if (grant === true && cloudElement('person').value.trim().toLowerCase() === person) cloudElement('person').value = '';
-}
-if (trackerCloud.hosted) {
-  document.querySelector('#settings-view').prepend(document.querySelector('[aria-labelledby="cloud-title"]'));
 }
 cloudElement('config-form').addEventListener('submit', event => {
   event.preventDefault();

@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=invite-note-1">
+    <link rel="stylesheet" href="styles.css?v=settings-1">
     <script src="storage.js?v=resume-1" defer></script>
     <script src="cloud.js?v=invite-2" defer></script>
-    <script src="app.js?v=invite-2" defer></script>
+    <script src="app.js?v=settings-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -141,28 +141,8 @@
       </section>
 
       <section class="settings-view" id="settings-view" aria-label="Einstellungen" hidden>
-        <section class="settings-card" aria-labelledby="settings-home-title">
-          <h2 id="settings-home-title">Aufgabenübersicht</h2>
-          <label class="home-preview-setting" for="home-project-preview">Sichtbare Aufgaben pro eingeklapptem Projekt
-            <select id="home-project-preview"><option value="0">Keine</option><option value="1" selected>1 Aufgabe</option><option value="2">2 Aufgaben</option><option value="3">3 Aufgaben</option><option value="5">5 Aufgaben</option><option value="10">10 Aufgaben</option></select>
-          </label>
-          <p class="settings-hint">Über die Projektüberschrift klappst du jede Gruppe einzeln auf und zu. Die Anzahl wird auf diesem Gerät gespeichert; nach dem Neuladen sind alle Projekte eingeklappt.</p>
-          <p id="home-preview-status" class="settings-hint" role="status"></p>
-        </section>
-        <section class="settings-card" aria-labelledby="settings-animation-title">
-          <h2 id="settings-animation-title">Animationsgeschwindigkeit</h2>
-          <div class="animation-setting">
-            <label for="menu-animation-duration">Dauer pro Animation</label>
-            <output id="menu-animation-value" for="menu-animation-duration" aria-hidden="true">220 ms</output>
-            <input id="menu-animation-duration" type="range" min="0" max="600" step="10" value="220" aria-describedby="menu-animation-hint" aria-valuetext="220 Millisekunden">
-            <div class="animation-range-labels" aria-hidden="true"><span>Sofort</span><span>Langsam</span></div>
-          </div>
-          <p id="menu-animation-hint" class="settings-hint">Gilt für Öffnen und Schließen. Die Einstellung wird in diesem Browser gespeichert. Bei „Bewegung reduzieren“ sind Animationen deaktiviert.</p>
-          <button class="button" id="menu-animation-reset" type="button">Standard (220 ms)</button>
-          <p id="menu-animation-status" class="settings-hint" role="status" hidden></p>
-        </section>
         <section class="settings-card" aria-labelledby="cloud-title">
-          <h2 id="cloud-title">Supabase</h2>
+          <h2 id="cloud-title">Konto &amp; Projekte</h2>
           <p id="cloud-status" role="status">Auf diesem Gerät</p>
           <form id="cloud-login-form" class="cloud-form" method="post" hidden>
             <label>E-Mail-Adresse<input id="cloud-email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
@@ -173,27 +153,6 @@
             <button class="button button-primary" id="cloud-login" type="submit">Anmelden</button>
             <button class="button" type="button" id="cloud-mode">Konto erstellen</button>
           </form>
-          <details id="cloud-invites" hidden>
-            <summary>Einladungen</summary>
-            <p class="settings-hint">Link und Code gelten zusammen für eine Registrierung innerhalb von sieben Tagen. Teile sie nur mit einer Person. Die E-Mail-Adresse wird nicht bestätigt.</p>
-            <div class="cloud-form">
-              <label>Name oder Notiz (optional)<input id="cloud-invite-note" maxlength="120" autocomplete="off" placeholder="z. B. Anna – Lerngruppe"></label>
-            </div>
-            <div class="file-actions">
-              <button type="button" class="button button-primary" id="cloud-generate">Einladung erstellen</button>
-              <button type="button" class="button" id="cloud-reload-codes">Aktualisieren</button>
-            </div>
-            <div id="cloud-issued" class="cloud-form" hidden>
-              <label>Einmal-Link<input id="cloud-link" readonly autocomplete="off"></label>
-              <button class="button button-primary" id="cloud-copy-link" type="button">Link kopieren</button>
-              <label>Alternativ per Einmalcode<input id="cloud-token" readonly autocomplete="off"></label>
-              <button class="button" id="cloud-copy" type="button">Code kopieren</button>
-            </div>
-            <p class="settings-hint" id="cloud-notice" role="status"></p>
-            <h3>Gültige Codes</h3>
-            <ul id="cloud-active-codes" aria-live="polite"></ul>
-            <button type="button" class="button" id="cloud-revoke">Alle offenen Codes widerrufen</button>
-          </details>
           <details id="cloud-setup">
             <summary>Projekt verbinden</summary>
             <form id="cloud-config-form" class="cloud-form">
@@ -204,11 +163,10 @@
             <p class="settings-hint">Nur den öffentlichen Schlüssel eintragen. Projekt und Anmeldung werden in diesem Browser gespeichert.</p>
           </details>
           <div class="file-actions">
-            <button class="button" id="cloud-disconnect" type="button" hidden>Abmelden</button>
             <button class="button" id="cloud-sync" type="button" hidden>Jetzt synchronisieren</button>
           </div>
           <div id="cloud-spaces" hidden>
-            <label for="cloud-list">Eigener Tracker und gemeinsame Projekte</label>
+            <label for="cloud-list">Tracker auswählen</label>
             <select id="cloud-list"></select>
             <div class="file-actions">
               <button class="button button-primary" id="cloud-open" type="button">Öffnen</button>
@@ -230,7 +188,7 @@
               </form>
             </details>
             <details id="cloud-id-info">
-              <summary>Meine Konto-ID für Einladungen</summary>
+              <summary>Meine Konto-ID</summary>
               <p class="settings-hint">Gib diese ID der Person, die dich zu einem Projekt hinzufügen möchte.</p>
               <input aria-label="Meine Konto-ID" id="cloud-self" readonly>
             </details>
@@ -244,75 +202,129 @@
               <div id="cloud-members"></div>
             </details>
           </div>
+          <details id="cloud-invites" hidden>
+            <summary>Einladungen</summary>
+            <p class="settings-hint">Link und Code gelten zusammen für eine Registrierung innerhalb von sieben Tagen. Teile sie nur mit einer Person. Die E-Mail-Adresse wird nicht bestätigt.</p>
+            <div class="cloud-form">
+              <label>Name oder Notiz (optional)<input id="cloud-invite-note" maxlength="120" autocomplete="off" placeholder="z. B. Anna – Lerngruppe"></label>
+            </div>
+            <div class="file-actions">
+              <button type="button" class="button button-primary" id="cloud-generate">Einladung erstellen</button>
+              <button type="button" class="button" id="cloud-reload-codes">Aktualisieren</button>
+            </div>
+            <div id="cloud-issued" class="cloud-form" hidden>
+              <label>Einmal-Link<input id="cloud-link" readonly autocomplete="off"></label>
+              <button class="button button-primary" id="cloud-copy-link" type="button">Link kopieren</button>
+              <label>Alternativ per Einmalcode<input id="cloud-token" readonly autocomplete="off"></label>
+              <button class="button" id="cloud-copy" type="button">Code kopieren</button>
+            </div>
+            <p class="settings-hint" id="cloud-notice" role="status"></p>
+            <h3>Gültige Codes</h3>
+            <ul id="cloud-active-codes" aria-live="polite"></ul>
+            <button type="button" class="button" id="cloud-revoke">Alle offenen Codes widerrufen</button>
+          </details>
+          <button class="button" id="cloud-disconnect" type="button" hidden>Abmelden</button>
           <p class="form-error" id="cloud-error" role="alert" hidden></p>
         </section>
-        <section class="settings-card" aria-labelledby="settings-files-title">
-          <h2 id="settings-files-title">Dateien &amp; Speicherung</h2>
-          <p id="settings-storage-status" role="status">Browseraufgaben · lokal gespeichert</p>
-          <p id="storage-explanation">Öffne eine Trackerdatei, speichere deine Änderungen oder erstelle eine Kopie.</p>
-          <p id="storage-capabilities" class="settings-hint"></p>
-          <div id="tracker-folder-controls">
-          <p id="tracker-folder-status" class="settings-hint">Kein Ordner für Trackerdateien ausgewählt.</p>
-          <div class="tracker-folder-actions">
-            <button class="button" id="choose-tracker-folder" type="button" disabled>Ordner für Trackerdateien auswählen</button>
-            <button class="button" id="refresh-tracker-folder" type="button" hidden>Ordner aktualisieren</button>
-          </div>
-          <section id="tracker-folder-files" aria-labelledby="tracker-files-title" hidden>
-            <h3 id="tracker-files-title">Trackerdateien im Ordner</h3>
-            <p id="tracker-files-status" class="settings-hint" role="status"></p>
-            <ul id="tracker-file-list"></ul>
-          </section>
-          </div>
-        <div class="file-actions">
-          <button class="button" id="enable-file-autosave" type="button" hidden>Automatisches Speichern aktivieren</button>
-          <button class="button" id="reopen-tracker" type="button" hidden>Letzte Trackerdatei öffnen</button>
-          <button class="button" id="open-tracker" type="button" disabled>Trackerdatei öffnen</button>
-          <button class="button" id="save-tracker" type="button" disabled>Datei speichern</button>
-          <button class="button" id="copy-tracker" type="button" disabled>Kopie speichern</button>
-          <button class="button" id="browser-tasks" type="button" hidden>Browseraufgaben anzeigen</button>
-          <button class="button" id="restore-file-draft" type="button" hidden>Dateientwurf wiederherstellen</button>
-          <input id="tracker-file-input" type="file" accept=".json,application/json" hidden>
-        </div>
-          <p id="file-save-hint" class="settings-hint">Mit Schreibzugriff werden Änderungen automatisch in die verbundene Trackerdatei gespeichert. Browseraufgaben bleiben getrennt von Trackerdateien.</p>
-          <button class="button" id="persist-storage" type="button" hidden>Gerätespeicher dauerhaft anfordern</button>
-          <p id="persistent-storage-status" class="settings-hint" role="status"></p>
+        <section class="settings-card settings-group" aria-labelledby="appearance-heading">
+          <h2 id="appearance-heading">Darstellung</h2>
+          <details class="settings-row">
+            <summary><span>Farbschema</span><span class="settings-value" id="theme-value"></span></summary>
+            <div class="settings-content">
+              <fieldset class="theme-picker"><legend>Farbe auswählen</legend><div class="theme-choices">
+                  <label class="theme-choice" data-theme-choice="blue"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="blue" checked><span>Blau</span></label>
+                  <label class="theme-choice" data-theme-choice="green"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="green" ><span>Grün</span></label>
+                  <label class="theme-choice" data-theme-choice="purple"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="purple" ><span>Violett</span></label>
+                  <label class="theme-choice" data-theme-choice="sand"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="sand" ><span>Sand</span></label>
+                  <label class="theme-choice" data-theme-choice="dark"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="dark" ><span>Dunkel</span></label>
+                  <label class="theme-choice" data-theme-choice="system"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="system"><span>Systemeinstellung</span></label>
+              </div></fieldset>
+              <p class="settings-hint">Die Systemoption folgt dem hellen oder dunklen Modus deines Geräts.</p>
+              <p id="theme-status" role="status" class="settings-hint"></p>
+            </div>
+          </details>
+          <details class="settings-row">
+            <summary><span>Aufgabenvorschau</span><span class="settings-value" id="preview-value"></span></summary>
+            <div class="settings-content">
+              <label class="home-preview-setting" for="home-project-preview">Sichtbare Aufgaben pro eingeklapptem Projekt
+                <select id="home-project-preview"><option value="0">Keine</option><option value="1" selected>1 Aufgabe</option><option value="2">2 Aufgaben</option><option value="3">3 Aufgaben</option><option value="5">5 Aufgaben</option><option value="10">10 Aufgaben</option></select>
+              </label>
+              <p class="settings-hint">Nach dem Neuladen sind alle Projekte eingeklappt.</p>
+              <p id="home-preview-status" class="settings-hint" role="status"></p>
+            </div>
+          </details>
+          <details class="settings-row">
+            <summary><span>Menüanimation</span><span class="settings-value" id="animation-value"></span></summary>
+            <div class="settings-content">
+              <div class="animation-setting">
+                <label for="menu-animation-duration">Dauer pro Animation</label>
+                <output id="menu-animation-value" for="menu-animation-duration" aria-hidden="true">220 ms</output>
+                <input id="menu-animation-duration" type="range" min="0" max="600" step="10" value="220" aria-describedby="menu-animation-hint" aria-valuetext="220 Millisekunden">
+                <div class="animation-range-labels" aria-hidden="true"><span>Sofort</span><span>Langsam</span></div>
+              </div>
+              <p id="menu-animation-hint" class="settings-hint">Bei „Bewegung reduzieren“ sind Animationen deaktiviert.</p>
+              <button class="button" id="menu-animation-reset" type="button">Standard (220 ms)</button>
+              <p id="menu-animation-status" class="settings-hint" role="status" hidden></p>
+            </div>
+          </details>
         </section>
-        <section class="settings-card" aria-labelledby="settings-trash-title">
-          <h2 id="settings-trash-title">Papierkorb</h2>
-          <p>Gelöschte Aufgaben ansehen, wiederherstellen oder endgültig löschen.</p>
-          <a class="button" href="#papierkorb">Papierkorb öffnen</a>
-        </section>
-        <section class="settings-card" aria-labelledby="settings-themes-title">
-          <h2 id="settings-themes-title">Farbthemes</h2>
-          <fieldset class="theme-picker"><legend>Theme auswählen</legend><div class="theme-choices">
-              <label class="theme-choice" data-theme-choice="blue"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="blue" checked><span>Blau</span></label>
-              <label class="theme-choice" data-theme-choice="green"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="green" ><span>Grün</span></label>
-              <label class="theme-choice" data-theme-choice="purple"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="purple" ><span>Violett</span></label>
-              <label class="theme-choice" data-theme-choice="sand"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="sand" ><span>Sand</span></label>
-              <label class="theme-choice" data-theme-choice="dark"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="dark" ><span>Dunkel</span></label>
-              <label class="theme-choice" data-theme-choice="system"><span class="theme-preview" aria-hidden="true"></span><input type="radio" name="color-theme" value="system"><span>Systemeinstellung</span></label>
-          </div></fieldset>
-          <p class="settings-hint">Die Auswahl wird sofort angewendet und für diesen Browser gespeichert. „Systemeinstellung“ folgt automatisch dem hellen oder dunklen Erscheinungsbild deines Geräts.</p>
-          <p id="theme-status" role="status" class="settings-hint"></p>
-        </section>
-        <section class="settings-card" aria-labelledby="settings-sync-title">
-          <h2 id="settings-sync-title">Synchronisierung</h2>
-          <p id="github-hosting-note" class="settings-hint" hidden>Die Übernahme vom Pi ist optional. Ein Upload zu Supabase erfordert eine eigene Bestätigung.</p>
-          <details id="pi-legacy"><summary>Bisherige Pi-Verbindung</summary><div id="pi-sync-controls">
-          <p>Geräte mit dem Freigabeschlüssel können den gemeinsamen Tracker auf dem Pi laden und bearbeiten.</p>
-          <label for="pi-address">HTTPS-Adresse deines Pi</label>
-          <input id="pi-address" type="url" placeholder="https://homeserver.fritz.box" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <label for="pi-key">Freigabeschlüssel</label>
-          <input id="pi-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
-          <div class="file-actions">
-            <button class="button" id="pi-open" type="button" disabled>Pi-Tracker laden</button>
-            <button class="button" id="pi-initialize" type="button" disabled>Aktuellen Stand als Erstkopie auf den Pi laden</button>
-            <button class="button button-primary" id="pi-save" type="button" hidden>Auf Pi speichern</button>
-          </div>
-          <p class="settings-hint">Bei bestehendem Tracker „Pi-Tracker laden“ wählen. Änderungen werden automatisch zum Pi übertragen und auf geöffneten Geräten angezeigt. Nur wenn auf dem Pi noch keine Datei liegt, kannst du deinen aktuellen Stand als Erstkopie hochladen.</p>
-          <p id="pi-connection-status" class="settings-hint" role="status"></p>
-          <p class="settings-hint">Für GitHub-Zugriff den Pi-Dienst einmal mit „Pi-Sync-updaten.cmd“ aktualisieren. Der Browser muss dem HTTPS-Zertifikat des Pi vertrauen; falls er nach lokalem Netzwerkzugriff fragt, diesen für die Tracker-Website erlauben.</p>
-          </div></details>
+        <section class="settings-card settings-group" aria-labelledby="data-heading">
+          <h2 id="data-heading">Daten</h2>
+          <details class="settings-row">
+            <summary><span>Dateien &amp; Speicherung</span></summary>
+            <div class="settings-content">
+              <p id="settings-storage-status" role="status">Browseraufgaben · lokal gespeichert</p>
+              <p id="storage-explanation">Öffne eine Trackerdatei, speichere deine Änderungen oder erstelle eine Kopie.</p>
+              <p id="storage-capabilities" class="settings-hint"></p>
+              <div id="tracker-folder-controls">
+              <p id="tracker-folder-status" class="settings-hint">Kein Ordner für Trackerdateien ausgewählt.</p>
+              <div class="tracker-folder-actions">
+                <button class="button" id="choose-tracker-folder" type="button" disabled>Ordner für Trackerdateien auswählen</button>
+                <button class="button" id="refresh-tracker-folder" type="button" hidden>Ordner aktualisieren</button>
+              </div>
+              <section id="tracker-folder-files" aria-labelledby="tracker-files-title" hidden>
+                <h3 id="tracker-files-title">Trackerdateien im Ordner</h3>
+                <p id="tracker-files-status" class="settings-hint" role="status"></p>
+                <ul id="tracker-file-list"></ul>
+              </section>
+              </div>
+            <div class="file-actions">
+              <button class="button" id="enable-file-autosave" type="button" hidden>Automatisches Speichern aktivieren</button>
+              <button class="button" id="reopen-tracker" type="button" hidden>Letzte Trackerdatei öffnen</button>
+              <button class="button" id="open-tracker" type="button" disabled>Trackerdatei öffnen</button>
+              <button class="button" id="save-tracker" type="button" disabled>Datei speichern</button>
+              <button class="button" id="copy-tracker" type="button" disabled>Kopie speichern</button>
+              <button class="button" id="browser-tasks" type="button" hidden>Browseraufgaben anzeigen</button>
+              <button class="button" id="restore-file-draft" type="button" hidden>Dateientwurf wiederherstellen</button>
+              <input id="tracker-file-input" type="file" accept=".json,application/json" hidden>
+            </div>
+              <p id="file-save-hint" class="settings-hint">Mit Schreibzugriff werden Änderungen automatisch in die verbundene Trackerdatei gespeichert. Browseraufgaben bleiben getrennt von Trackerdateien.</p>
+              <button class="button" id="persist-storage" type="button" hidden>Gerätespeicher dauerhaft anfordern</button>
+              <p id="persistent-storage-status" class="settings-hint" role="status"></p>
+            </div>
+          </details>
+          <details class="settings-row" id="pi-legacy">
+            <summary>Pi-Synchronisierung</summary>
+            <div class="settings-content">
+              <p id="github-hosting-note" class="settings-hint" hidden>Die Übernahme vom Pi ist optional. Ein Upload zu Supabase erfordert eine eigene Bestätigung.</p>
+              <div id="pi-sync-controls">
+              <p>Geräte mit dem Freigabeschlüssel können den gemeinsamen Tracker auf dem Pi laden und bearbeiten.</p>
+              <label for="pi-address">HTTPS-Adresse deines Pi</label>
+              <input id="pi-address" type="url" placeholder="https://homeserver.fritz.box" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <label for="pi-key">Freigabeschlüssel</label>
+              <input id="pi-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+              <div class="file-actions">
+                <button class="button" id="pi-open" type="button" disabled>Pi-Tracker laden</button>
+                <button class="button" id="pi-initialize" type="button" disabled>Aktuellen Stand als Erstkopie auf den Pi laden</button>
+                <button class="button button-primary" id="pi-save" type="button" hidden>Auf Pi speichern</button>
+              </div>
+              <p class="settings-hint">Bei bestehendem Tracker „Pi-Tracker laden“ wählen. Änderungen werden automatisch zum Pi übertragen und auf geöffneten Geräten angezeigt. Nur wenn auf dem Pi noch keine Datei liegt, kannst du deinen aktuellen Stand als Erstkopie hochladen.</p>
+              <p id="pi-connection-status" class="settings-hint" role="status"></p>
+              <p class="settings-hint">Für GitHub-Zugriff den Pi-Dienst einmal mit „Pi-Sync-updaten.cmd“ aktualisieren. Der Browser muss dem HTTPS-Zertifikat des Pi vertrauen; falls er nach lokalem Netzwerkzugriff fragt, diesen für die Tracker-Website erlauben.</p>
+              </div>
+            </div>
+          </details>
+          <a class="settings-row" href="#papierkorb">Papierkorb</a>
         </section>
       </section>
       <section class="time-panel" id="time-view" hidden aria-labelledby="time-title">
