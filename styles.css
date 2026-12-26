@@ -533,14 +533,6 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #cloud-login-form input { margin: 0; font-size: 16px; }
 #cloud-login-form { margin-bottom: 18px; }
 #cloud-login-form button { min-height: 44px; }
-#cloud-active-codes { list-style: none; padding: 0; margin: 0 0 16px; max-width: 600px; }
-#cloud-active-codes li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 0; border-top: 1px solid var(--control-border); }
-#cloud-active-codes li div { flex: 1 1 210px; min-width: 0; }
-#cloud-active-codes .invite-note { display: block; font-weight: 600; overflow-wrap: anywhere; margin-bottom: 4px; }
-#cloud-active-codes strong { font-family: monospace; font-size: 16px; }
-#cloud-active-codes time { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
-#cloud-active-codes button { min-height: 44px; }
-#cloud-revoke { white-space: normal; max-width: 100%; }
 #cloud-setup + .file-actions:has(> #cloud-sync[hidden]) { display: none; }
 #cloud-status, #cloud-error { overflow-wrap: anywhere; }
 [aria-labelledby="cloud-title"] summary { cursor: pointer; padding: 10px 0; font-size: 15px; font-weight: 500; }
@@ -1433,7 +1425,13 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .settings-value { max-width: 45%; text-align: right; }
 }
 #cloud-spaces > label { display: block; margin-top: 16px; }
-#cloud-members p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-#cloud-members, #cloud-share-hint { font-size: 14px; overflow-wrap: anywhere; }
+.people-list { list-style: none; padding: 0; margin: 8px 0; }
+.people-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0; border-top: 1px solid var(--border); }
+.people-list li > span { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+.people-list small { display: block; color: var(--muted); margin-top: 4px; }
+.people-list .button { min-height: 44px; margin: 0; }
+#cloud-share-hint, #cloud-profile-status { font-size: 14px; overflow-wrap: anywhere; }
+#cloud-person, #cloud-handle { margin: 0; font-size: 16px; }
+#cloud-people-note:empty { display: none; }
 #cloud-list { max-width: 100%; text-overflow: ellipsis; }
 #sync-status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }

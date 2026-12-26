@@ -146,10 +146,17 @@ const trackerCloud = (() => {
     if (!trackerMerge.equal(result.document, payload)) throw Error('Gesicherte Kopie weicht ab. Bitte den lokalen Stand exportieren.');
     return result;
   }
-  async function membership(target, person = null, allow_access = null) {
-    return checked(await client.rpc('tracker_membership', { actor: session.accountId, target, person, allow_access }));
+  async function people(operation, target = null, person = null, term = '') {
+    const result = await client.rpc('tracker_people', { actor: session.accountId, operation, target, person, term });
+    const error = result.error;
+    if (error?.code === 'PGRST202') throw Error('Für die Nutzersuche muss der Betreiber einmalig people.sql in Supabase ausführen.');
+    if (error?.code === '23505') throw Error('Dieser Nutzername ist bereits vergeben.');
+    if (error?.message === 'invitation_unavailable') throw Error('Diese Einladung ist nicht mehr offen. Bitte aktualisieren.');
+    if (error?.message === 'invalid_recipient') throw Error('Bitte die Konto-ID eines anderen Nutzers prüfen.');
+    if (error?.message === 'profile_changed') throw Error('Der Nutzername hat sich geändert. Bitte suche erneut.');
+    return checked(result);
   }
-  return { hosted, init, configure, login, signup, logout, spaces, get, membership,
+  return { hosted, init, configure, login, signup, logout, spaces, get, people,
     create: (doc, title, personal) => write(doc, null, 0, title, personal),
     put: (id, doc, etag) => write(doc, id, Number(JSON.parse(etag))),
     get session() { return session; }, get config() { return config; } };

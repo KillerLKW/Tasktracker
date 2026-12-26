@@ -38,7 +38,10 @@ In der Wochenansicht lassen sich Aufgaben am Punktgriff in eine andere Woche zie
 
 ### Gemeinsame Projekte
 
-Eigentümer erstellen ein zunächst leeres gemeinsames Projekt. Teilnehmende melden sich einmal an und geben ihre Konto-ID aus den Supabase-Einstellungen an den Eigentümer. Dieser öffnet Projektzugriff verwalten und erteilt Bearbeitungszugriff. Alle Mitglieder können den gesamten Inhalt dieses gemeinsamen Trackers sehen und bearbeiten; der private Tracker ist getrennt und nicht freigebbar. Eigentümer können den Zugriff widerrufen. Bereits auf einem anderen Gerät gespeicherte Kopien können technisch nicht zurückgerufen werden.
+1. Nach `setup.sql` einmal [people.sql](supabase/people.sql) im Supabase SQL Editor ausführen. Beim erneuten Ausführen von setup.sql anschließend auch people.sql wiederholen. Die bisherige direkte Freigabe wird durch Einladungen ersetzt. Bestehende Mitglieder behalten ihren Zugriff.
+2. Unter **Einstellungen → Mein Nutzername und meine Konto-ID** einen eindeutigen Namen speichern. Der Name ist für angemeldete Projekteigentümer suchbar. Leeres Speichern blendet ihn aus. Ohne Suchprofil ist eine Einladung per genauer Konto-ID möglich.
+3. Unter **Tracker auswählen** ein bestehendes eigenes gemeinsames Projekt wählen. **Personen einladen und Zugriff verwalten** öffnen, Nutzer suchen und **Einladen** wählen. Nur der Eigentümer kann Einladungen zurückziehen und Zugriffe entziehen.
+4. Eingeladene wählen unter **Projekteinladungen** die Aktion **Annehmen** oder **Ablehnen**. Bei Bedarf die Liste aktualisieren. Erst nach Annahme können sie alle Inhalte des Projekts sehen und bearbeiten. Der private Tracker ist getrennt. Bereits gespeicherte Kopien können nicht zurückgerufen werden.
 
 ### Speicherung und Sicherheit
 

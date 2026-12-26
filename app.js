@@ -2824,6 +2824,7 @@ function updateView() {
   document.querySelector("#week-view").hidden = activeView !== "week";
   document.querySelector("#time-view").hidden = activeView !== "time";
   document.querySelector("#settings-view").hidden = activeView !== "settings";
+  if (activeView === "settings" && previous !== activeView) refreshInbox();
   if (previous === "settings" && activeView !== "settings") {
     cloudElement('password').value = '';
     if (registering) registrationMode(false);
@@ -3996,6 +3997,7 @@ async function applyCloudRecord(record, working = record.document, expectedVersi
   link.cacheVersion = persisted.cacheVersion;
   if (cloudLink?.scope !== link.scope) {
     cloudElement('sharing').open = false;
+    delete cloudElement('sharing').dataset.project;
     cloudElement('members').replaceChildren();
     cloudElement('person').value = '';
     cloudElement('list').value = record.id;
@@ -4016,6 +4018,7 @@ async function leaveCloudTracker() {
   await taskStorage.saveCloudCache(cache, cloudLink.cacheVersion, true);
   cloudElement('sharing').open = false;
   cloudElement('members').replaceChildren();
+  delete cloudElement('sharing').dataset.project;
   cloudLink = null; cloudConflict = false; cloudMessage = '';
 }
 function canApplyCloud() {
@@ -4118,9 +4121,15 @@ function updateCloudUI() {
   cloudElement('sync').textContent = cloudConflict ? 'Konflikte klären' : 'Jetzt synchronisieren';
   cloudElement('first').hidden = !cloudSpaces || hasPrivate || !!cloudLink;
   cloudElement('self').value = account?.accountId || '';
-  const manages = !!cloudLink && !cloudLink.personal && cloudLink.owner === account?.accountId;
-  cloudElement('sharing').hidden = !manages;
-  cloudElement('share-hint').textContent = manages ? 'Freigaben gelten für alle Inhalte von „' + cloudLink.title + '“. Dein privater Tracker bleibt getrennt.' : '';
+  showProjectControls();
+  if (!account && cloudElement('inbox').dataset.account) {
+    ++inboxVersion;
+    delete cloudElement('inbox').dataset.account;
+    cloudElement('inbox').open = cloudElement('id-info').open = false;
+    cloudElement('handle').defaultValue = cloudElement('handle').value = '';
+    cloudElement('requests').replaceChildren();
+    for (const id of ['badge', 'profile-status', 'people-note']) cloudElement(id).textContent = '';
+  }
   for (const control of document.querySelectorAll('[aria-labelledby="cloud-title"] button, .cloud-form input, #cloud-list')) control.disabled = busy;
   cloudElement('open').disabled = busy || !cloudElement('list').value;
   cloudElement('status').textContent = !cloudReady ? 'Verbindung wird geprüft …' :
@@ -4140,6 +4149,8 @@ async function refreshCloudSpaces() {
   const preferred = cloudSpaces.find(space => space.id === current) || cloudSpaces.find(space => space.personal);
   if (preferred) select.value = preferred.id;
   if (!cloudSpaces.length) select.replaceChildren(new Option('Noch kein Tracker vorhanden', ''));
+  showProjectControls();
+  if (activeView === 'settings' || !cloudElement('inbox').dataset.account) refreshInbox();
 }
 async function openCloudSpace(fileId) {
   const remote = await trackerCloud.get(fileId);
@@ -4211,24 +4222,157 @@ async function createCloudSpace(personal, copy) {
   cloudElement('create-details').open = false;
   await refreshCloudSpaces();
 }
-async function updateCloudMembers(person = null, grant = null) {
-  const link = cloudLink;
-  if (!link || link.personal || link.owner !== trackerCloud.session?.accountId) return;
-  const members = await trackerCloud.membership(link.fileId, person, grant);
-  if (cloudLink !== link) return;
+function selectedProject() {
+  const account = trackerCloud.session?.accountId;
+  if (!account) return;
+  return cloudSpaces?.find(space => !space.personal && space.owner_id === account && space.id === cloudElement('list').value);
+}
+
+function showProjectControls() {
+  const project = selectedProject();
+  const sharing = cloudElement('sharing');
+  if (sharing.dataset.project !== (project?.id || '')) {
+    sharing.dataset.project = project?.id || '';
+    sharing.open = false;
+    cloudElement('person').value = '';
+    cloudElement('results').replaceChildren();
+    cloudElement('found').textContent = '';
+    cloudElement('members').replaceChildren();
+  }
+  sharing.hidden = !project;
+  cloudElement('share-hint').textContent = project
+    ? 'Nach der Annahme können Mitglieder alle Inhalte von „' + project.title + '“ sehen und bearbeiten.' : '';
+}
+
+function peopleButton(label, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button';
+  button.textContent = label;
+  button.addEventListener('click', () => cloudAction(action));
+  return button;
+}
+
+function peopleRow(title, note, ...buttons) {
+  const row = document.createElement('li');
+  const label = document.createElement('span');
+  label.textContent = title;
+  if (note) {
+    const detail = document.createElement('small');
+    detail.textContent = note;
+    label.append(detail);
+  }
+  row.append(label, ...buttons);
+  return row;
+}
+
+let inboxVersion = 0;
+async function loadInbox(operation = 'inbox', term = '') {
+  const account = trackerCloud.session;
+  if (!account) return;
+  cloudElement('inbox').dataset.account = account.accountId;
+  const version = ++inboxVersion;
+  const result = await trackerCloud.people(operation, null, null, term);
+  if (account !== trackerCloud.session || version !== inboxVersion) return;
+  cloudElement('people-note').textContent = '';
+  const input = cloudElement('handle');
+  if (operation === 'profile' || input.value === input.defaultValue) {
+    input.defaultValue = input.value = result.handle || '';
+  }
+  if (operation === 'profile') cloudElement('profile-status').textContent = result.handle
+    ? 'Du bist als ' + result.handle + ' sichtbar.' : 'Du bist aus der Suche ausgeblendet.';
+  const requests = cloudElement('requests');
+  requests.replaceChildren();
+  cloudElement('badge').textContent = result.requests.length ? '(' + result.requests.length + ')' : '';
+  if (!result.requests.length) requests.append(peopleRow('Keine offenen Einladungen.'));
+  for (const request of result.requests) {
+    async function respond(choice) {
+      if (account !== trackerCloud.session) return;
+      await trackerCloud.people(choice, request.id, request.sender);
+      if (account !== trackerCloud.session) return;
+      await loadInbox();
+      if (choice === 'accept') {
+        await refreshCloudSpaces();
+        if (account !== trackerCloud.session) return;
+        cloudElement('list').value = request.id;
+        updateCloudUI();
+        cloudElement('people-note').textContent = '„' + request.title + '“ ist ausgewählt. Wähle „Öffnen“, um zum Projekt zu wechseln.';
+      } else cloudElement('people-note').textContent = 'Einladung abgelehnt.';
+    }
+    requests.append(peopleRow(request.title, 'Von ' + (request.name || request.sender),
+      peopleButton('Annehmen', () => respond('accept')), peopleButton('Ablehnen', () => respond('decline'))));
+  }
+}
+
+function refreshInbox() {
+  if (!trackerCloud.session) return;
+  const account = trackerCloud.session;
+  loadInbox().catch(error => {
+    if (account === trackerCloud.session && activeView === 'settings') cloudElement('people-note').textContent = error.message;
+  });
+}
+
+async function projectPeople(operation, person = null, handle = '') {
+  const project = selectedProject();
+  if (!project || !cloudElement('sharing').open) return;
+  const members = await trackerCloud.people(operation, project.id, person, handle);
+  if (selectedProject()?.id !== project.id) return;
   const list = cloudElement('members');
   list.replaceChildren();
-  if (!members.length) list.textContent = 'Noch keine weiteren Mitglieder.';
-  for (const id of members) {
-    const row = document.createElement('p');
-    const remove = document.createElement('button');
-    remove.type = 'button'; remove.className = 'button'; remove.textContent = 'Zugriff entziehen';
-    remove.addEventListener('click', () => cloudAction(() => updateCloudMembers(id, false)));
-    row.append(id + ' ', remove);
-    list.append(row);
+  if (!members.length) list.append(peopleRow('Noch keine weiteren Mitglieder.'));
+  for (const member of members) {
+    const label = member.pending ? 'Einladung zurückziehen' : 'Zugriff entziehen';
+    const name = member.name || member.id;
+    list.append(peopleRow(name, member.pending ? 'Eingeladen' : 'Mitglied', peopleButton(label, async () => {
+      if (selectedProject()?.id === project.id && window.confirm(label + ' für ' + name + ' in „' + project.title + '“?')) {
+        await projectPeople(member.pending ? 'cancel' : 'remove', member.id);
+      }
+    })));
   }
-  if (grant === true && cloudElement('person').value.trim().toLowerCase() === person) cloudElement('person').value = '';
+  await searchPeople();
 }
+
+async function searchPeople() {
+  const project = selectedProject();
+  if (!project) return;
+  const term = cloudElement('person').value.trim();
+  const results = cloudElement('results');
+  const status = cloudElement('found');
+  results.replaceChildren();
+  status.textContent = 'Nutzer werden gesucht …';
+  const byId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(term);
+  const matches = byId ? [{ id: term.toLowerCase(), name: '' }] : await trackerCloud.people('search', project.id, null, term);
+  if (selectedProject()?.id !== project.id) return;
+  status.textContent = matches.length > 40 ? 'Die ersten 40 Treffer. Grenze die Suche weiter ein.' :
+    matches.length ? 'Einladbare Nutzer' : 'Keine Treffer. Nur sichtbare Nutzernamen werden gelistet. Du kannst auch eine genaue Konto-ID eingeben.';
+  for (const match of matches.slice(0, 40)) {
+    const name = match.name || match.id;
+    results.append(peopleRow(name, '', peopleButton('Einladen', async () => {
+      if (selectedProject()?.id !== project.id) return;
+      if (!window.confirm(name + ' zur Bearbeitung von „' + project.title + '“ einladen?')) return;
+      cloudElement('person').value = '';
+      await projectPeople('invite', match.id, match.name);
+    })));
+  }
+}
+
+cloudElement('list').addEventListener('change', showProjectControls);
+cloudElement('sharing').addEventListener('toggle', () => {
+  if (cloudElement('sharing').open) cloudAction(() => projectPeople('list'));
+});
+cloudElement('grant').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(searchPeople);
+});
+cloudElement('profile').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(() => loadInbox('profile', cloudElement('handle').value.trim()));
+});
+cloudElement('handle').addEventListener('input', () => { cloudElement('profile-status').textContent = ''; });
+cloudElement('reload').addEventListener('click', () => cloudAction(() => loadInbox()));
+cloudElement('inbox').addEventListener('toggle', () => {
+  if (cloudElement('inbox').open) refreshInbox();
+});
 cloudElement('config-form').addEventListener('submit', event => {
   event.preventDefault();
   cloudAction(async () => {
@@ -4287,18 +4431,6 @@ cloudElement('import').addEventListener('click', () => cloudAction(() => createC
 cloudElement('new-project').addEventListener('submit', event => {
   event.preventDefault();
   cloudAction(() => createCloudSpace(false, false));
-});
-cloudElement('sharing').addEventListener('toggle', () => {
-  if (cloudElement('sharing').open) cloudAction(() => updateCloudMembers());
-});
-cloudElement('grant').addEventListener('submit', event => {
-  event.preventDefault();
-  cloudAction(async () => {
-    const id = cloudElement('person').value.trim().toLowerCase();
-    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id) || id === trackerCloud.session.accountId)
-      throw Error('Bitte die gültige Konto-ID einer anderen Person eintragen.');
-    if (window.confirm('Gesamtes Projekt „' + cloudLink.title + '“ zur Bearbeitung für ' + id + ' freigeben?')) await updateCloudMembers(id, true);
-  });
 });
 cloudElement('sync').addEventListener('click', () => syncCloudTracker(true));
 cloudElement('disconnect').addEventListener('click', () => cloudAction(async () => {

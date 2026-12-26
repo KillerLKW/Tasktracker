@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=settings-1">
+    <link rel="stylesheet" href="styles.css?v=people-1">
     <script src="storage.js?v=resume-1" defer></script>
-    <script src="cloud.js?v=signup-1" defer></script>
-    <script src="app.js?v=signup-1" defer></script>
+    <script src="cloud.js?v=people-1" defer></script>
+    <script src="app.js?v=people-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -184,20 +184,36 @@
                 <button class="button" type="submit">Projekt anlegen</button>
               </form>
             </details>
-            <details id="cloud-id-info">
-              <summary>Meine Konto-ID</summary>
-              <p class="settings-hint">Gib diese ID der Person, die dich zu einem Projekt hinzufügen möchte.</p>
-              <input aria-label="Meine Konto-ID" id="cloud-self" readonly>
-            </details>
             <details id="cloud-sharing" hidden>
-              <summary>Projektzugriff verwalten</summary>
+              <summary>Personen einladen und Zugriff verwalten</summary>
               <p id="cloud-share-hint" class="settings-hint"></p>
-              <form class="cloud-form" id="cloud-grant">
-                <label>Konto-ID des Mitglieds<input id="cloud-person" required autocomplete="off" spellcheck="false" maxlength="36"></label>
-                <button class="button" type="submit">Bearbeitung erlauben</button>
+              <form class="cloud-form" id="cloud-grant" role="search">
+                <label>Nutzer suchen<input type="search" id="cloud-person" placeholder="Nutzername oder genaue Konto-ID" autocomplete="off" spellcheck="false" maxlength="36"></label>
+                <button class="button" type="submit">Suchen</button>
               </form>
-              <div id="cloud-members"></div>
+              <p id="cloud-found" class="settings-hint" role="status"></p>
+              <ul id="cloud-results" class="people-list"></ul>
+              <h3>Mitglieder und offene Einladungen</h3>
+              <ul id="cloud-members" class="people-list"></ul>
             </details>
+            <details id="cloud-inbox">
+              <summary>Projekteinladungen <span id="cloud-badge"></span></summary>
+              <p class="settings-hint">Mit der Annahme kannst du das ganze Projekt sehen und bearbeiten.</p>
+              <ul id="cloud-requests" class="people-list"></ul>
+              <button type="button" class="button" id="cloud-reload">Einladungen aktualisieren</button>
+            </details>
+            <details id="cloud-id-info">
+              <summary>Mein Nutzername und meine Konto-ID</summary>
+              <p class="settings-hint">Mit einem Nutzernamen erscheinst du in der Suche anderer angemeldeter Projekteigentümer. Lass das Feld leer und speichere, um dich auszublenden. Deine E-Mail-Adresse bleibt privat.</p>
+              <form class="cloud-form" id="cloud-profile">
+                <label>Nutzername<input id="cloud-handle" minlength="3" maxlength="32" pattern="[A-Za-z0-9ÄÖÜäöüß_.\-]{3,32}" autocomplete="off" spellcheck="false" aria-describedby="cloud-format"></label>
+                <small class="settings-hint" id="cloud-format">3 bis 32 Zeichen, Buchstaben, Ziffern, Punkt, Unterstrich oder Bindestrich.</small>
+                <button class="button" type="submit">Nutzername speichern</button>
+                <span id="cloud-profile-status" role="status"></span>
+              </form>
+              <label>Meine Konto-ID<input id="cloud-self" readonly></label>
+            </details>
+            <p id="cloud-people-note" class="settings-hint" role="status"></p>
           </div>
           <button class="button" id="cloud-disconnect" type="button" hidden>Abmelden</button>
           <p class="form-error" id="cloud-error" role="alert" hidden></p>
