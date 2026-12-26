@@ -1513,3 +1513,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .header-actions:has(.scope-switch:not([hidden])) .has-warning #sync-status-text { white-space: normal; overflow-wrap: anywhere; }
   .header-inner:has(.scope-switch:not([hidden])) .timer-mini:not([hidden]) { order: 4; flex: 1 1 100%; max-width: 100%; }
 }
+
+/* Safari measures the longest option even with an explicit select width. */
+.scope-switch { overflow: hidden; border-radius: 12px; }
+#task-scope:focus-visible { outline-offset: -2px; }
