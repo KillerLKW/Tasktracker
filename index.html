@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=email-login-1">
+    <link rel="stylesheet" href="styles.css?v=invite-list-1">
     <script src="storage.js?v=supabase-4" defer></script>
-    <script src="cloud.js?v=invite-2" defer></script>
-    <script src="app.js?v=invite-1" defer></script>
+    <script src="cloud.js?v=invite-list-1" defer></script>
+    <script src="app.js?v=invite-list-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -176,13 +176,16 @@
             <p class="settings-hint">Jeder Code gilt einmal für sieben Tage. Gib ihn nur an eine Person weiter. Die E-Mail-Adresse wird nicht bestätigt.</p>
             <div class="file-actions">
               <button type="button" class="button button-primary" id="cloud-generate">Code erstellen</button>
-              <button type="button" class="button" id="cloud-revoke">Alle offenen Codes widerrufen</button>
+              <button type="button" class="button" id="cloud-reload-codes">Aktualisieren</button>
             </div>
             <div id="cloud-issued" class="cloud-form" hidden>
               <label>Einmalcode<input id="cloud-token" readonly autocomplete="off"></label>
               <button class="button" id="cloud-copy" type="button">Code kopieren</button>
             </div>
             <p class="settings-hint" id="cloud-notice" role="status"></p>
+            <h3>Gültige Codes</h3>
+            <ul id="cloud-active-codes" aria-live="polite"></ul>
+            <button type="button" class="button" id="cloud-revoke">Alle offenen Codes widerrufen</button>
           </details>
           <details id="cloud-setup">
             <summary>Projekt verbinden</summary>

@@ -2815,9 +2815,7 @@ function updateView() {
   if (previous === "settings" && activeView !== "settings") {
     cloudElement('password').value = '';
     cloudElement('code').value = '';
-    cloudElement('token').value = '';
-    cloudElement('issued').hidden = true;
-    cloudElement('notice').textContent = '';
+    resetInvitations();
   }
   document.querySelector("#new-task").hidden = ["time", "settings", "trash"].includes(activeView);
   const title = activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
@@ -4109,9 +4107,7 @@ function updateCloudUI() {
   if (!account || cloudElement('invites').dataset.owner !== account.accountId) {
     cloudElement('invites').hidden = true;
     cloudElement('invites').open = false;
-    cloudElement('token').value = '';
-    cloudElement('issued').hidden = true;
-    cloudElement('notice').textContent = '';
+    resetInvitations();
   }
   cloudElement('spaces').hidden = !account;
   cloudElement('sync').hidden = !cloudLink;
@@ -4253,14 +4249,95 @@ function registrationMode(enabled) {
   cloudElement('error').hidden = true;
 }
 cloudElement('mode').addEventListener('click', () => registrationMode(cloudElement('code-label').hidden));
-cloudElement('generate').addEventListener('click', () => cloudAction(async () => {
+let invitationRequest = 0;
+let invitationTimer;
+function clearInvitationCode() {
+  cloudElement('token').value = '';
+  cloudElement('issued').hidden = true;
+  delete cloudElement('issued').dataset.invite;
+}
+function resetInvitations() {
+  invitationRequest++;
+  clearTimeout(invitationTimer);
+  clearInvitationCode();
+  cloudElement('notice').textContent = '';
+  cloudElement('active-codes').replaceChildren();
+  cloudElement('invites').open = false;
+}
+const invitationDate = new Intl.DateTimeFormat('de-DE', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'
+});
+function renderInvitations(active, serverTime) {
+  const list = cloudElement('active-codes');
+  list.replaceChildren();
+  clearTimeout(invitationTimer);
+  if (!active.some(item => item.id === cloudElement('issued').dataset.invite)) clearInvitationCode();
+  if (!active.length) {
+    list.textContent = 'Keine gültigen Einladungscodes.';
+    return;
+  }
+  for (const item of active) {
+    const row = document.createElement('li');
+    const info = document.createElement('div');
+    const label = document.createElement('strong');
+    label.textContent = item.hint || 'Altcode · ' + item.id.slice(0, 8);
+    const expiry = document.createElement('time');
+    expiry.dateTime = item.expires;
+    expiry.textContent = 'Gültig bis ' + invitationDate.format(new Date(item.expires)) + ' Uhr';
+    info.append(label, expiry);
+    const revoke = document.createElement('button');
+    revoke.className = 'button';
+    revoke.type = 'button';
+    revoke.textContent = 'Widerrufen';
+    revoke.setAttribute('aria-label', 'Code ' + label.textContent + ' widerrufen');
+    revoke.addEventListener('click', () => {
+      if (confirm('Einladungscode „' + label.textContent + '“ widerrufen? Alle anderen Codes bleiben gültig.')) {
+        cloudAction(() => manageInvitations('revoke_one', item.id));
+      }
+    });
+    row.append(info, revoke);
+    list.append(row);
+  }
+  const remaining = Date.parse(active[0].expires) - Date.parse(serverTime);
+  invitationTimer = setTimeout(refreshInvitations, Math.max(1000, remaining + 100));
+}
+async function manageInvitations(action, target = null) {
   const account = trackerCloud.session;
-  const code = await trackerCloud.invite('create');
-  if (account !== trackerCloud.session) return;
-  cloudElement('token').value = code;
-  cloudElement('issued').hidden = false;
-  cloudElement('notice').textContent = 'Jetzt kopieren. Der Code wird nur einmal angezeigt.';
-}));
+  if (!account || !cloudElement('invites').open || cloudElement('invites').hidden) return;
+  const request = ++invitationRequest;
+  let result;
+  try {
+    result = await trackerCloud.invitations(action, target);
+  } catch (error) {
+    if (request === invitationRequest) cloudElement('active-codes').textContent = 'Liste konnte nicht geladen werden. Bitte erneut aktualisieren.';
+    throw error;
+  }
+  if (account !== trackerCloud.session || request !== invitationRequest || !cloudElement('invites').open) return;
+  if (result.code) {
+    cloudElement('token').value = result.code;
+    cloudElement('issued').dataset.invite = result.issued;
+    cloudElement('issued').hidden = false;
+    cloudElement('notice').textContent = 'Jetzt kopieren. Der Code wird nur einmal vollständig angezeigt.';
+  }
+  if (action === 'revoke_one') {
+    cloudElement('notice').textContent = result.removed ? 'Code widerrufen.' : 'Dieser Code ist bereits ungültig.';
+  }
+  renderInvitations(result.active, result.server_time);
+}
+function refreshInvitations() {
+  if (cloudBusy) {
+    clearTimeout(invitationTimer);
+    invitationTimer = setTimeout(refreshInvitations, 1000);
+    return;
+  }
+  manageInvitations('list').catch(() => {});
+}
+cloudElement('invites').addEventListener('toggle', () => {
+  if (cloudElement('invites').open) refreshInvitations();
+  else resetInvitations();
+});
+cloudElement('reload-codes').addEventListener('click', refreshInvitations);
+cloudElement('generate').addEventListener('click', () => cloudAction(() => manageInvitations('create')));
 cloudElement('copy').addEventListener('click', async () => {
   const token = cloudElement('token');
   token.select();
@@ -4273,9 +4350,9 @@ cloudElement('revoke').addEventListener('click', () => {
   if (!confirm('Alle noch offenen Einladungscodes ungültig machen?')) return;
   cloudAction(async () => {
     await trackerCloud.invite('revoke');
-    cloudElement('token').value = '';
-    cloudElement('issued').hidden = true;
+    clearInvitationCode();
     cloudElement('notice').textContent = 'Alle offenen Codes wurden widerrufen.';
+    await manageInvitations('list');
   });
 });
 cloudElement('login-form').addEventListener('submit', event => {

@@ -96,4 +96,36 @@ create or replace trigger tracker_strip_user_invite before update of raw_user_me
 for each row when (new.raw_user_meta_data ? 'tracker_invite') execute function tracker_private.strip_invite();
 create or replace trigger tracker_strip_identity_invite before insert or update of identity_data on auth.identities
 for each row when (new.identity_data ? 'tracker_invite') execute function tracker_private.strip_invite();
+alter table tracker_private.invites add column if not exists invite_id uuid not null default gen_random_uuid();
+alter table tracker_private.invites add column if not exists hint text;
+create unique index if not exists tracker_invite_id on tracker_private.invites(invite_id);
+
+create or replace function public.tracker_invitations(action text, target uuid default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  code text;
+  issued uuid;
+  removed boolean := false;
+  active jsonb;
+begin
+  if not exists (select from tracker_private.admins where account = auth.uid()) then
+    raise exception 'admin_required' using errcode='42501';
+  end if;
+  if action = 'create' then
+    code := public.tracker_invite('create');
+    update tracker_private.invites set hint = left(code,4) || '…' || right(code,4)
+      where digest = sha256(convert_to(code,'UTF8')) returning invite_id into strict issued;
+  elsif action = 'revoke_one' and target is not null then
+    delete from tracker_private.invites where invite_id=target and expires > clock_timestamp();
+    removed := found;
+  elsif action <> 'list' or action is null then
+    raise exception 'unknown_operation';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id',invite_id,'hint',hint,'expires',expires)
+    order by expires,invite_id),'[]'::jsonb) into active
+    from tracker_private.invites where expires > clock_timestamp();
+  return jsonb_build_object('active',active,'issued',issued,'code',code,'removed',removed,'server_time',clock_timestamp());
+end $$;
+revoke all on function public.tracker_invitations(text,uuid) from public, anon;
+grant execute on function public.tracker_invitations(text,uuid) to authenticated;
 commit;

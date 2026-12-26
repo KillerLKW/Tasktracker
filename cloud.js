@@ -110,6 +110,9 @@ const trackerCloud = (() => {
   async function invite(operation) {
     return checked(await client.rpc('tracker_invite', { operation }));
   }
+  async function invitations(action, target = null) {
+    return checked(await client.rpc('tracker_invitations', { action, target }));
+  }
   async function logout() {
     const previous = session;
     session = null;
@@ -159,7 +162,7 @@ const trackerCloud = (() => {
   async function membership(target, person = null, allow_access = null) {
     return checked(await client.rpc('tracker_membership', { actor: session.accountId, target, person, allow_access }));
   }
-  return { hosted, init, configure, login, signup, invite, logout, spaces, get, membership,
+  return { hosted, init, configure, login, signup, invite, invitations, logout, spaces, get, membership,
     create: (doc, title, personal) => write(doc, null, 0, title, personal),
     put: (id, doc, etag) => write(doc, id, Number(JSON.parse(etag))),
     get session() { return session; }, get config() { return config; } };

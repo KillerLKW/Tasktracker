@@ -533,6 +533,13 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #cloud-login-form input { margin: 0; font-size: 16px; }
 #cloud-login-form { margin-bottom: 18px; }
 #cloud-login-form button { min-height: 44px; }
+#cloud-active-codes { list-style: none; padding: 0; margin: 0 0 16px; max-width: 600px; }
+#cloud-active-codes li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 0; border-top: 1px solid var(--control-border); }
+#cloud-active-codes li div { flex: 1 1 210px; min-width: 0; }
+#cloud-active-codes strong { font-family: monospace; font-size: 16px; }
+#cloud-active-codes time { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+#cloud-active-codes button { min-height: 44px; }
+#cloud-revoke { white-space: normal; max-width: 100%; }
 #cloud-setup + .file-actions:has(> #cloud-disconnect[hidden]) { display: none; }
 #cloud-status, #cloud-error { overflow-wrap: anywhere; }
 [aria-labelledby="cloud-title"] summary, #pi-legacy summary { cursor: pointer; min-height: 32px; }
