@@ -246,7 +246,7 @@ function createWeekView(app, views) {
 
   function renderWeekTasks(now = new Date()) {
     const filters = views.home.getFilters();
-    const knownProjects = [...app.projectLabels()].map(([id, name]) => ({ id, name }));
+    const knownProjects = [...(app.taskScope.active() ? app.taskScope.labels : app.projectLabels())].map(([id, name]) => ({ id, name }));
     const { start, count, weeks } = weekPeriod();
     const allColumns = groupWeekTasks(app.tasks, start, count, knownProjects, now);
     const weekTasks = allColumns.flatMap(column => column.tasks);
@@ -965,6 +965,7 @@ function createTaskEditor(app, views) {
     taskTitle.setCustomValidity("");
     taskError.hidden = true;
     document.querySelector("#task-storage-note").textContent = app.editingStorageMessage();
+    app.taskScope.prepareNewTask();
     taskDialog.showModal();
     beginEditor("task");
   }
@@ -982,8 +983,10 @@ function createTaskEditor(app, views) {
     taskError.hidden = true;
     try {
       const projectChoice = taskProject.value;
+      const destination = app.taskScope.targetSpace(document.getElementById('task-destination').value);
+      const projectNames = destination ? trackerFiles.projectLabels(destination.doc) : app.projectLabels();
       const projectName = projectChoice === "new" ? taskNewProject.value.trim() : projectChoice.startsWith("id:")
-        ? app.projectLabels().get(projectChoice.slice(3)) || "" : projectChoice.startsWith("name:") ? projectChoice.slice(5) : projectChoice;
+        ? projectNames.get(projectChoice.slice(3)) || "" : projectChoice.startsWith("name:") ? projectChoice.slice(5) : projectChoice;
       const task = {
         id: crypto.randomUUID(), title: taskTitle.value.trim(), dueDate: taskDue.value,
         plannedDate: taskPlanned.value, estimate: Number(document.querySelector("#task-estimate").value),
@@ -1076,9 +1079,11 @@ function createTaskEditor(app, views) {
     document.querySelector("#options-status").value = optionsExpected.completed ? "done" : "open";
     if (app.hasDocument) optionsExpected.projectId = task.projectId || "";
     else optionsExpected.project = task.project || "";
-    const projects = views.home.projectMenuEntries().filter(([key]) => key !== "name:");
-    if (app.sharedProjectId) {
-      optionsProject.replaceChildren(new Option(app.projectLabels().get(app.sharedProjectId), "id:" + app.sharedProjectId));
+    const projects = app.taskScope.projectOptions(id).filter(([key]) => key !== "name:");
+    const remote = app.taskScope.remote(id);
+    const shared = remote ? remote.space.doc.sharedProjectId : app.sharedProjectId;
+    if (shared) {
+      optionsProject.replaceChildren(new Option(projects.find(([key]) => key === 'id:' + shared)?.[1] || task.project, "id:" + shared));
     } else {
       optionsProject.replaceChildren(new Option("Ohne Projekt", ""),
         ...projects.map(([key, name]) => new Option(name, key)), new Option("Neues Projekt …", "new"));
@@ -1102,7 +1107,8 @@ function createTaskEditor(app, views) {
     document.querySelector("#options-due").value = optionsExpected.dueDate;
     document.querySelector("#options-notes").value = optionsExpected.description;
     document.querySelector("#options-error").hidden = true;
-    document.querySelector("#options-storage-note").textContent = app.editingStorageMessage();
+    document.querySelector("#options-storage-note").textContent = app.taskScope.active()
+      ? 'Tracker: ' + app.taskScope.titleFor(id) + (remote ? " · Online speichern" : " · " + app.editingStorageMessage()) : app.editingStorageMessage();
     document.querySelector("#options-timer").textContent = optionsCompleted ? "Speichern & Zeiten ansehen" : "Speichern & Zeit erfassen";
     renderOptionsChecklist();
     fitTaskEditorViewport();
@@ -1473,7 +1479,7 @@ function createHomeView(app, views) {
   function projectMenuEntries() {
     const order = projectSortOrder();
     const projects = new Map([...app.projectLabels()].map(([id, name]) => [`id:${id}`, name]));
-    for (const task of app.tasks) {
+    for (const task of app.localTasks) {
       const key = projectKey(task);
       if (!projects.has(key)) projects.set(key, (task.project || "").trim() || "Ohne Projekt");
     }
@@ -1494,6 +1500,7 @@ function createHomeView(app, views) {
     const focused = menu.contains(document.activeElement) ? document.activeElement.getAttribute('aria-controls') : null;
 
     function select(key) {
+      app.taskScope.chooseOne();
       selectedProjectKey = projectMenuEntries().some(([id]) => id === key) ? key : "";
       if (["today", "time", "settings", "trash"].includes(app.view)) location.hash = "#aufgaben";
       app.refreshTasks();
@@ -1648,7 +1655,7 @@ function createHomeView(app, views) {
   function updateProjectSelection() {
     let selectedName = "";
     document.querySelectorAll(".project-menu-button").forEach(button => {
-      const selected = button.dataset.projectKey === selectedProjectKey;
+      const selected = !app.taskScope.active() && button.dataset.projectKey === selectedProjectKey;
       button.setAttribute("aria-pressed", String(selected));
       if (selected) selectedName = button.dataset.fullLabel;
     });
@@ -2417,7 +2424,8 @@ function createTodayView(app, views) {
       } catch { /* Optional display preference. */ }
     }
     const selected = project.value;
-    project.replaceChildren(new Option("Alle Projekte", ""), ...views.home.projectMenuEntries().map(([id, name]) => new Option(name, id)));
+    const entries = app.taskScope.active() ? [...app.taskScope.labels].map(([key,title]) => ['id:' + key,title]) : views.home.projectMenuEntries();
+    project.replaceChildren(new Option("Alle Projekte", ""), ...entries.map(([id, name]) => new Option(name, id)));
     if ([...project.options].some(option => option.value === selected)) project.value = selected;
     const search = query.value.trim().toLocaleLowerCase("de");
     const filtering = !!(search || project.value || kind.value);
@@ -2686,19 +2694,333 @@ function documentRevision() {
   return documentRevisions.get(fileDocument);
 }
 
+function displayTaskRecord(id) {
+  const other = taskScope.remote(id);
+  return other ? other.space.doc.tasks.find(t => t.id === other.rawId) : readTask(id);
+}
 function readTask(id) {
   return (fileDocument ? fileDocument.tasks : tasks).find(task => task.id === id);
 }
 
+// Cross-tracker view: presentation keys never enter a tracker document or export.
+// The active tracker keeps its normal offline and merge path. Other trackers use
+// their own revision-checked writes, without replacing the open working copy.
+function createTaskScope() {
+  const selector = document.getElementById('task-scope');
+  const notice = document.getElementById('scope-notice');
+  const target = document.getElementById('task-destination');
+  const records = new Map();
+  const allToggle = document.getElementById('scope-all');
+  allToggle.addEventListener('click', () => { toggle(true); closeMobileMenu(); });
+  let context = '', enabled = false, generation = 0, pending = false;
+  let previousTasks, projected = [], labels = new Map(), origins = new Map(), signature = '';
+  let nextPoll = 0, loaded = false, issues = 0;
+  let accountKey = '';
+  const sessionKey = () => trackerCloud.session && cloudLink && cloudLink.accountId === trackerCloud.session.accountId &&
+    trackerCloud.config?.clientId === cloudLink.clientId ? JSON.stringify([cloudLink.clientId,cloudLink.accountId]) : '';
+  const active = () => enabled && !!accountKey && accountKey === sessionKey();
+  function preference(value) {
+    try { localStorage.setItem('tracker-scope-v1:' + accountKey, value ? 'all' : 'single'); } catch {}
+  }
+  function invalidate() { previousTasks = null; }
+  function reset() {
+    generation++; pending = loaded = false; nextPoll = issues = 0;
+    records.clear(); origins.clear(); projected = []; labels.clear(); signature = ''; invalidate();
+    notice.hidden = true;
+  }
+  function controls() {
+    const key = sessionKey();
+    if (key !== accountKey) {
+      reset();
+      accountKey = key;
+      enabled = !!key;
+      try { if (key) enabled = localStorage.getItem('tracker-scope-v1:' + key) !== 'single'; } catch {}
+    }
+    const spaces = key ? cloudSpaces || [] : [];
+    const available = spaces.length > 1 && spaces.some(space => space.id === cloudLink.fileId);
+    if (!available && enabled && cloudSpaces) { enabled = false; reset(); }
+    const id = key ? cloudLink.fileId : '';
+    if (context !== id) {
+      // A late response from the previous space must never become a write target.
+      reset(); context = id;
+    }
+    selector.parentElement.hidden = !available;
+    allToggle.hidden = !available;
+    allToggle.setAttribute('aria-pressed',String(active()));
+    allToggle.disabled = !canChangeFile() || trackerDraftPending();
+    const options = JSON.stringify(spaces.map(space => [space.id,space.title,space.owner_id,space.personal]));
+    if (signature !== options) {
+      signature = options;
+      selector.replaceChildren(new Option('Alle Tracker','*'), ...spaces.map(space => new Option(
+        uniqueLabel(space) + (space.personal ? ' · Privat' : space.owner_id === trackerCloud.session.accountId ? ' · Eigen' : ' · Freigegeben'), space.id)));
+      invalidate(); nextPoll = 0;
+    }
+    selector.value = active() ? '*' : id;
+    selector.title = active() ? 'Alle Tracker · Neue Aufgaben standardmäßig in „' + cloudLink.title + '“' : (cloudLink?.title || 'Tracker auswählen');
+    selector.disabled = fileBusy || savingTask || cloudBusy || !!pendingFileDraft;
+    document.body.classList.toggle('all-trackers', active());
+
+    if (active() && !pending && !loaded && tasksLoaded && Date.now() >= nextPoll) queueMicrotask(refresh);
+    if (active()) status();
+    if (!active()) notice.hidden = true;
+    document.getElementById('scope-retry').hidden = !active() || !issues;
+  }
+  function toggle(value, switched = false) {
+    if (!sessionKey() || (!switched && (!canChangeFile() || trackerDraftPending() || views.editor.isOpen()))) return;
+    if (value && !cloudSpaces?.some(s => s.id !== cloudLink.fileId)) return;
+    enabled = value; preference(enabled); reset();
+    views.home.clearProjectFilter();
+    document.getElementById('day-project').value = '';
+    controls(); updateProjectOptions(); refreshHomeTasks(); updateFileStatus();
+  }
+  function chooseOne(switched = false) { if (active()) toggle(false,switched); }
+  selector.addEventListener('change', async () => {
+    const id = selector.value;
+    controls();
+    if (id === '*') return toggle(true);
+    if (id === cloudLink?.fileId) return chooseOne();
+    const group = trackerGroups().find(space => space.id === id);
+    if (group) await switchSidebarTracker(group,'', () => { chooseOne(); views.home.clearProjectFilter(); refreshHomeTasks(); });
+  });
+  function status() {
+    notice.hidden = !active() || (!issues && loaded);
+    document.getElementById('scope-retry').hidden = !issues;
+    notice.textContent = issues ? 'Unvollständige Ansicht · ' + issues + ' Tracker nicht verfügbar. ' :
+      'Aufgaben aus allen Trackern werden geladen …';
+  }
+
+  async function refresh() {
+    if (!active() || pending || !canChangeFile() || cloudBusy || views.editor.isOpen() || document.hidden ||
+        views.home.checklistRefreshDelay() || views.week.isDragging() || views.today.isDragging()) return;
+    const token = generation, actor = trackerCloud.session, opened = cloudLink.fileId;
+    const valid = () => token === generation && actor === trackerCloud.session && active() && cloudLink.fileId === opened;
+    pending = true;
+    nextPoll = Date.now() + 15000;
+    let changed = false;
+    try {
+      const spaces = loaded ? await trackerCloud.spaces() : cloudSpaces;
+      if (!valid()) return;
+      if (!spaces.some(space => space.id === opened)) {
+        records.clear(); invalidate(); cloudNextSync = 0; issues = 1; loaded = true;
+        installCloudSpaces(spaces); controls(); refreshHomeTasks(); return;
+      }
+      const next = new Map();
+      let missing = 0;
+      const queue = spaces.filter(space => space.id !== opened);
+      async function loadSpace() {
+        while (queue.length && valid()) {
+          const space = queue.shift();
+          const cached = records.get(space.id);
+          try {
+            if (cached && cached.etag === '"' + space.revision + '"') {
+              next.set(space.id,cached);
+              continue;
+            }
+            const result = await trackerCloud.get(space.id);
+            if (!valid()) return;
+            if (result.id !== space.id) throw Error('Tracker-Zuordnung hat sich geändert.');
+            next.set(space.id, { ...result, tasks: trackerFiles.toTasks(result.document) });
+          } catch { missing++; }
+        }
+      }
+      await Promise.all([loadSpace(),loadSpace(),loadSpace()]);
+      if (!valid()) return;
+      if (!canChangeFile() || views.editor.isOpen() || views.home.isProjectDragging() || views.week.isDragging() || views.today.isDragging() ||
+          views.home.checklistRefreshDelay()) { nextPoll = Date.now() + 1000; return; }
+      const listChanged = !trackerMerge.equal(spaces, cloudSpaces);
+      changed = !loaded || listChanged || records.size !== next.size || [...next].some(([id,item]) => records.get(id) !== item);
+      records.clear();
+      for (const [id,item] of next) records.set(id,item);
+      if (listChanged) installCloudSpaces(spaces);
+      issues = missing; loaded = true;
+    } catch {
+      if (!valid()) return;
+      records.clear(); changed = true; loaded = true; issues = Math.max(1,(cloudSpaces?.length || 1)-1);
+    } finally {
+      if (token === generation) {
+        pending = false;
+        if (changed) {
+          invalidate(); controls(); updateProjectOptions(); refreshHomeTasks(); updateFileStatus();
+        }
+        status();
+      }
+    }
+  }
+  function poll() {
+    if (active() && !document.hidden && Date.now() >= nextPoll) refresh();
+  }
+  function retry() { nextPoll = 0; poll(); }
+  setInterval(poll, 1500);
+  window.addEventListener('online',retry);
+  document.addEventListener('visibilitychange',retry);
+  document.getElementById('scope-retry').addEventListener('click',retry);
+  window.addEventListener('pageshow', event => { if (event.persisted) retry(); });
+  function uniqueLabel(space) {
+    return space.title + (cloudSpaces.filter(s => s.title === space.title).length > 1 ? ' · ' + space.id.slice(-6) : '');
+  }
+  function sources() {
+    if (!active()) return [];
+    return (cloudSpaces || []).flatMap(space => {
+      const current = space.id === cloudLink.fileId;
+      const cached = records.get(space.id);
+      if (!current && !cached) return [];
+      const doc = current ? fileDocument : cached.document;
+      return [{ id: space.id, owner: space.owner_id, title: space.title, current, doc, etag: current ? cloudLink.etag : cached.etag,
+        tasks: current ? tasks : cached.tasks }];
+    });
+  }
+  function projectTasks() {
+    if (!active()) return tasks;
+    if (previousTasks === tasks) return projected;
+    const spaces = sources();
+    const skip = new Set();
+    // A linked project's own workspace mirrors the owner's original project.
+    // Never collapse coincident IDs from unrelated trackers or different owners.
+    for (const child of spaces) {
+      const key = child.doc.sharedProjectId;
+      if (!key) continue;
+      const parents = spaces.filter(parent => parent.owner === child.owner && !parent.doc.sharedProjectId &&
+        parent.doc.projects.some(p => p.id === key));
+      if (parents.length !== 1) continue;
+      const root = parents[0], preferred = child.current ? child : root, other = child.current ? root : child;
+      const ids = new Set(preferred.tasks.filter(t => t.projectId === key).map(t => t.id));
+      for (const t of other.tasks) if (t.projectId === key && ids.has(t.id)) skip.add(t);
+    }
+    const items = [], byId = new Map(), byProject = new Map();
+    const reserved = new Set(tasks.map(task => task.id));
+    for (const space of spaces) {
+      const name = uniqueLabel(space);
+      space.label = name;
+      for (const task of space.tasks) {
+        if (skip.has(task)) continue;
+        let id = task.id;
+        if (!space.current) {
+          id = 'tt:' + JSON.stringify([space.id,task.id]);
+          while (reserved.has(id)) id = ':' + id;
+          reserved.add(id);
+        }
+        const projectId = space.current && task.projectId ? task.projectId : JSON.stringify([space.id, task.projectId || '',task.project || '']);
+        const project = name + ' · ' + (task.project || 'Ohne Projekt');
+        byProject.set(projectId,project);
+        byId.set(id,{ space, rawId: task.id, task });
+        items.push({ ...task, id, projectId, project });
+      }
+      if (!space.current && space.doc.freeTimeTracking?.startedAt != null) {
+        let id = 'free:' + space.id;
+        while (reserved.has(id)) id = ':' + id;
+        reserved.add(id);
+        byId.set(id,{ space, rawId: '', task: { id, title: 'Ohne Aufgabe · ' + name, project: name, timeTracking: space.doc.freeTimeTracking } });
+      }
+    }
+    previousTasks = tasks; projected = items; labels = byProject; origins = byId;
+    return items;
+  }
+  function source(id) {
+    if (!active() || !id) return;
+    projectTasks();
+    return origins.get(id);
+  }
+  function remote(id) {
+    const ref = source(id);
+    return ref && !ref.space.current ? ref : null;
+  }
+  function targetSpace(id) {
+    if (!id || id === cloudLink?.fileId) return null;
+    const space = sources().find(space => space.id === id);
+    if (!space) throw Error('Dieser Tracker steht nicht mehr zur Verfügung.');
+    return space;
+  }
+  function projectOptions(id) {
+    const foreign = remote(id);
+    if (!foreign) return views.home.projectMenuEntries();
+    return [...trackerFiles.projectLabels(foreign.space.doc)].map(([key,title]) => ['id:' + key,title]);
+  }
+  function titleFor(id) {
+    return source(id)?.space.label || cloudLink?.title || '';
+  }
+  function timerTasks() {
+    const list = projectTasks().filter(t => !t.deletedAt);
+    if (active()) for (const entry of origins.values()) if (entry.rawId === '') list.push(entry.task);
+    return list;
+  }
+  function fillProjects() {
+    const destination = targetSpace(target.value);
+    const doc = destination?.doc || fileDocument;
+    const choices = [...trackerFiles.projectLabels(doc)].map(([key,label]) => new Option(label,'id:' + key));
+    const input = document.getElementById('task-project');
+    if (!doc.sharedProjectId) choices.unshift(new Option('Ohne Projekt',''));
+    if (!doc.sharedProjectId) choices.push(new Option('Neues Projekt …','new'));
+    input.replaceChildren(...choices);
+    input.value = doc.sharedProjectId ? 'id:' + doc.sharedProjectId : '';
+    input.dispatchEvent(new Event('change'));
+    document.getElementById('task-storage-note').textContent = 'Wird in „' + target.selectedOptions[0].textContent + '“ gespeichert.';
+  }
+  function prepareNewTask() {
+    target.parentElement.hidden = !active();
+    target.replaceChildren();
+    if (!active()) {
+      if (fileDocument) views.editor.updateProjectOptions(views.home.projectMenuEntries());
+      return;
+    }
+    projectTasks();
+    const list = sources();
+    const chosen = activeView === 'today' ? document.getElementById('day-project').value : '';
+    const preferred = projected.find(t => !t.deletedAt && 'id:' + t.projectId === chosen);
+    target.replaceChildren(...list.map(space => new Option(uniqueLabel(space),space.id)));
+    target.value = source(preferred?.id)?.space.id || cloudLink.fileId;
+    fillProjects();
+    if (preferred) {
+      const id = source(preferred.id)?.task.projectId;
+      if (id) document.getElementById('task-project').value = 'id:' + id;
+    }
+  }
+  target.addEventListener('change', fillProjects);
+
+  async function save(space, next) {
+    if (!active() || space.id === cloudLink.fileId || records.get(space.id)?.document !== space.doc) {
+      throw Error('Der Tracker hat sich geändert. Bitte die Ansicht aktualisieren.');
+    }
+    if (!navigator.onLine) throw Error('Offline. Bitte stelle die Verbindung wieder her oder öffne den Tracker einzeln.');
+    const actor = trackerCloud.session;
+    const existing = await taskStorage.loadCloudCache(cloudScope(space.id));
+    if (existing?.working && !trackerMerge.equal(existing.working,existing.base)) {
+      throw Error('„' + space.title + '“ hat lokale Änderungen. Bitte diesen Tracker zuerst synchronisieren.');
+    }
+    if (!active() || actor !== trackerCloud.session || records.get(space.id)?.document !== space.doc) throw Error('Bitte neu laden.');
+    trackerMerge.validate(next);
+    const nextTasks = trackerFiles.toTasks(next);
+    let response;
+    try {
+      response = await trackerCloud.put(space.id,next,space.etag);
+    } catch (error) {
+      nextPoll = 0;
+      if (error.conflict) throw Error('„' + space.title + '“ wurde inzwischen geändert. Bitte die Ansicht aktualisieren und erneut versuchen.');
+      throw error;
+    }
+    if (actor !== trackerCloud.session || !active() || response.id !== space.id) throw Error('Speicherstand für das bisherige Konto bitte prüfen.');
+    records.set(space.id,{ ...response, tasks: nextTasks });
+    if (completionUndo?.document === space.doc) completionUndo.document = response.document;
+    invalidate(); nextPoll = 0;
+    return response.document;
+  }
+  function find(id) { return source(id)?.task || tasks.find(task => task.id === id); }
+  return { active, controls, find, refresh, retry, chooseOne, toggle, source, remote, save, projectOptions, titleFor,
+    targetSpace, prepareNewTask, timerTasks, projectTasks, get labels() { projectTasks(); return labels; } };
+}
+
+const taskScope = createTaskScope();
+
 // Views own their UI state and use these readers and commands for shared tracker data.
 const viewApp = Object.freeze({
-  get tasks() { return tasks; },
+  get tasks() { return taskScope.projectTasks(); },
+  get localTasks() { return tasks; },
+  taskScope,
   get hasDocument() { return !!fileDocument; },
   projectOrder: () => fileDocument ? fileDocument.projectOrder || [] : browserProjectOrder,
   trackerGroups, switchSidebarTracker,
   get sharedProjectId() { return cloudLink && fileDocument?.sharedProjectId; },
   projectLabels: () => fileDocument ? trackerFiles.projectLabels(fileDocument) : new Map(),
-  documentRevision, readTask,
+  documentRevision, readTask: displayTaskRecord,
   get view() { return activeView; },
   get loaded() { return tasksLoaded; },
   get saving() { return savingTask; },
@@ -2736,12 +3058,12 @@ function localDateKey(date) {
 function renderTrashTasks() {
   const { search, project } = views.home.getFilters();
   const query = search.trim().toLocaleLowerCase("de");
-  const all = tasks.filter(task => task.deletedAt);
+  const all = taskScope.projectTasks().filter(task => task.deletedAt);
   const visible = all.filter(task => (!project || views.home.projectKey(task) === project) &&
     [task.title, task.description, ...(task.checklist || []).map(item => item?.text)].some(value => typeof value === "string" && value.toLocaleLowerCase("de").includes(query)));
   visible.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || a.title.localeCompare(b.title, "de"));
   document.querySelector("#trash-list").replaceChildren(...visible.map(task => {
-    const original = fileDocument ? fileDocument.tasks.find(item => item.id === task.id) : task;
+    const original = fileDocument ? displayTaskRecord(task.id) : task;
     const expected = JSON.stringify(original);
     const row = document.createElement("li"); row.className = "trash-row";
     const title = document.createElement("h3"); title.textContent = task.title;
@@ -2782,12 +3104,15 @@ function renderTrashTasks() {
 
 async function changeTrashTask(id, expected, action) {
   if (!canChangeFile() || trackerDraftPending() || !tasksLoaded) return;
-  const task = tasks.find(item => item.id === id);
+  const task = taskScope.find(id);
   if (!task?.deletedAt) return;
   if (action === "purge" && !window.confirm(`„${task.title}“ endgültig löschen? Anmerkungen, Unteraufgaben und erfasste Zeiten werden ebenfalls entfernt. Diese Aktion kann im Tracker nicht rückgängig gemacht werden.`)) return;
   savingTask = true; updateFileStatus();
   try {
-    if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) {
+      await taskScope.save(other.space, trackerFiles.deleteTask(other.space.doc, other.rawId, expected, action));
+    } else if (fileDocument) {
       const next = trackerFiles.deleteTask(fileDocument, id, expected, action);
       await saveWorkingDraft(next);
       fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
@@ -2810,6 +3135,7 @@ let quickSubtaskSaving = false;
 // Refresh date groups after midnight, including when returning from standby.
 let homeRefreshTimer;
 function refreshHomeTasks() {
+  taskScope.controls();
   clearTimeout(homeRefreshTimer);
   const delay = views.home.checklistRefreshDelay();
   if (delay) {
@@ -2866,6 +3192,8 @@ async function loadTasks() {
 
 async function persistPlannedDate(id, snapshot, plannedDate) {
   if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) return taskScope.save(other.space,trackerFiles.updatePlannedDate(other.space.doc,other.rawId,snapshot,plannedDate));
     const next = trackerFiles.updatePlannedDate(fileDocument, id, snapshot, plannedDate);
     await saveWorkingDraft(next);
     fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = '';
@@ -3047,6 +3375,13 @@ function currentTrackerDocument() {
 }
 
 async function persistNewTask(task) {
+  if (taskScope.active()) {
+    const destination = taskScope.targetSpace(document.getElementById('task-destination').value);
+    if (destination) {
+      await taskScope.save(destination, trackerFiles.append(destination.doc,task));
+      return;
+    }
+  }
   if (fileDocument) {
     const next = trackerFiles.append(fileDocument, task);
     await saveWorkingDraft(next);
@@ -3064,6 +3399,8 @@ async function persistNewTask(task) {
 
 async function persistTaskDetails(id, expected, details) {
   if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) return taskScope.save(other.space, trackerFiles.updateDetails(other.space.doc,other.rawId,expected,details));
     const next = trackerFiles.updateDetails(fileDocument, id, expected, details);
     await saveWorkingDraft(next);
     if (completionUndo?.document === fileDocument) completionUndo.document = next;
@@ -3076,6 +3413,8 @@ async function persistTaskDetails(id, expected, details) {
 
 async function trashTaskFromEditor(id, snapshot) {
   if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) return taskScope.save(other.space, trackerFiles.deleteTask(other.space.doc,other.rawId,snapshot));
     const next = trackerFiles.deleteTask(fileDocument, id, snapshot);
     await saveWorkingDraft(next);
     if (completionUndo?.document === fileDocument) completionUndo.document = next;
@@ -3144,6 +3483,7 @@ function trackerDraftPending() {
 }
 
 function updateFileStatus() {
+  taskScope.controls();
   document.querySelector("#settings-storage-status").textContent = cloudLink
     ? cloudLink.title + (fileDirty ? ' · Änderungen lokal gesichert, Übertragung ausstehend' : ' · Supabase') : fileDocument
     ? `${fileName} · ${fileDirty ? (piRevision ? "Änderungen noch nicht auf Pi gespeichert" : "Änderungen noch nicht in Datei gespeichert") : fileMessage || "Datei geöffnet"}`
@@ -3201,7 +3541,7 @@ function updateFileStatus() {
     input.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
   });
   document.querySelectorAll(".quick-subtask-check").forEach(input => {
-    const task = tasks.find(item => item.id === input.dataset.taskId);
+    const task = taskScope.find(input.dataset.taskId);
     input.disabled = fileBusy || (savingTask && !quickSubtaskSaving) || !tasksLoaded || draftPending || !task || !!task.completed || !!task.deletedAt;
   });
   document.querySelectorAll(".quick-subtask-edit").forEach(button => {
@@ -3226,14 +3566,16 @@ function scheduleFileSave() {
 }
 
 async function completeTaskFromCard(id, checkbox, undo = false) {
-  const task = tasks.find(task => task.id === id);
+  const task = taskScope.find(id);
+  const other = taskScope.remote(id);
+  const ownerDocument = other?.space.doc || fileDocument;
   if (savingTask || fileBusy || trackerDraftPending()) { if (checkbox) checkbox.checked = !!task?.completed; return; }
-  if (!task || task.deletedAt || (undo && (!completionUndo || completionUndo.id !== id || completionUndo.document !== fileDocument))) return;
+  if (!task || task.deletedAt || (undo && (!completionUndo || completionUndo.id !== id || completionUndo.document !== ownerDocument))) return;
   const completed = undo ? completionUndo.completed : checkbox.checked;
-  const original = fileDocument?.tasks.find(task => task.id === id);
+  const original = displayTaskRecord(id);
   const previous = original ? { status: original.status, progress: original.progress, completedAt: original.completedAt } : { completedAt: task.completedAt };
   const restoreState = undo ? completionUndo.previous : completed ? null
-    : completionUndo?.id === id && completionUndo.document === fileDocument && !completionUndo.completed
+    : completionUndo?.id === id && completionUndo.document === ownerDocument && !completionUndo.completed
       ? completionUndo.previous : { status: "open", progress: 0 };
   let succeeded = false;
   savingTask = true;
@@ -3242,7 +3584,11 @@ async function completeTaskFromCard(id, checkbox, undo = false) {
   document.querySelector("#undo-completion").disabled = true;
   document.querySelector("#file-error").hidden = true;
   try {
-    if (fileDocument) {
+    let savedDocument;
+    if (other) {
+      const next = trackerFiles.completeTask(other.space.doc, other.rawId, restoreState);
+      savedDocument = await taskScope.save(other.space,next);
+    } else if (fileDocument) {
       const next = trackerFiles.completeTask(fileDocument, id, restoreState);
       await saveWorkingDraft(next);
       fileDocument = next;
@@ -3253,7 +3599,7 @@ async function completeTaskFromCard(id, checkbox, undo = false) {
       await taskStorage.setCompleted(id, completed, task.completed, undo ? completionUndo.previous : null, currentSemester());
       tasks = await taskStorage.load();
     }
-    completionUndo = undo ? null : { id, previous, completed: task.completed, document: fileDocument };
+    completionUndo = undo ? null : { id, previous, completed: task.completed, document: savedDocument || fileDocument };
     succeeded = true;
     document.querySelector("#completion-feedback").hidden = false;
     document.querySelector("#completion-message").textContent = undo
@@ -3666,7 +4012,7 @@ async function restoreTrackerSession() {
 }
 
 function timeTargets() {
-  return [{ id: "", title: "Ohne Aufgabe", timeTracking: fileDocument ? fileDocument.freeTimeTracking : browserFreeTime }, ...tasks.filter(t => !t.deletedAt)];
+  return [{ id: "", title: "Ohne Aufgabe", timeTracking: fileDocument ? fileDocument.freeTimeTracking : browserFreeTime }, ...taskScope.timerTasks()];
 }
 
 async function changeTime(action, id, mode, configuration) {
@@ -3683,7 +4029,14 @@ async function changeTime(action, id, mode, configuration) {
     const timestamp = action === "finish" && piRevision
       ? state.startedAt + taskTime.limit(state) - state.elapsedMs : Date.now();
     const nextState = taskTime.transition(state, action, timestamp, mode, configuration);
-    if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) {
+      const next = structuredClone(other.space.doc);
+      if (!other.rawId) next.freeTimeTracking = nextState;
+      else next.tasks.find(item => item.id === other.rawId).timeTracking = nextState;
+      next.updatedAt = new Date(timestamp).toISOString();
+      await taskScope.save(other.space,next);
+    } else if (fileDocument) {
       const next = structuredClone(fileDocument);
       if (id === "") next.freeTimeTracking = nextState;
       else next.tasks.find(t => t.id === id).timeTracking = nextState;
@@ -3702,7 +4055,7 @@ async function changeTime(action, id, mode, configuration) {
   } finally {
     savingTask = false;
     updateFileStatus();
-    if (activeView === "today") refreshHomeTasks();
+    if (activeView === "today" || taskScope.active()) refreshHomeTasks();
   }
 }
 views.timer.init();
@@ -3726,7 +4079,10 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
     const item = details.checklist.find(item => item.id === subtaskId);
     if (!item) throw new Error("Die Unteraufgabe wurde inzwischen geändert.");
     item.done = done;
-    if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) {
+      await taskScope.save(other.space, trackerFiles.updateDetails(other.space.doc,other.rawId,expected,details));
+    } else if (fileDocument) {
       const next = trackerFiles.updateDetails(fileDocument, id, expected, details);
       await saveWorkingDraft(next);
       if (completionUndo?.document === fileDocument) completionUndo.document = next;
@@ -3735,7 +4091,7 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
       await taskStorage.updateDetails(id, expected, details, currentSemester());
       tasks = await taskStorage.load();
     }
-    const raw = fileDocument ? fileDocument.tasks.find(item => item.id === id) : tasks.find(item => item.id === id);
+    const raw = displayTaskRecord(id);
     quickSubtaskRevisions.set(change.expected, { sourceRevision: documentRevision(), expected: { ...expected, ...taskDetails.values(raw) } });
     }
   } catch (error) { quickSubtaskQueue.length = 0; showFileError(error); }
@@ -4124,6 +4480,7 @@ async function switchSidebarTracker(space, key, select) {
     try { await openCloudSpace(space.id); }
     catch (error) { await closeMobileMenu(); showFileError(error); return; }
     if (cloudLink?.fileId !== space.id) return;
+    taskScope.chooseOne(true);
     select(key);
   });
 }
@@ -4176,6 +4533,7 @@ async function leaveCloudTracker() {
   cloudElement('members').replaceChildren();
   delete cloudElement('sharing').dataset.project;
   cloudLink = null; cloudConflict = false; cloudMessage = '';
+  taskScope.controls();
 }
 function canApplyCloud() {
   return !views.home.checklistRefreshDelay() && !quickSubtaskSaving && !views.week.isDragging() && !!cloudLink && trackerCloud.session?.accountId === cloudLink.accountId && trackerCloud.config?.clientId === cloudLink.clientId &&
@@ -4305,7 +4663,11 @@ async function refreshCloudSpaces() {
   const actor = trackerCloud.session;
   const spaces = await trackerCloud.spaces();
   if (actor !== trackerCloud.session) return;
+  installCloudSpaces(spaces);
+}
+function installCloudSpaces(spaces) {
   cloudSpaces = spaces;
+  taskScope.controls();
   views.home.renderProjectMenu();
   const select = cloudElement('list');
   const current = select.value || cloudLink?.fileId;
@@ -4630,7 +4992,11 @@ cloudElement('login-form').addEventListener('submit', event => {
     }
   });
 });
-cloudElement('open').addEventListener('click', () => cloudAction(() => openCloudSpace(cloudElement('list').value)));
+cloudElement('open').addEventListener('click', () => cloudAction(async () => {
+  const fileId = cloudElement('list').value;
+  await openCloudSpace(fileId);
+  if (cloudLink?.fileId === fileId) taskScope.chooseOne(true);
+}));
 cloudElement('refresh').addEventListener('click', () => cloudAction(refreshCloudSpaces));
 cloudElement('empty').addEventListener('click', () => cloudAction(() => createCloudSpace(true, false)));
 cloudElement('import').addEventListener('click', () => cloudAction(() => createCloudSpace(true, true)));

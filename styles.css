@@ -1467,3 +1467,48 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .tree-toggle { flex-basis: 44px; }
   .tracker-branches, .project-branch { margin-left: 12px; }
 }
+
+.scope-switch { position: relative; display: flex; align-items: center; min-width: 0; color: var(--text); }
+.scope-switch svg { position: absolute; pointer-events: none; inset-inline-start: 10px; }
+.scope-switch svg:last-child { inset-inline: auto 9px; }
+#task-scope {
+  width: 184px; max-width: 100%; padding: 8px 26px 8px 34px; min-height: 40px;
+  appearance: none; -webkit-appearance: none; border: 1px solid var(--control-border);
+  border-radius: 12px; background: var(--surface); color: inherit; font: inherit;
+  font-size: 14px; cursor: pointer; font-weight: 550; text-overflow: ellipsis;
+}
+.all-trackers .scope-switch { color: var(--accent); }
+.all-trackers #task-scope { background: var(--accent-soft); border-color: transparent; }
+#task-scope option { color: var(--text); background: var(--surface); }
+#task-scope:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#scope-all { margin: 0 0 10px; }
+.all-trackers .tracker-group.is-current .tracker-heading { background: var(--hover); color: inherit; }
+#scope-feedback { font-size: 13px; color: var(--muted); line-height: 1.4; }
+#scope-feedback:has([role=status]:not([hidden])) { margin-bottom: 12px; }
+#scope-retry { font-size: 13px; margin-left: 6px; }
+.task-destination { display: grid; gap: 5px; font-size: 14px; }
+#task-destination { min-width: 0; width: 100%; max-width: 100%; text-overflow: ellipsis; font-size: 16px; }
+@media (max-width: 1000px) {
+  #task-scope { width: 149px; min-height: 44px; }
+  .header-actions:has(.scope-switch:not([hidden])) .sync-status:not(.has-warning) #sync-status-text {
+    position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden;
+  }
+}
+@media (max-width: 680px) {
+  .header-inner:has(.scope-switch:not([hidden])) .header-actions { flex: 1; min-width: 0; }
+  .header-inner:has(.scope-switch:not([hidden])) .scope-switch { min-width: min(142px, 42vw); }
+  .header-inner:has(.scope-switch:not([hidden])) .timer-mini:not([hidden]) { order: 4; width: 100%; max-width: 100%; }
+  .header-inner:has(.scope-switch:not([hidden])) .header-actions:has(.has-warning) { order: 4; flex: 1 1 100%; justify-content: space-between; }
+  .header-inner:has(.scope-switch:not([hidden])) .sync-status.has-warning #sync-status-text { white-space: normal; }
+}
+
+@media (max-width: 375px) {
+  .scope-switch svg:first-child { display: none; }
+  #task-scope { padding-inline-start: 10px; }
+}
+@media (max-width: 350px) {
+  .header-inner:has(.scope-switch:not([hidden])) .brand { font-size: 17px; gap: 5px; }
+}
+@media (max-width: 330px) {
+  .header-inner:has(.scope-switch:not([hidden])) .brand { font-size: 0; gap: 0; }
+}

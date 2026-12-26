@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=tracker-tree-1">
+    <link rel="stylesheet" href="styles.css?v=all-spaces-1">
     <script src="storage.js?v=resume-1" defer></script>
-    <script src="cloud.js?v=tracker-tree-1" defer></script>
-    <script src="app.js?v=tracker-tree-1" defer></script>
+    <script src="cloud.js?v=all-spaces-1" defer></script>
+    <script src="app.js?v=all-spaces-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -28,6 +28,11 @@
           <span id="timer-mini-task"></span><span id="timer-mini-clock" role="timer" aria-label="Aktuelle Timerzeit"></span>
         </button>
         <div class="header-actions">
+          <label class="scope-switch" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" width="17" height="17" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+            <select id="task-scope" aria-label="Aufgaben anzeigen aus"></select>
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg>
+          </label>
         <span class="sync-status" role="status">
           <span class="sync-status-dot" aria-hidden="true"></span>
           <span id="sync-status-text">Lokaler Tracker</span>
@@ -67,11 +72,13 @@
           </a>
           <section class="sidebar-projects" aria-labelledby="sidebar-projects-title">
             <h3 id="sidebar-projects-title">Tracker &amp; Projekte</h3>
+            <button type="button" class="project-menu-button" id="scope-all" aria-pressed="false" hidden>Alle Tracker</button>
             <div id="project-menu"></div>
           </section>
         </nav>
       </dialog>
     <main class="page" id="main-content">
+      <div id="scope-feedback"><span id="scope-notice" role="status" hidden></span><button class="button" type="button" id="scope-retry" hidden>Erneut laden</button></div>
       <section class="welcome" aria-labelledby="welcome-title">
         <div class="heading-controls">
         <h1 id="welcome-title" tabindex="-1">Heute</h1>
@@ -622,6 +629,9 @@
           <h2 id="task-dialog-title">Neue Aufgabe</h2>
           <button class="icon-button" id="close-task" type="button" aria-label="Schließen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
+        <label class="task-destination" hidden>Speichern in
+          <select id="task-destination"></select>
+        </label>
         <label for="task-title">Titel</label>
         <input id="task-title" name="title" type="text" maxlength="300" required autofocus autocomplete="off">
         <label for="task-type">Aufgabentyp</label><select id="task-type"><option value="task">Aufgabe</option><option value="lecture">Vorlesung</option><option value="tutorial">Tutorium</option></select>

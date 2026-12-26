@@ -60,6 +60,10 @@ node ../Tests/sync-merge.cjs
 
 Der Pages-Workflow auf `main` veröffentlicht unter `/Tasktracker/supabase/` aus einem geprüften Commit von `supabase` ausschließlich `index.html`, `styles.css`, `app.js`, `storage.js`, `cloud.js`, `logo.svg` und `apple-touch-icon.png`. Für ein Update die geprüfte Commit-ID im zweiten Checkout von `.github/workflows/main.yml` auf `main` aktualisieren und die Bereitstellung beider URLs prüfen. Die Projekt-URL und der [öffentliche Publishable Key](https://supabase.com/docs/guides/getting-started/api-keys) stehen in `cloud.js`. SQL, Tests, private Dateien, Passwörter und Sicherungen gehören nicht ins Website-Artefakt.
 
+### Alle Tracker oder Einzelansicht
+
+Sobald mindestens zwei Supabase-Tracker verfügbar sind, zeigt der Umschalter oben „Alle Tracker“ oder einen einzelnen Namen. Die Gesamtansicht gilt für Heute, Aufgabenübersicht, Woche, Zeit und Papierkorb. Ein Tracker- oder Projektname in der Seitenleiste grenzt die Auswahl wieder ein. Die Ansicht wird in diesem Browser pro Konto gespeichert. Aufgaben werden nach Herkunft und Projekt gruppiert. Du kannst direkt in der Übersicht bearbeiten. Bei einer neuen Aufgabe wählst du den Zieltracker. Änderungen in weiteren Trackern benötigen eine Verbindung und die passende Cloud-Version. Bei einer Warnung über fehlende Tracker die Ansicht aktualisieren. Lokale Dateien, lokale Aufgaben, Exporte und Tracker-Einstellungen bleiben getrennt.
+
 ### Tracker und Projekte in der Seitenleiste
 
 Der Pfeil vor einem Tracker oder einem Projekt mit Unterprojekten klappt den jeweiligen Zweig ein oder aus. Die Auswahl wird für dieses Konto in diesem Browser gespeichert. Der Name öffnet den Tracker oder filtert die Aufgaben auf das Projekt. Für den Wechsel gelten dieselben Prüfungen auf ausstehende Änderungen wie beim Öffnen in den Einstellungen. Die Liste zeigt die aktive Arbeitskopie und die Projekte der zugänglichen Supabase-Tracker. Über **Liste aktualisieren** werden Änderungen anderer Geräte geladen.
