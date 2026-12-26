@@ -96,7 +96,7 @@ img { display: block; max-width: 100%; }
   padding: 24px 24px 40px;
 }
 
-.page > section { margin-inline: auto; }
+.page > section { margin-inline: 0; }
 .header-brand { display: flex; align-items: center; gap: 12px; }
 .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
 .icon-button {
@@ -296,7 +296,7 @@ img { display: block; max-width: 100%; }
 
 h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: 23px;
   font-weight: 650;
   line-height: 1.3;
   letter-spacing: -.4px;
@@ -537,11 +537,11 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #cloud-status, #cloud-error { overflow-wrap: anywhere; }
 [aria-labelledby="cloud-title"] summary { cursor: pointer; padding: 10px 0; font-size: 15px; font-weight: 500; }
 .settings-card { padding: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-.settings-card h2 { margin: 0 0 12px; font-size: 18px; }
+.settings-card h2 { margin: 0 0 12px; font-size: 18px; font-weight: 650; }
 .settings-card p { margin: 10px 0; font-size: 14px; line-height: 1.6; }
 #settings-storage-status { color: var(--accent); font-weight: 600; }
 .settings-card .settings-hint { color: var(--muted); font-size: 13px; }
-.settings-card .button { min-height: 44px; white-space: normal; text-align: left; }
+.settings-card .button { font-size: 14px; min-height: 44px; white-space: normal; text-align: left; }
 .settings-card a.button { text-decoration: none; }
 .animation-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; max-width: 440px; font-size: 14px; }
 .animation-setting output { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -650,7 +650,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .current-week-short { display: none; }
 
 @media (max-width: 760px) {
-  .header-inner { min-height: 60px; padding: 8px 14px; gap: 6px 12px; }
+  .header-inner { min-height: 54px; padding: 5px 14px; gap: 6px 8px; }
   .page { padding: 14px 14px 28px; --page-inset-top: 14px; }
   .welcome { gap: 8px 12px; margin-bottom: 12px; }
   .welcome h1 { font-size: 21px; }
@@ -747,10 +747,9 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 
 /* Home has one coordinated layout change at 640px.
    Keep card geometry stable instead of inheriting the older 600/760px layouts. */
-.page.is-home-view { padding: 14px; --page-inset-top: 14px; }
 .page.is-home-view .welcome { margin-bottom: 12px; }
 .page.is-home-view .heading-controls { grid-template-columns: minmax(0, 1fr) 44px auto auto; gap: 12px; }
-.page.is-home-view h1 { grid-column: 1; grid-row: 1; font-size: 21px; }
+.page.is-home-view h1 { grid-column: 1; grid-row: 1; }
 .page.is-home-view #new-task { grid-column: 4; grid-row: 1; justify-self: end; padding: 10px 16px; }
 .page.is-home-view .search-toggle { grid-column: 2; grid-row: 1; }
 .page.is-home-view .filter-bar .filter-toggle { grid-column: 3; grid-row: 1; }
@@ -776,7 +775,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 @media (width < 640px) {
   .page.is-home-view .home-grid { grid-template-columns: minmax(0, 1fr); }
   .page.is-home-view .heading-controls { grid-template-columns: minmax(0, 1fr) 44px auto; }
-  .page.is-home-view h1 { grid-column: 1 / -1; grid-row: 1; font-size: 21px; }
+  .page.is-home-view h1 { grid-column: 1 / -1; grid-row: 1; }
   .page.is-home-view #new-task { grid-column: 1; grid-row: 2; justify-self: start; padding-inline: 12px; }
   .page.is-home-view .search-toggle { grid-column: 2; grid-row: 2; }
   .page.is-home-view .filter-bar .filter-toggle { grid-column: 3; grid-row: 2; }
@@ -1001,7 +1000,6 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 [aria-pressed="true"] .week-detail-switch::after { left: 17px; background: var(--on-accent); }
 .page.is-week-view .week-note { margin-block: 4px 8px; }
 @media (max-width: 600px) {
-  .page.is-week-view .welcome { margin-bottom: 8px; }
   .page.is-week-view .heading-controls { gap: 8px; }
   .page.is-week-view .week-navigation { flex-wrap: nowrap; }
   .page.is-week-view .week-navigation .icon-button { width: 36px; }
@@ -1012,7 +1010,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .page.is-week-view #week-settings-toggle { min-height: 44px; padding: 8px 12px; font-size: 13px; }
 
 /* Shared corners for overview cards, filters and their controls. */
-.page { --card-radius: 12px; }
+:root { --card-radius: 12px; }
 .page:is(.is-home-view, .is-week-view) :is(.overview, .filter-options, .task-row, .week-task, .mobile-week, .quick-subtasks > summary, .quick-subtask-list label),
 .page .week-view.is-mobile-layout .mobile-week .week-task,
 .page .is-home-heading :is(.button, input, select),
@@ -1080,15 +1078,13 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   #time-view.is-pomodoro .time-display { width: 252px; }
 }
 
-/* Nested surfaces share one measured inset, including the enclosing border.
-   control radius 4 + inset 8 + border 1 = task radius 13;
-   task radius 13 + inset 8 + border 1 = group radius 22. */
+/* Keep outer cards consistent across views regardless of their padding. */
 :root {
   --box-inset: 8px;
   --box-border: 1px;
   --box-control-radius: 4px;
   --box-task-radius: calc(var(--box-control-radius) + var(--box-inset) + var(--box-border));
-  --box-group-radius: calc(var(--box-task-radius) + var(--box-inset) + var(--box-border));
+  --box-group-radius: 14px;
 }
 .page.is-home-view .task-section.overview {
   border-radius: var(--box-group-radius);
@@ -1133,7 +1129,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .page.is-week-view .week-view .mobile-week {
   --week-box-border: 1px;
   padding: var(--box-inset);
-  border-radius: calc(var(--box-task-radius) + var(--box-inset) + var(--week-box-border));
+  border-radius: var(--box-group-radius);
   background: var(--surface-soft);
 }
 .page.is-week-view .week-view .mobile-week.is-current-week { --week-box-border: 2px; }
@@ -1146,25 +1142,25 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 @supports not (scrollbar-gutter: stable) { .page { overflow-y: scroll; } }
 .home-layout, .home-grid, .home-column { width: 100%; min-width: 0; }
 
-/* The same radius equation applies to every bordered surface in the app. */
+/* Settings and timer panels */
 .settings-card {
   --settings-inset: 16px;
   padding: var(--settings-inset);
-  border-radius: calc(var(--box-task-radius) + var(--settings-inset) + var(--box-border));
+  border-radius: var(--box-group-radius);
 }
 .settings-card :is(.button, input:not([type=checkbox]):not([type=radio]), select, .theme-choice) { border-radius: var(--box-task-radius); }
 .settings-card .theme-choice { padding: var(--box-inset); }
 .settings-card .theme-choice:has(input:checked) { padding: calc(var(--box-inset) - 1px); }
 .settings-card .theme-preview { border-radius: var(--box-control-radius); }
 
-#time-view .time-mode-tabs { border-radius: calc(var(--box-control-radius) + 4px + var(--box-border)); }
-#time-view .time-mode-tabs button { border-radius: var(--box-control-radius); }
+#time-view .time-mode-tabs { border-radius: var(--box-group-radius); }
+#time-view .time-mode-tabs button { border-radius: 9px; }
 #time-view .time-focus-card, #time-view .time-task-card {
   --timer-inset: 16px;
   padding: var(--timer-inset);
-  border-radius: calc(var(--box-control-radius) + var(--timer-inset) + var(--box-border));
+  border-radius: var(--box-group-radius);
 }
-#time-view .time-actions .button, #time-view #time-edit-task,
+#time-view .time-actions .button, #time-view #time-edit-task { border-radius: var(--card-radius); }
 #time-view #time-task-extras .quick-subtask-list label { border-radius: var(--box-control-radius); }
 @container timer-workspace (min-width: 720px) {
   #time-view .time-focus-card, #time-view .time-task-card { --timer-inset: 20px; }
@@ -1234,7 +1230,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .is-today .page { padding-bottom: 20px; }
 .is-today .page > section { max-width: 1120px; }
 .is-today .welcome { justify-content: flex-start; gap: 12px; margin-bottom: 14px; }
-.is-today .welcome h1 { font-size: 28px; line-height: 1.2; margin: 0; }
+
 #day-date { color: var(--muted); font-weight: 500; }
 .is-today #new-task { margin-left: 0; }
 .is-today .file-notice:not(:has(> :not([hidden]))) { display: none; }
@@ -1247,7 +1243,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #day-filters { display: flex; gap: 8px; }
 #day-results { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: 14px; color: var(--muted); }
 #day-results button, .day-clock { color: var(--accent); border: 0; background: transparent; padding: 4px; cursor: pointer; font: inherit; font-weight: 600; }
-#day { --day-gap: 12px; --day-inset: 16px; --day-radius: calc(var(--box-control-radius) + var(--day-inset) + 1px); font-size: 16px; }
+#day { --day-gap: 12px; --day-inset: 16px; --day-radius: var(--box-group-radius); font-size: 16px; }
 #day-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--day-gap); }
 #day :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .day-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); min-width: 0; }
@@ -1321,20 +1317,21 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 
 @media (width < 1000px) {
   .is-today #new-task, #day-filter span { display: none; }
-  .is-today .header-inner { min-height: 54px; padding: 5px 14px; gap: 8px; }
-  .is-today .brand-logo { width: 30px; height: 30px; }
-  .is-today .brand { font-size: 19px; gap: 8px; }
+  .page { scrollbar-gutter: auto; overflow-y: auto; }
+  .page .welcome { margin-bottom: 12px; }
+  .page .welcome h1 { font-size: 21px; line-height: 1.3; }
+  .brand img, .brand-logo { width: 30px; height: 30px; }
+  .header-brand { min-width: 0; }
+  .brand { font-size: 19px; gap: 8px; overflow: hidden; white-space: nowrap; }
   .is-today .header-actions { flex: 0 1 auto; }
   .is-today .sync-status:not(.has-warning) #sync-status-text { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
   .is-today .sync-status.has-warning #sync-status-text { white-space: normal; color: var(--danger); }
   .is-today .header-actions:has(.has-warning) { order: 4; width: 100%; justify-content: flex-start; }
   .is-today .timer-mini { order: 3; max-width: none; flex-basis: 100%; }
-  #day-tools { gap: 0; margin-right: -6px; }
-  #day-tools .icon-button { width: 44px; padding: 0; border: none; color: var(--muted); }
-  #day-tools svg { width: 23px; height: 23px; }
+  #day-tools { gap: 4px; }
+  #day-tools .icon-button { width: 44px; padding: 0; border: 1px solid var(--border); border-radius: var(--card-radius); color: var(--muted); }
+  #day-tools svg { width: 20px; height: 20px; }
   #day-tools .active { color: var(--accent); }
-  .is-today .welcome { margin-bottom: 12px; }
-  .is-today .welcome h1 { font-size: 26px; }
   #day-date { font-size: 15px; }
 }
 @media (max-width: 760px), (min-width: 1000px) and (max-width: 1040px) {
@@ -1364,10 +1361,13 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 @media (max-width: 540px) {
   #day-filters { display: grid; }
   #day { --day-gap: 11px; }
-  .is-today .page { padding: 12px 13px 6px; scrollbar-gutter: auto; }
+  .is-today .page { padding-bottom: 6px; }
 }
 @media (max-width: 370px) {
-  .is-today .page { padding: 10px; }
+  .page { padding-inline: 10px; }
+  .brand { font-size: 17px; gap: 6px; }
+  #day-tools { gap: 2px; margin-right: -4px; }
+  .header-inner { padding-inline: 10px; }
   #day { --day-inset: 10px; }
   .day-totals > div { padding-left: 6px; }
   .day-totals dd { font-size: 14px; }
