@@ -87,13 +87,16 @@ const trackerCloud = (() => {
     localStorage.setItem(clientEnabled, config.clientId);
     rememberAccount(data.session.user);
   }
-  async function signup(email, password, code) {
+  const invalidCode = 'Dieser Einladungscode ist ungültig, abgelaufen oder bereits verwendet. Prüfe die Eingabe oder fordere einen neuen Code an.';
+  async function checkInvite(code) {
     if (session) throw Error('Bitte zuerst abmelden.');
     await connect();
-    const invalidCode = 'Dieser Einladungscode ist ungültig, abgelaufen oder bereits verwendet. Prüfe die Eingabe oder fordere einen neuen Code an.';
     const valid = await client.rpc('tracker_invite_valid', { candidate: code });
     if (valid.error) throw Error('Einladungscode konnte nicht geprüft werden. Bitte versuche es später erneut.');
     if (valid.data !== true) throw Error(invalidCode);
+  }
+  async function signup(email, password, code) {
+    await checkInvite(code);
     // Auth can echo the original metadata in its initial JWT. Keep that session in memory only.
     const registration = window.supabase.createClient(config.clientId, config.apiKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'tracker-signup-' + crypto.randomUUID() }
@@ -106,11 +109,13 @@ const trackerCloud = (() => {
     if (error?.code === 'user_already_exists') throw Error('Diese E-Mail-Adresse ist bereits registriert. Bitte anmelden.');
     // A concurrent registration can redeem the code after the first check.
     if (error?.code === 'P0001') throw Error(invalidCode);
+    if (!error && !data.session && data.user) return false;
     if (error || !data.session) throw Error('Konto konnte nicht erstellt werden. Bitte E-Mail und Passwort prüfen oder später erneut versuchen.');
     const fresh = await client.auth.refreshSession({ refresh_token: data.session.refresh_token });
     if (fresh.error || !fresh.data.session) throw Error('Dein Konto wurde erstellt. Bitte melde dich mit E-Mail-Adresse und Passwort an.');
     localStorage.setItem(clientEnabled, config.clientId);
     rememberAccount(fresh.data.session.user);
+    return true;
   }
   async function invite(operation) {
     return checked(await client.rpc('tracker_invite', { operation }));
@@ -167,7 +172,7 @@ const trackerCloud = (() => {
   async function membership(target, person = null, allow_access = null) {
     return checked(await client.rpc('tracker_membership', { actor: session.accountId, target, person, allow_access }));
   }
-  return { hosted, init, configure, login, signup, invite, invitations, logout, spaces, get, membership,
+  return { hosted, init, configure, login, signup, checkInvite, invite, invitations, logout, spaces, get, membership,
     create: (doc, title, personal) => write(doc, null, 0, title, personal),
     put: (id, doc, etag) => write(doc, id, Number(JSON.parse(etag))),
     get session() { return session; }, get config() { return config; } };

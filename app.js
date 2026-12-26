@@ -2741,6 +2741,7 @@ async function loadTasks() {
     browserProjectStyles = await taskStorage.loadProjectStyles();
     if (!fileDocument) [tasks, browserFreeTime] = await Promise.all([taskStorage.load(), taskStorage.loadFreeTime()]);
     tasksLoaded = true;
+    openInvitation();
     if (trackerCloud.hosted && !location.hash && !fileDocument && !pendingFileDraft && !tasks.length) {
       history.replaceState(null, '', '#einstellungen');
       updateView();
@@ -2814,7 +2815,8 @@ function updateView() {
   document.querySelector("#settings-view").hidden = activeView !== "settings";
   if (previous === "settings" && activeView !== "settings") {
     cloudElement('password').value = '';
-    cloudElement('code').value = '';
+    if (cloudElement('code').required) registrationMode(false);
+    else forgetInvite();
     resetInvitations();
   }
   document.querySelector("#new-task").hidden = ["time", "settings", "trash"].includes(activeView);
@@ -2831,6 +2833,9 @@ function updateView() {
 
 document.querySelectorAll("[data-view]").forEach(link => link.addEventListener("click", closeMobileMenu));
 window.addEventListener("hashchange", updateView);
+window.addEventListener('hashchange', () => {
+  if (tasksLoaded && location.hash.startsWith('#einladung=')) openInvitation();
+});
 const semesterDialog = document.querySelector("#semester-dialog");
 const semesterPauses = document.querySelector("#semester-pauses");
 function currentSemester() {
@@ -4245,7 +4250,76 @@ cloudElement('config-form').addEventListener('submit', event => {
     cloudElement('setup').open = false;
   });
 });
+const inviteKey = 'tasktracker-sb-v1-invite:' + location.pathname;
+let inviteCheck = 0;
+function forgetInvite() {
+  try { sessionStorage.removeItem(inviteKey); } catch { /* Tab storage unavailable. */ }
+}
+async function previewInvite() {
+  const request = ++inviteCheck;
+  const code = cloudElement('code').value.trim().toLowerCase();
+  const status = cloudElement('check');
+  status.textContent = '';
+  if (!/^[a-f0-9]{32}$/.test(code)) {
+    if (code) status.textContent = 'Bitte den vollständigen 32-stelligen Code einfügen.';
+    return;
+  }
+  status.textContent = 'Einladung wird geprüft …';
+  try {
+    await trackerCloud.checkInvite(code);
+    if (request === inviteCheck) status.textContent = 'Einladung gültig. Wähle ein Passwort mit mindestens 8 Zeichen.';
+  } catch (error) {
+    if (request !== inviteCheck) return;
+    status.textContent = error.message;
+    cloudElement('other-code').hidden = true;
+    cloudElement('code-label').hidden = false;
+  }
+}
+function openInvitation() {
+  let code;
+  if (location.hash.startsWith('#einladung=')) {
+    code = location.hash.slice('#einladung='.length).toLowerCase();
+    history.replaceState(null, '', '#einstellungen');
+    updateView();
+    forgetInvite();
+  } else if (location.hash === '#einstellungen') {
+    try { code = sessionStorage.getItem(inviteKey); } catch { return; }
+    if (!code) return;
+  } else return;
+  if (!trackerCloud.config || trackerCloud.session) {
+    forgetInvite();
+    if (trackerCloud.session) cloudError(Error('Bitte melde dich ab und öffne den Einladungslink erneut.'));
+    return;
+  }
+  registrationMode(true);
+  if (!/^[a-f0-9]{32}$/.test(code)) {
+    cloudElement('check').textContent = 'Link unvollständig. Bitte füge den Einladungscode ein.';
+    return;
+  }
+  try { sessionStorage.setItem(inviteKey, code); } catch { /* Continue without reload support. */ }
+  cloudElement('code').value = code;
+  cloudElement('other-code').hidden = false;
+  cloudElement('code-label').hidden = true;
+  previewInvite();
+}
+cloudElement('other-code').addEventListener('click', () => {
+  forgetInvite();
+  cloudElement('other-code').hidden = true;
+  cloudElement('code-label').hidden = false;
+  cloudElement('code').value = '';
+  previewInvite();
+  cloudElement('code').focus();
+});
+cloudElement('code').addEventListener('input', () => {
+  forgetInvite();
+  previewInvite();
+});
 function registrationMode(enabled) {
+  inviteCheck++;
+  if (!enabled) forgetInvite();
+  cloudElement('check').hidden = !enabled;
+  cloudElement('check').textContent = '';
+  cloudElement('other-code').hidden = true;
   cloudElement('code-label').hidden = !enabled;
   cloudElement('code').required = enabled;
   cloudElement('code').value = '';
@@ -4256,10 +4330,11 @@ function registrationMode(enabled) {
   cloudElement('mode').textContent = enabled ? 'Zurück zur Anmeldung' : 'Konto erstellen';
   cloudElement('error').hidden = true;
 }
-cloudElement('mode').addEventListener('click', () => registrationMode(cloudElement('code-label').hidden));
+cloudElement('mode').addEventListener('click', () => registrationMode(!cloudElement('code').required));
 let invitationRequest = 0;
 let invitationTimer;
 function clearInvitationCode() {
+  cloudElement('link').value = '';
   cloudElement('token').value = '';
   cloudElement('issued').hidden = true;
   delete cloudElement('issued').dataset.invite;
@@ -4332,10 +4407,14 @@ async function manageInvitations(action, target = null) {
   if (account !== trackerCloud.session || request !== invitationRequest || !cloudElement('invites').open) return;
   if (result.code) {
     cloudElement('invite-note').value = '';
+    const link = new URL(location.href);
+    link.search = '';
+    link.hash = 'einladung=' + result.code;
+    cloudElement('link').value = link.href;
     cloudElement('token').value = result.code;
     cloudElement('issued').dataset.invite = result.issued;
     cloudElement('issued').hidden = false;
-    cloudElement('notice').textContent = 'Jetzt kopieren. Der Code wird nur einmal vollständig angezeigt.';
+    cloudElement('notice').textContent = 'Link oder Code jetzt kopieren. Beide gelten für dieselbe Einladung und werden nur einmal vollständig angezeigt.';
   }
   if (action === 'revoke_one') {
     cloudElement('notice').textContent = result.removed ? 'Code widerrufen.' : 'Dieser Code ist bereits ungültig.';
@@ -4356,14 +4435,15 @@ cloudElement('invites').addEventListener('toggle', () => {
 });
 cloudElement('reload-codes').addEventListener('click', refreshInvitations);
 cloudElement('generate').addEventListener('click', () => cloudAction(() => manageInvitations('create')));
-cloudElement('copy').addEventListener('click', async () => {
-  const token = cloudElement('token');
+async function copyInvitation(token, name) {
   token.select();
   try {
     await navigator.clipboard.writeText(token.value);
-    cloudElement('notice').textContent = 'Code kopiert.';
-  } catch { cloudElement('notice').textContent = 'Bitte den markierten Code manuell kopieren.'; }
-});
+    cloudElement('notice').textContent = name + ' kopiert.';
+  } catch { cloudElement('notice').textContent = 'Bitte den markierten ' + name + ' manuell kopieren.'; }
+}
+cloudElement('copy-link').addEventListener('click', () => copyInvitation(cloudElement('link'), 'Link'));
+cloudElement('copy').addEventListener('click', () => copyInvitation(cloudElement('token'), 'Code'));
 cloudElement('revoke').addEventListener('click', () => {
   if (!confirm('Alle noch offenen Einladungscodes ungültig machen?')) return;
   cloudAction(async () => {
@@ -4379,14 +4459,22 @@ cloudElement('login-form').addEventListener('submit', event => {
     if (fileDirty || pendingFileDraft || !views.editor.persistDrafts()) throw Error('Vor der Anmeldung bitte offene Änderungen sichern.');
     const email = cloudElement('email').value.trim();
     const password = cloudElement('password').value;
-    cloudElement('password').value = '';
     const registering = cloudElement('code').required;
     if (registering) {
       const code = cloudElement('code').value.trim().toLowerCase();
       if (!/^[a-f0-9]{32}$/.test(code)) throw Error('Bitte den vollständigen 32-stelligen Einladungscode eingeben.');
-      await trackerCloud.signup(email, password, code);
+      const signedIn = await trackerCloud.signup(email, password, code);
       registrationMode(false);
-    } else await trackerCloud.login(email, password);
+      if (!signedIn) {
+        cloudElement('error').textContent = 'Prüfe dein Postfach. Falls du schon ein Konto hast, kannst du dich direkt anmelden.';
+        cloudElement('error').hidden = false;
+        cloudElement('login').textContent = 'Jetzt anmelden';
+        return;
+      }
+    } else {
+      cloudElement('password').value = '';
+      await trackerCloud.login(email, password);
+    }
     cloudElement('login-form').reset();
     await refreshCloudSpaces();
     const own = cloudSpaces.find(space => space.personal);
