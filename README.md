@@ -20,14 +20,13 @@ In der Wochenansicht lassen sich Aufgaben am Punktgriff in eine andere Woche zie
 
 ## Supabase einrichten
 
-Die Anmeldung erfolgt per E-Mail und Passwort. Neue Konten benötigen eine Einladung. Lokale Daten bleiben getrennt.
+Über den normalen Link unter Einstellungen → Konto erstellen mit E-Mail-Adresse und Passwort registrieren. Jedes Konto erhält einen privaten Tracker. Gemeinsame Projekte müssen separat freigegeben werden.
 
 ### 1. Supabase vorbereiten
 
 - Im Supabase-Dashboard das gewünschte Projekt öffnen. Im SQL Editor den vollständigen Inhalt von `supabase/setup.sql` ausführen. Die Einrichtung ist wiederholbar; vorhandene Tracker werden nicht gelöscht. Die Rollen und Zeilenrichtlinien begrenzen die Daten auf Eigentümer und freigegebene Mitglieder.
-- Mit genau einem bestehenden Administratorkonto zuerst [invites.sql](supabase/invites.sql) im SQL-Editor ausführen. Die Trigger betreffen alle neuen Konten im Projekt. Sie verbrauchen einen gültigen Code und legen den privaten Tracker in derselben Transaktion an.
-- Erst nach Prüfung der Sperre unter Authentication → Sign In / Providers Email und Allow new users to sign up aktivieren, Confirm email sowie anonyme Anmeldungen ausschalten. E-Mail-Adressen sind unbestätigt. Projekte nur über persönlich geprüfte Konto-IDs freigeben.
-- Unter Einstellungen → Supabase → Einladungscodes optional einen Namen oder eine Notiz (bis zu 120 Zeichen) eingeben, den Code erstellen, kopieren und vertraulich weitergeben. Die Notiz ist nur in der Admin-Übersicht sichtbar und wird beim Kopieren des Codes ausgelassen. Jeder Code funktioniert einmal für sieben Tage. Unter „Gültige Codes“ siehst du die ersten und letzten vier Zeichen und den Ablaufzeitpunkt in deiner Ortszeit. Wähle neben dem gewünschten Code „Widerrufen“. „Aktualisieren“ lädt die Liste neu. „Alle offenen Codes widerrufen“ sperrt sämtliche offenen Einladungen. Neue Nutzer wählen Konto erstellen und tragen E-Mail, Passwort und Code ein.
+- [open-signup.sql](supabase/open-signup.sql) im SQL-Editor ausführen. Das Skript ersetzt die bisherige Einladungspflicht und legt für jedes neue Konto einen privaten Tracker an. Die Änderung gilt für das gesamte Supabase-Projekt.
+- Unter Authentication die E-Mail-Anmeldung und **Allow new users to sign up** aktivieren. Anonyme Anmeldung deaktiviert lassen. Bei aktiver E-Mail-Bestätigung muss der Link aus dem Postfach geöffnet werden.
 - Die Website braucht nur die Projekt-URL und den öffentlichen Publishable Key (`sb_publishable_…`). Secret Keys, Service-Role-Keys und Datenbankpasswörter gehören niemals in die Website.
 
 ### 2. App verwenden und Daten übernehmen

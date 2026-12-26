@@ -2748,7 +2748,11 @@ async function loadTasks() {
     browserProjectStyles = await taskStorage.loadProjectStyles();
     if (!fileDocument) [tasks, browserFreeTime] = await Promise.all([taskStorage.load(), taskStorage.loadFreeTime()]);
     tasksLoaded = true;
-    openInvitation();
+    if (location.hash.startsWith('#einladung=')) {
+      history.replaceState(null, '', '#einstellungen');
+      updateView();
+      if (!trackerCloud.session) registrationMode(true);
+    }
     if (trackerCloud.hosted && !location.hash && !fileDocument && !pendingFileDraft && !tasks.length) {
       history.replaceState(null, '', '#einstellungen');
       updateView();
@@ -2822,9 +2826,7 @@ function updateView() {
   document.querySelector("#settings-view").hidden = activeView !== "settings";
   if (previous === "settings" && activeView !== "settings") {
     cloudElement('password').value = '';
-    if (cloudElement('code').required) registrationMode(false);
-    else forgetInvite();
-    resetInvitations();
+    if (registering) registrationMode(false);
   }
   document.querySelector("#new-task").hidden = ["time", "settings", "trash"].includes(activeView);
   const title = activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
@@ -2840,9 +2842,6 @@ function updateView() {
 
 document.querySelectorAll("[data-view]").forEach(link => link.addEventListener("click", closeMobileMenu));
 window.addEventListener("hashchange", updateView);
-window.addEventListener('hashchange', () => {
-  if (tasksLoaded && location.hash.startsWith('#einladung=')) openInvitation();
-});
 const semesterDialog = document.querySelector("#semester-dialog");
 const semesterPauses = document.querySelector("#semester-pauses");
 function currentSemester() {
@@ -4114,11 +4113,6 @@ function updateCloudUI() {
   cloudElement('login-form').hidden = !cloudReady || !trackerCloud.config || !!account;
   cloudElement('setup').querySelector('summary').textContent = trackerCloud.config ? 'Verbindung ändern' : 'Projekt verbinden';
   cloudElement('disconnect').hidden = !account;
-  if (!account || cloudElement('invites').dataset.owner !== account.accountId) {
-    cloudElement('invites').hidden = true;
-    cloudElement('invites').open = false;
-    resetInvitations();
-  }
   cloudElement('spaces').hidden = !account;
   cloudElement('sync').hidden = !cloudLink;
   cloudElement('sync').textContent = cloudConflict ? 'Konflikte klären' : 'Jetzt synchronisieren';
@@ -4128,11 +4122,10 @@ function updateCloudUI() {
   cloudElement('sharing').hidden = !manages;
   cloudElement('share-hint').textContent = manages ? 'Freigaben gelten für alle Inhalte von „' + cloudLink.title + '“. Dein privater Tracker bleibt getrennt.' : '';
   for (const control of document.querySelectorAll('[aria-labelledby="cloud-title"] button, .cloud-form input, #cloud-list')) control.disabled = busy;
-  cloudElement('invite-note').disabled = busy;
   cloudElement('open').disabled = busy || !cloudElement('list').value;
   cloudElement('status').textContent = !cloudReady ? 'Verbindung wird geprüft …' :
     !trackerCloud.config ? 'Optional mit Supabase synchronisieren. Bis zur Anmeldung bleiben deine Aufgaben lokal.' :
-    !account ? 'Melde dich an oder erstelle mit einem Einladungscode ein Konto.' :
+    !account ? 'Melde dich an oder erstelle mit E-Mail-Adresse und Passwort ein Konto.' :
     account.displayName + ' · ' + (cloudMessage || (cloudLink ? (cloudLink.personal ? 'Privat' : 'Gemeinsames Projekt') +
       ' · ' + cloudLink.title + (fileDirty ? ' · Übertragung ausstehend' : ' · synchronisiert') : 'Bitte einen Tracker auswählen.'));
 }
@@ -4140,14 +4133,6 @@ async function refreshCloudSpaces() {
   const actor = trackerCloud.session;
   cloudSpaces = await trackerCloud.spaces();
   if (actor !== trackerCloud.session) return;
-  if (cloudElement('invites').dataset.owner !== actor.accountId) {
-    try {
-      const admin = await trackerCloud.invite('check');
-      if (actor !== trackerCloud.session) return;
-      cloudElement('invites').dataset.owner = actor.accountId;
-      cloudElement('invites').hidden = admin !== 'yes';
-    } catch { cloudElement('invites').hidden = true; }
-  }
   const select = cloudElement('list');
   const current = cloudLink?.fileId || select.value;
   select.replaceChildren(...cloudSpaces.map(space => new Option(
@@ -4242,7 +4227,6 @@ async function updateCloudMembers(person = null, grant = null) {
     row.append(id + ' ', remove);
     list.append(row);
   }
-  // Refreshing or revoking members must not discard a partially typed invitation.
   if (grant === true && cloudElement('person').value.trim().toLowerCase() === person) cloudElement('person').value = '';
 }
 cloudElement('config-form').addEventListener('submit', event => {
@@ -4254,79 +4238,9 @@ cloudElement('config-form').addEventListener('submit', event => {
     cloudElement('setup').open = false;
   });
 });
-const inviteKey = 'tasktracker-sb-v1-invite:' + location.pathname;
-let inviteCheck = 0;
-function forgetInvite() {
-  try { sessionStorage.removeItem(inviteKey); } catch { /* Tab storage unavailable. */ }
-}
-async function previewInvite() {
-  const request = ++inviteCheck;
-  const code = cloudElement('code').value.trim().toLowerCase();
-  const status = cloudElement('check');
-  status.textContent = '';
-  if (!/^[a-f0-9]{32}$/.test(code)) {
-    if (code) status.textContent = 'Bitte den vollständigen 32-stelligen Code einfügen.';
-    return;
-  }
-  status.textContent = 'Einladung wird geprüft …';
-  try {
-    await trackerCloud.checkInvite(code);
-    if (request === inviteCheck) status.textContent = 'Einladung gültig. Wähle ein Passwort mit mindestens 8 Zeichen.';
-  } catch (error) {
-    if (request !== inviteCheck) return;
-    status.textContent = error.message;
-    cloudElement('other-code').hidden = true;
-    cloudElement('code-label').hidden = false;
-  }
-}
-function openInvitation() {
-  let code;
-  if (location.hash.startsWith('#einladung=')) {
-    code = location.hash.slice('#einladung='.length).toLowerCase();
-    history.replaceState(null, '', '#einstellungen');
-    updateView();
-    forgetInvite();
-  } else if (location.hash === '#einstellungen') {
-    try { code = sessionStorage.getItem(inviteKey); } catch { return; }
-    if (!code) return;
-  } else return;
-  if (!trackerCloud.config || trackerCloud.session) {
-    forgetInvite();
-    if (trackerCloud.session) cloudError(Error('Bitte melde dich ab und öffne den Einladungslink erneut.'));
-    return;
-  }
-  registrationMode(true);
-  if (!/^[a-f0-9]{32}$/.test(code)) {
-    cloudElement('check').textContent = 'Link unvollständig. Bitte füge den Einladungscode ein.';
-    return;
-  }
-  try { sessionStorage.setItem(inviteKey, code); } catch { /* Continue without reload support. */ }
-  cloudElement('code').value = code;
-  cloudElement('other-code').hidden = false;
-  cloudElement('code-label').hidden = true;
-  previewInvite();
-}
-cloudElement('other-code').addEventListener('click', () => {
-  forgetInvite();
-  cloudElement('other-code').hidden = true;
-  cloudElement('code-label').hidden = false;
-  cloudElement('code').value = '';
-  previewInvite();
-  cloudElement('code').focus();
-});
-cloudElement('code').addEventListener('input', () => {
-  forgetInvite();
-  previewInvite();
-});
+let registering = false;
 function registrationMode(enabled) {
-  inviteCheck++;
-  if (!enabled) forgetInvite();
-  cloudElement('check').hidden = !enabled;
-  cloudElement('check').textContent = '';
-  cloudElement('other-code').hidden = true;
-  cloudElement('code-label').hidden = !enabled;
-  cloudElement('code').required = enabled;
-  cloudElement('code').value = '';
+  registering = enabled;
   cloudElement('password').value = '';
   cloudElement('password').autocomplete = enabled ? 'new-password' : 'current-password';
   cloudElement('password').minLength = enabled ? 8 : 1;
@@ -4334,143 +4248,18 @@ function registrationMode(enabled) {
   cloudElement('mode').textContent = enabled ? 'Zurück zur Anmeldung' : 'Konto erstellen';
   cloudElement('error').hidden = true;
 }
-cloudElement('mode').addEventListener('click', () => registrationMode(!cloudElement('code').required));
-let invitationRequest = 0;
-let invitationTimer;
-function clearInvitationCode() {
-  cloudElement('link').value = '';
-  cloudElement('token').value = '';
-  cloudElement('issued').hidden = true;
-  delete cloudElement('issued').dataset.invite;
-}
-function resetInvitations() {
-  cloudElement('invite-note').value = '';
-  invitationRequest++;
-  clearTimeout(invitationTimer);
-  clearInvitationCode();
-  cloudElement('notice').textContent = '';
-  cloudElement('active-codes').replaceChildren();
-  cloudElement('invites').open = false;
-}
-const invitationDate = new Intl.DateTimeFormat('de-DE', {
-  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'
-});
-function renderInvitations(active, serverTime) {
-  const list = cloudElement('active-codes');
-  list.replaceChildren();
-  clearTimeout(invitationTimer);
-  if (!active.some(item => item.id === cloudElement('issued').dataset.invite)) clearInvitationCode();
-  if (!active.length) {
-    list.textContent = 'Keine gültigen Einladungscodes.';
-    return;
-  }
-  for (const item of active) {
-    const row = document.createElement('li');
-    const info = document.createElement('div');
-    const label = document.createElement('strong');
-    label.textContent = item.hint || 'Altcode · ' + item.id.slice(0, 8);
-    const expiry = document.createElement('time');
-    expiry.dateTime = item.expires;
-    expiry.textContent = 'Gültig bis ' + invitationDate.format(new Date(item.expires)) + ' Uhr';
-    if (item.note) {
-      const note = document.createElement('span');
-      note.className = 'invite-note';
-      note.textContent = item.note;
-      info.append(note);
-    }
-    info.append(label, expiry);
-    const identifier = item.note ? item.note + ' (' + label.textContent + ')' : label.textContent;
-    const revoke = document.createElement('button');
-    revoke.className = 'button';
-    revoke.type = 'button';
-    revoke.textContent = 'Widerrufen';
-    revoke.setAttribute('aria-label', 'Code ' + identifier + ' widerrufen');
-    revoke.addEventListener('click', () => {
-      if (confirm('Einladungscode „' + identifier + '“ widerrufen? Alle anderen Codes bleiben gültig.')) {
-        cloudAction(() => manageInvitations('revoke_one', item.id));
-      }
-    });
-    row.append(info, revoke);
-    list.append(row);
-  }
-  const remaining = Date.parse(active[0].expires) - Date.parse(serverTime);
-  invitationTimer = setTimeout(refreshInvitations, Math.max(1000, remaining + 100));
-}
-async function manageInvitations(action, target = null) {
-  const account = trackerCloud.session;
-  if (!account || !cloudElement('invites').open || cloudElement('invites').hidden) return;
-  const request = ++invitationRequest;
-  let result;
-  try {
-    const note = action === 'create' ? cloudElement('invite-note').value.trim() : '';
-    result = await trackerCloud.invitations(action, target, note || null);
-  } catch (error) {
-    if (request === invitationRequest) cloudElement('active-codes').textContent = 'Liste konnte nicht geladen werden. Bitte erneut aktualisieren.';
-    throw error;
-  }
-  if (account !== trackerCloud.session || request !== invitationRequest || !cloudElement('invites').open) return;
-  if (result.code) {
-    cloudElement('invite-note').value = '';
-    const link = new URL(location.href);
-    link.search = '';
-    link.hash = 'einladung=' + result.code;
-    cloudElement('link').value = link.href;
-    cloudElement('token').value = result.code;
-    cloudElement('issued').dataset.invite = result.issued;
-    cloudElement('issued').hidden = false;
-    cloudElement('notice').textContent = 'Link oder Code jetzt kopieren. Beide gelten für dieselbe Einladung und werden nur einmal vollständig angezeigt.';
-  }
-  if (action === 'revoke_one') {
-    cloudElement('notice').textContent = result.removed ? 'Code widerrufen.' : 'Dieser Code ist bereits ungültig.';
-  }
-  renderInvitations(result.active, result.server_time);
-}
-function refreshInvitations() {
-  if (cloudBusy) {
-    clearTimeout(invitationTimer);
-    invitationTimer = setTimeout(refreshInvitations, 1000);
-    return;
-  }
-  manageInvitations('list').catch(() => {});
-}
-cloudElement('invites').addEventListener('toggle', () => {
-  if (cloudElement('invites').open) refreshInvitations();
-  else resetInvitations();
-});
-cloudElement('reload-codes').addEventListener('click', refreshInvitations);
-cloudElement('generate').addEventListener('click', () => cloudAction(() => manageInvitations('create')));
-async function copyInvitation(token, name) {
-  token.select();
-  try {
-    await navigator.clipboard.writeText(token.value);
-    cloudElement('notice').textContent = name + ' kopiert.';
-  } catch { cloudElement('notice').textContent = 'Bitte den markierten ' + name + ' manuell kopieren.'; }
-}
-cloudElement('copy-link').addEventListener('click', () => copyInvitation(cloudElement('link'), 'Link'));
-cloudElement('copy').addEventListener('click', () => copyInvitation(cloudElement('token'), 'Code'));
-cloudElement('revoke').addEventListener('click', () => {
-  if (!confirm('Alle noch offenen Einladungscodes ungültig machen?')) return;
-  cloudAction(async () => {
-    await trackerCloud.invite('revoke');
-    clearInvitationCode();
-    cloudElement('notice').textContent = 'Alle offenen Codes wurden widerrufen.';
-    await manageInvitations('list');
-  });
-});
+cloudElement('mode').addEventListener('click', () => registrationMode(!registering));
 cloudElement('login-form').addEventListener('submit', event => {
   event.preventDefault();
   cloudAction(async () => {
     if (fileDirty || pendingFileDraft || !views.editor.persistDrafts()) throw Error('Vor der Anmeldung bitte offene Änderungen sichern.');
     const email = cloudElement('email').value.trim();
     const password = cloudElement('password').value;
-    const registering = cloudElement('code').required;
     if (registering) {
-      const code = cloudElement('code').value.trim().toLowerCase();
-      if (!/^[a-f0-9]{32}$/.test(code)) throw Error('Bitte den vollständigen 32-stelligen Einladungscode eingeben.');
-      const signedIn = await trackerCloud.signup(email, password, code);
+      const signedIn = await trackerCloud.signup(email, password);
       registrationMode(false);
       if (!signedIn) {
-        cloudElement('error').textContent = 'Prüfe dein Postfach. Falls du schon ein Konto hast, kannst du dich direkt anmelden.';
+        cloudElement('error').textContent = 'Prüfe dein Postfach und bestätige gegebenenfalls deine E-Mail-Adresse. Wenn du bereits ein Konto hast, melde dich direkt an.';
         cloudElement('error').hidden = false;
         cloudElement('login').textContent = 'Jetzt anmelden';
         return;

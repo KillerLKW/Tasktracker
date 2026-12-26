@@ -11,8 +11,8 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
     <link rel="stylesheet" href="styles.css?v=settings-1">
     <script src="storage.js?v=resume-1" defer></script>
-    <script src="cloud.js?v=invite-2" defer></script>
-    <script src="app.js?v=settings-1" defer></script>
+    <script src="cloud.js?v=signup-1" defer></script>
+    <script src="app.js?v=signup-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -147,9 +147,6 @@
           <form id="cloud-login-form" class="cloud-form" method="post" hidden>
             <label>E-Mail-Adresse<input id="cloud-email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
             <label>Passwort<input id="cloud-password" type="password" autocomplete="current-password" required></label>
-            <small id="cloud-check" role="status" hidden></small>
-            <button type="button" class="button" id="cloud-other-code" hidden>Anderen Code eingeben</button>
-            <label id="cloud-code-label" hidden>Einladungscode<input id="cloud-code" placeholder="Einladungscode" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"><small>Wähle ein Passwort mit mindestens 8 Zeichen.</small></label>
             <button class="button button-primary" id="cloud-login" type="submit">Anmelden</button>
             <button class="button" type="button" id="cloud-mode">Konto erstellen</button>
           </form>
@@ -202,27 +199,6 @@
               <div id="cloud-members"></div>
             </details>
           </div>
-          <details id="cloud-invites" hidden>
-            <summary>Einladungen</summary>
-            <p class="settings-hint">Link und Code gelten zusammen für eine Registrierung innerhalb von sieben Tagen. Teile sie nur mit einer Person. Die E-Mail-Adresse wird nicht bestätigt.</p>
-            <div class="cloud-form">
-              <label>Name oder Notiz (optional)<input id="cloud-invite-note" maxlength="120" autocomplete="off" placeholder="z. B. Anna – Lerngruppe"></label>
-            </div>
-            <div class="file-actions">
-              <button type="button" class="button button-primary" id="cloud-generate">Einladung erstellen</button>
-              <button type="button" class="button" id="cloud-reload-codes">Aktualisieren</button>
-            </div>
-            <div id="cloud-issued" class="cloud-form" hidden>
-              <label>Einmal-Link<input id="cloud-link" readonly autocomplete="off"></label>
-              <button class="button button-primary" id="cloud-copy-link" type="button">Link kopieren</button>
-              <label>Alternativ per Einmalcode<input id="cloud-token" readonly autocomplete="off"></label>
-              <button class="button" id="cloud-copy" type="button">Code kopieren</button>
-            </div>
-            <p class="settings-hint" id="cloud-notice" role="status"></p>
-            <h3>Gültige Codes</h3>
-            <ul id="cloud-active-codes" aria-live="polite"></ul>
-            <button type="button" class="button" id="cloud-revoke">Alle offenen Codes widerrufen</button>
-          </details>
           <button class="button" id="cloud-disconnect" type="button" hidden>Abmelden</button>
           <p class="form-error" id="cloud-error" role="alert" hidden></p>
         </section>
