@@ -1489,26 +1489,27 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .task-destination { display: grid; gap: 5px; font-size: 14px; }
 #task-destination { min-width: 0; width: 100%; max-width: 100%; text-overflow: ellipsis; font-size: 16px; }
 @media (max-width: 1000px) {
-  #task-scope { width: 149px; min-height: 44px; }
+  #task-scope { width: 184px; min-height: 44px; }
   .header-actions:has(.scope-switch:not([hidden])) .sync-status:not(.has-warning) #sync-status-text {
     position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden;
   }
 }
+/* Give the tracker its own row so the brand and today's tools never compete
+   with the native select's intrinsic width on small screens. */
 @media (max-width: 680px) {
-  .header-inner:has(.scope-switch:not([hidden])) .header-actions { flex: 1; min-width: 0; }
-  .header-inner:has(.scope-switch:not([hidden])) .scope-switch { min-width: min(142px, 42vw); }
-  .header-inner:has(.scope-switch:not([hidden])) .timer-mini:not([hidden]) { order: 4; width: 100%; max-width: 100%; }
-  .header-inner:has(.scope-switch:not([hidden])) .header-actions:has(.has-warning) { order: 4; flex: 1 1 100%; justify-content: space-between; }
-  .header-inner:has(.scope-switch:not([hidden])) .sync-status.has-warning #sync-status-text { white-space: normal; }
-}
-
-@media (max-width: 375px) {
-  .scope-switch svg:first-child { display: none; }
-  #task-scope { padding-inline-start: 10px; }
-}
-@media (max-width: 350px) {
-  .header-inner:has(.scope-switch:not([hidden])) .brand { font-size: 17px; gap: 5px; }
-}
-@media (max-width: 330px) {
-  .header-inner:has(.scope-switch:not([hidden])) .brand { font-size: 0; gap: 0; }
+  .header-inner:has(.scope-switch:not([hidden])) { gap: 5px 8px; padding-block: 5px 8px; }
+  .header-actions:has(.scope-switch:not([hidden])) { display: contents; }
+  .header-actions:has(.scope-switch:not([hidden])) .scope-switch {
+    flex: 1 1 100%; order: 2; width: 100%; max-width: 100%;
+  }
+  #task-scope { width: 100%; min-width: 0; padding-inline: 36px 30px; text-align: start; }
+  .header-actions:has(.scope-switch:not([hidden])) .sync-status:not(.has-warning) {
+    margin-inline-start: auto; flex: none;
+  }
+  .header-inner:has(.scope-switch:not([hidden])):has(.sync-status:not(.has-warning)) > #day-tools { margin-inline-start: 0; }
+  .header-actions:has(.scope-switch:not([hidden])) .sync-status.has-warning {
+    order: 3; width: 100%; justify-content: flex-start; color: var(--danger);
+  }
+  .header-actions:has(.scope-switch:not([hidden])) .has-warning #sync-status-text { white-space: normal; overflow-wrap: anywhere; }
+  .header-inner:has(.scope-switch:not([hidden])) .timer-mini:not([hidden]) { order: 4; flex: 1 1 100%; max-width: 100%; }
 }
