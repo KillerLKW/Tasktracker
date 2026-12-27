@@ -600,7 +600,9 @@ function createWeekView(app, views) {
 
 function createTimerView(app, views) {
   let timeControlsReady = false;
-  let selectedTimeTask = null;
+  // Trackers can arrive after the first render. Only a deliberate selection
+  // should override the running timer, including an explicit "Ohne Aufgabe".
+  let manualTimeTask = null;
   let timerMiniVisible = false;
   let timeOptionSignature = "";
   const timeTaskOrder = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
@@ -670,7 +672,7 @@ function createTimerView(app, views) {
     return button;
   }
   function selectTask(id) {
-    selectedTimeTask = id;
+    manualTimeTask = id;
     renderTimePanel();
   }
 
@@ -728,8 +730,8 @@ function createTimerView(app, views) {
         views.home.projectKey(a).localeCompare(views.home.projectKey(b)) || Number(!a.dueDate) - Number(!b.dueDate) ||
         (a.dueDate || "").localeCompare(b.dueDate || "") || timeTaskOrder.compare(a.title, b.title) || a.id.localeCompare(b.id);
     });
-    if (!available.some(t => t.id === selectedTimeTask)) selectedTimeTask = null;
-    if (selectedTimeTask === null) selectedTimeTask = available.find(t => t.timeTracking?.startedAt != null)?.id || "";
+    if (manualTimeTask !== null && !available.some(t => t.id === manualTimeTask)) manualTimeTask = null;
+    const selectedTimeTask = manualTimeTask ?? available.find(t => !t.completed && t.timeTracking?.startedAt != null)?.id ?? "";
     const signature = JSON.stringify(available.map(t => [t.id, t.title, views.home.projectKey(t), t.project, t.dueDate, t.completed, t.timeTracking?.startedAt != null]));
     if (signature !== timeOptionSignature) {
       timeOptionSignature = signature;
@@ -748,7 +750,7 @@ function createTimerView(app, views) {
       timeTaskSelect.replaceChildren(...children);
     }
     timeTaskSelect.value = selectedTimeTask;
-    const task = app.timeTargets().find(t => t.id === selectedTimeTask), state = task?.timeTracking;
+    const task = available.find(t => t.id === selectedTimeTask), state = task?.timeTracking;
     renderTimeMini(task);
     const current = state || taskTime.fresh(timeModeSelect.value);
     const running = current.startedAt !== null;
@@ -800,7 +802,7 @@ function createTimerView(app, views) {
     }
   }
 
-  async function changeTime(action, id = selectedTimeTask, mode = timeModeSelect.value, configuration) {
+  async function changeTime(action, id = timeTaskSelect.value, mode = timeModeSelect.value, configuration) {
     if (!app.canChangeFile() || !app.loaded || app.hasPendingDraft()) return false;
     const task = app.timeTargets().find(item => item.id === id);
     if (!task || task.completed) return false;
@@ -820,10 +822,10 @@ function createTimerView(app, views) {
       event.preventDefault();
       if (!timeConfigForm.reportValidity()) return;
       const config = Object.fromEntries(["focus", "short", "long", "rounds"].map(key => [key, Number(timeConfigForm.elements.namedItem(key).value)]));
-      const task = app.timeTargets().find(t => t.id === selectedTimeTask), status = document.querySelector("#time-config-status");
+      const task = app.timeTargets().find(t => t.id === timeTaskSelect.value), status = document.querySelector("#time-config-status");
       if (!taskTime.validSettings(config)) { status.textContent = "Bitte ganze Minuten von 1 bis 180 und 1 bis 12 Runden eingeben."; return; }
       if (!trackerMerge.equal(taskTime.settings(task?.timeTracking), timeConfigExpected)) { status.textContent = "Die Einstellungen wurden inzwischen geändert. Schließe das Formular und öffne es erneut."; return; }
-      const success = await changeTime("configure", selectedTimeTask, undefined, config);
+      const success = await changeTime("configure", timeTaskSelect.value, undefined, config);
       if (success) { timeConfigTarget = null; renderTimePanel(); }
       status.textContent = success ? "Pomodoro-Einstellungen gespeichert." : document.querySelector("#time-error").textContent || "Die Einstellungen konnten gerade nicht gespeichert werden.";
     });
@@ -836,7 +838,7 @@ function createTimerView(app, views) {
       if (event.currentTarget.open) { timeConfigTarget = null; renderTimePanel(); }
     });
 
-    document.querySelector("#time-edit-task").addEventListener("click", () => { if (selectedTimeTask) views.editor.openTask(selectedTimeTask); });
+    document.querySelector("#time-edit-task").addEventListener("click", () => { if (timeTaskSelect.value) views.editor.openTask(timeTaskSelect.value); });
     document.querySelectorAll("[data-time-mode]").forEach(button => button.addEventListener("click", () => {
       if (timeModeSelect.disabled || timeModeSelect.value === button.dataset.timeMode) return;
       timeModeSelect.value = button.dataset.timeMode;
@@ -848,14 +850,13 @@ function createTimerView(app, views) {
       renderTimePanel();
     });
     document.querySelector("#timer-mini").addEventListener("click", () => {
-      selectedTimeTask = document.querySelector("#timer-mini").dataset.taskId ?? selectedTimeTask;
-      renderTimePanel();
+      selectTask(document.querySelector("#timer-mini").dataset.taskId ?? timeTaskSelect.value);
       openTimeControls();
     });
     timeTaskSelect.addEventListener("change", () => selectTask(timeTaskSelect.value));
-    timeModeSelect.addEventListener("change", () => changeTime("mode", selectedTimeTask, timeModeSelect.value));
+    timeModeSelect.addEventListener("change", () => changeTime("mode", timeTaskSelect.value, timeModeSelect.value));
     document.querySelector("#time-toggle").addEventListener("click", () => {
-      const task = app.timeTargets().find(t => t.id === selectedTimeTask);
+      const task = app.timeTargets().find(t => t.id === timeTaskSelect.value);
       changeTime(task?.timeTracking?.startedAt != null ? "pause" : "start");
     });
     document.querySelector("#time-stop").addEventListener("click", () => changeTime("stop"));
