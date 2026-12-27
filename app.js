@@ -839,6 +839,9 @@ function createTimerView(app, views) {
       timeTaskSelect.replaceChildren(...children);
     }
     timeTaskSelect.value = selectedTimeTask;
+    const displayedTask = document.querySelector(".time-task-value");
+    const label = timeTaskSelect.selectedOptions[0]?.textContent || "Ohne Aufgabe";
+    if (displayedTask.textContent !== label) displayedTask.textContent = label;
     const task = available.find(t => t.id === selectedTimeTask), state = task?.timeTracking;
     renderTimeMini(task);
     const current = state || taskTime.fresh(timeModeSelect.value);
