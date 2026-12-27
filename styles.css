@@ -203,7 +203,10 @@ img { display: block; max-width: 100%; }
     -webkit-tap-highlight-color: transparent;
   }
   /* Keep the labels on one baseline and move the outer pairs clear of the curves. */
-  .mobile-nav > :not(#mobile-new-task) { padding-block: 2px 6px; }
+  .mobile-nav > :not(#mobile-new-task) {
+    min-height: 56px;
+    padding-block: 5px 11px;
+  }
   .mobile-nav > :first-child {
     border-bottom-left-radius: clamp(24px, 8vw, 32px);
     padding-left: 8px;
