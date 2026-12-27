@@ -771,15 +771,33 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .page.is-home-view .task-completion-heading { gap: 8px; }
 .page.is-home-view .task-card .task-dates { margin: 4px 0 0 30px; gap: 2px; }
 .page.is-home-view .task-card .task-progress { margin-left: 30px; }
-.task-actions { display: flex; align-items: center; gap: 6px; }
+.task-actions { display: flex; align-items: center; gap: 3px; }
+.page.is-home-view .task-card.has-dates { row-gap: 0; }
+.page.is-home-view .task-card.has-dates .task-summary { grid-column: 1 / -1; }
+.page.is-home-view .task-card.has-dates .task-dates { margin-block: 0; overflow-wrap: anywhere; }
+.page.is-home-view .task-card.has-dates .task-actions { grid-row: 2; }
+.page.is-home-view .task-card.has-dates > :is(.quick-subtasks, .task-progress) { margin-top: var(--box-inset); }
+.page.is-home-view .task-actions .plan-today.is-planned { display: none; }
+.page.is-home-view .task-card .task-time-button { border-color: transparent; background: transparent; color: var(--muted); }
 .page .task-actions .task-time-button { width: 44px; height: 44px; padding: 0; margin: 0; }
 .page .plan-today {
-  min-height: 44px; padding: 0 9px; font-size: 13px; font-weight: 600;
+  min-height: 44px; min-width: 44px; padding: 0 5px; font-size: 13px; font-weight: 600;
   color: var(--accent); background: var(--accent-soft); border-color: transparent;
   border-radius: var(--box-control-radius); white-space: nowrap;
 }
-.page .plan-today.is-planned { background: transparent; opacity: 1; cursor: default; }
+.page .plan-today:is(.is-planned, .is-planning) {
+  background: var(--accent); color: var(--on-accent); opacity: 1;
+}
+.page .plan-today.is-planned { cursor: default; }
+.page .plan-today.is-planning {
+  position: relative; cursor: progress; color: transparent;
+}
+.plan-today.is-planning::after {
+  content: "✓"; position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 19px; color: var(--on-accent);
+}
 .week-task-footer { flex-wrap: wrap; }
+.week-task-footer .week-task-dates:empty { display: none; }
 .week-task-footer .task-actions { margin-inline-start: auto; }
 
 @media (width < 640px) {

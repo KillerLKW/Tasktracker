@@ -1776,34 +1776,64 @@ function createHomeView(app, views) {
     return { visible: visible.length, total: all.length };
   }
 
+  // Keep the list in place while saving so the next tap still hits the intended task.
+  const todayQueue = new Map();
+
+  async function saveTodayQueue() {
+    app.beginTaskSave();
+    try {
+      app.updateFileStatus();
+      for (const [id, entry] of todayQueue) {
+        try {
+          if (!trackerMerge.equal(app.readTask(id), entry.snapshot)) {
+            throw new Error("Die Aufgabe wurde inzwischen geändert. Bitte erneut einplanen.");
+          }
+          await app.persistPlannedDate(id, entry.snapshot, entry.date);
+        } catch (error) {
+          app.showFileError(new Error("„" + entry.title + "“ konnte nicht für heute eingeplant werden. " + error.message));
+        }
+        todayQueue.delete(id);
+      }
+    } finally {
+      todayQueue.clear();
+      app.endTaskSave();
+      app.refreshTasks();
+      app.updateFileStatus();
+    }
+  }
+
   function createPlanTodayButton(task) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "button plan-today";
+    button.dataset.taskId = task.id;
     const planned = task.plannedDate === app.localDateKey(new Date());
-    button.textContent = planned ? "✓ Heute" : "Heute";
+    button.textContent = "Heute";
     button.title = planned ? "„" + task.title + "“ ist für heute geplant" : "„" + task.title + "“ für heute planen";
     button.setAttribute("aria-label", button.title);
-    button.disabled = planned || !app.canChangeFile() || app.hasPendingDraft();
+    button.disabled = planned;
     if (planned) button.classList.add("is-planned");
-    button.addEventListener("click", async () => {
-      if (!app.canChangeFile() || app.hasPendingDraft() || app.savingSubtasks) return;
+    if (todayQueue.has(task.id)) markPlanning(button);
+    button.addEventListener("click", () => {
+      if (todayQueue.has(task.id)) return;
+      if ((!app.canChangeFile() && !todayQueue.size) || app.hasPendingDraft() || app.savingSubtasks) {
+        app.showFileError(new Error("Bitte zuerst die laufende Bearbeitung abschließen."));
+        return;
+      }
       const raw = app.readTask(task.id);
       if (!raw || raw.deletedAt || task.completed) return;
-      button.disabled = true;
-      app.beginTaskSave();
-      try {
-        app.updateFileStatus();
-        await app.persistPlannedDate(task.id, structuredClone(raw), app.localDateKey(new Date()));
-      } catch (error) {
-        app.showFileError(error);
-      } finally {
-        app.endTaskSave();
-        app.refreshTasks();
-        app.updateFileStatus();
-      }
+      todayQueue.set(task.id, { title: task.title, snapshot: structuredClone(raw), date: app.localDateKey(new Date()) });
+      markPlanning(button);
+      if (todayQueue.size === 1) saveTodayQueue();
     });
     return button;
+  }
+
+  function markPlanning(button) {
+    button.disabled = true;
+    button.classList.add("is-planning");
+    button.setAttribute("aria-busy", "true");
+    button.setAttribute("aria-label", "Für heute ausgewählt, wird gespeichert");
   }
 
   function createTaskActions(task) {
@@ -1856,10 +1886,15 @@ function createHomeView(app, views) {
         const summary = document.createElement("div"); summary.className = "task-summary";
         const heading = document.createElement("div"); heading.className = "task-completion-heading";
         heading.append(createCompletionCheckbox(task), title);
-        summary.append(heading, dates);
+        summary.append(heading);
+        const plannedToday = task.plannedDate === app.localDateKey(now);
+        if (plannedToday) summary.append(dates);
+        else if (dates.childElementCount) row.classList.add("has-dates");
         row.classList.add('task-card');
         row.classList.toggle('is-overdue', views.week.isTaskOverdue(task, app.localDateKey(now)));
-        row.append(summary, createTaskActions(task), createTaskCardExtras(task));
+        row.append(summary);
+        if (!plannedToday && dates.childElementCount) row.append(dates);
+        row.append(createTaskActions(task), createTaskCardExtras(task));
         views.editor.bindTaskRow(row, task);
         return row;
       };
