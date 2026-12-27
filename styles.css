@@ -202,6 +202,8 @@ img { display: block; max-width: 100%; }
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
+  .mobile-nav > :first-child { border-bottom-left-radius: clamp(24px, 8vw, 32px); }
+  .mobile-nav > :last-child { border-bottom-right-radius: clamp(24px, 8vw, 32px); }
   .mobile-nav > :is([aria-current="page"], [aria-expanded="true"], :active) {
     background: var(--accent-soft);
     color: var(--accent);
@@ -1408,9 +1410,11 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 }
 @media (max-width: 540px) {
   #day-filters { display: grid; }
-  #day { --day-gap: 11px; }
+  #day { --day-gap: 11px; --day-action-radius: calc(var(--card-radius) + var(--day-inset) + var(--box-border)); }
   .day-focus-title .task-open { text-wrap: balance; }
   .day-actions { gap: 10px; }
+  /* Concentric lower corners around the full-width timer button. */
+  #day-next { border-end-start-radius: var(--day-action-radius); border-end-end-radius: var(--day-action-radius); }
   .day-actions .button { width: 100%; }
   .is-today .page { padding-bottom: 6px; }
 }
