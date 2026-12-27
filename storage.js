@@ -386,23 +386,44 @@ const taskStorage = (() => {
     });
   }
 
-  async function updateTime(id, expected, next) {
-    if (!taskTime.valid(next)) throw new Error("Ungültige Zeiterfassung.");
+  // A timer handoff must either save both clocks or leave both untouched.
+  async function updateTimes(changes) {
+    if (changes.some(change => !taskTime.valid(change.next))) throw new Error("Ungültige Zeiterfassung.");
     const db = await open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction("tasks", "readwrite"), store = tx.objectStore("tasks"), request = store.get(id);
-      let saved, failure;
-      request.onsuccess = () => {
-        const task = request.result;
-        if (!validTask(task) || task.deletedAt || JSON.stringify(task.timeTracking) !== JSON.stringify(expected)) {
-          failure = new Error("Die Zeiterfassung wurde in einem anderen Fenster geändert. Bitte die Seite neu laden.");
-          tx.abort(); return;
-        }
-        saved = { ...task, timeTracking: structuredClone(next) }; store.put(saved);
-      };
+      const stores = changes.some(change => change.id === "") ? ["tasks", "recovery"] : ["tasks"];
+      const tx = db.transaction(stores, "readwrite");
+      const saved = new Map();
+      let failure;
+      for (const { id, expected, next } of changes) {
+        const free = id === "";
+        const store = tx.objectStore(free ? "recovery" : "tasks");
+        const request = store.get(free ? "free-time" : id);
+        request.onsuccess = () => {
+          const value = request.result;
+          if ((!free && (!validTask(value) || value.deletedAt)) ||
+              JSON.stringify(free ? value : value.timeTracking) !== JSON.stringify(expected)) {
+            failure = new Error("Die Zeiterfassung wurde in einem anderen Fenster geändert. Bitte die Seite neu laden.");
+            tx.abort();
+            return;
+          }
+          if (free) {
+            store.put(structuredClone(next), "free-time");
+          } else {
+            const task = { ...value, timeTracking: structuredClone(next) };
+            store.put(task);
+            saved.set(id, task);
+          }
+        };
+      }
       tx.oncomplete = () => resolve(saved);
       tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error("Zeit konnte nicht gespeichert werden."));
     });
+  }
+
+  async function updateTime(id, expected, next) {
+    const saved = await updateTimes([{ id, expected, next }]);
+    return saved.get(id);
   }
 
   async function updateDetails(id, expected, details, semester) {
@@ -485,21 +506,8 @@ const taskStorage = (() => {
     return state;
   }
   async function updateFreeTime(expected, next) {
-    if (!taskTime.valid(next)) throw new Error("Ungültige Zeiterfassung.");
-    const db = await open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction("recovery", "readwrite"), store = tx.objectStore("recovery"), request = store.get("free-time");
-      let failure;
-      request.onsuccess = () => {
-        if (JSON.stringify(request.result) !== JSON.stringify(expected)) {
-          failure = new Error("Die freie Zeiterfassung wurde in einem anderen Fenster geändert. Bitte die Seite neu laden.");
-          tx.abort(); return;
-        }
-        store.put(structuredClone(next), "free-time");
-      };
-      tx.oncomplete = () => resolve(next);
-      tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error("Zeit konnte nicht gespeichert werden."));
-    });
+    await updateTimes([{ id: "", expected, next }]);
+    return next;
   }
 
   async function draftOperation(action, value, key = "file") {
@@ -552,7 +560,7 @@ const taskStorage = (() => {
     });
   }
 
-  return { load, add, setCompleted, updateTime, updateDetails, updatePlannedDate, deleteTask, loadFreeTime, updateFreeTime,
+  return { load, add, setCompleted, updateTime, updateTimes, updateDetails, updatePlannedDate, deleteTask, loadFreeTime, updateFreeTime,
     loadProjectOrder: async () => (await draftOperation("get", undefined, "project-order")) || [], saveProjectOrder,
     loadProjectStyles: async () => (await draftOperation("get", undefined, "project-styles")) || [],
     loadDraft: () => draftOperation("get"),

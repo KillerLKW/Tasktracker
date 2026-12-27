@@ -741,7 +741,7 @@ function createTimerView(app, views) {
     control.addEventListener("click", async () => {
       const current = app.timeTargets().find(t => t.id === task.id);
       if (!current?.timeTracking || current.completed || (current.timeTracking.startedAt !== null) !== running) return;
-      const saved = await changeTime(running ? "pause" : "start", task.id, current.timeTracking.mode);
+      const saved = await changeTime(running ? "pause" : "switch", task.id, current.timeTracking.mode);
       if (saved) selectTask(task.id);
     });
     return control;
@@ -763,8 +763,7 @@ function createTimerView(app, views) {
     recent.sort((a, b) => Number(b.running) - Number(a.running) || b.at - a.at);
     const items = recent.slice(0, 5);
     const today = localDateKey(new Date());
-    const busy = available.some(t => !t.completed && t.timeTracking?.startedAt != null);
-    const signature = JSON.stringify([today, selectedId, locked, busy, items.map(({ task, at, running }) =>
+    const signature = JSON.stringify([today, selectedId, locked, items.map(({ task, at, running }) =>
       [task.id, task.title, task.project, task.completed, at, running, task.timeTracking.totalMs, task.timeTracking.elapsedMs])]);
     if (signature === recentSignature) {
       const active = items.find(item => item.running);
@@ -804,7 +803,7 @@ function createTimerView(app, views) {
       });
       row.append(button);
       if (task.completed) row.className = "recent-completed";
-      else row.append(recentTimerButton(task, running, locked || (busy && !running)));
+      else row.append(recentTimerButton(task, running, locked));
       return row;
     }));
   }
@@ -4206,41 +4205,67 @@ function timeTargets() {
   return [{ id: "", title: "Ohne Aufgabe", timeTracking: fileDocument ? fileDocument.freeTimeTracking : browserFreeTime }, ...taskScope.timerTasks()];
 }
 
+async function saveTimerChanges(other, changes, timestamp) {
+  if (!other && !fileDocument) {
+    const saved = await taskStorage.updateTimes(changes);
+    const free = changes.find(change => change.id === "");
+    if (free) browserFreeTime = free.next;
+    tasks = tasks.map(t => saved.get(t.id) || t);
+    return;
+  }
+  const doc = other ? other.space.doc : fileDocument;
+  const next = structuredClone(doc);
+  for (const change of changes) {
+    if (change.id === "") next.freeTimeTracking = change.next;
+    else next.tasks.find(t => t.id === change.id).timeTracking = change.next;
+  }
+  next.updatedAt = new Date(timestamp).toISOString();
+  if (other) return taskScope.save(other.space, next);
+  trackerFiles.validate(next);
+  await saveWorkingDraft(next);
+  if (completionUndo?.document === fileDocument) completionUndo.document = next;
+  fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
+}
+
+function timerChange(task, action, timestamp, mode, configuration) {
+  const other = taskScope.remote(task.id);
+  const expected = task.timeTracking;
+  const next = taskTime.transition(expected, action, timestamp, mode, configuration);
+  return { other, id: other ? other.rawId : task.id, expected, next };
+}
+
 async function changeTime(action, id, mode, configuration) {
   if (!canChangeFile() || !tasksLoaded || trackerDraftPending()) return false;
-  const task = timeTargets().find(t => t.id === id);
+  const targets = timeTargets();
+  const task = targets.find(t => t.id === id);
   if (!task || task.completed) return false;
   savingTask = true;
   updateFileStatus();
   try {
-    if (action === "start") {
-      if (timeTargets().some(t => !t.completed && t.id !== id && t.timeTracking?.startedAt != null)) throw new Error("Bitte den laufenden Timer zuerst unterbrechen oder beenden.");
+    const switching = action === "switch";
+    const active = targets.filter(t => !t.completed && t.id !== id && t.timeTracking?.startedAt != null);
+    if ((action === "start" && active.length) || (switching && active.length > 1)) {
+      throw new Error("Bitte den laufenden Timer zuerst unterbrechen oder beenden.");
     }
     const state = task.timeTracking;
     const timestamp = action === "finish" && piRevision
       ? state.startedAt + taskTime.limit(state) - state.elapsedMs : Date.now();
-    const nextState = taskTime.transition(state, action, timestamp, mode, configuration);
-    const other = taskScope.remote(id);
-    if (other) {
-      const next = structuredClone(other.space.doc);
-      if (!other.rawId) next.freeTimeTracking = nextState;
-      else next.tasks.find(item => item.id === other.rawId).timeTracking = nextState;
-      next.updatedAt = new Date(timestamp).toISOString();
-      await taskScope.save(other.space,next);
-    } else if (fileDocument) {
-      const next = structuredClone(fileDocument);
-      if (id === "") next.freeTimeTracking = nextState;
-      else next.tasks.find(t => t.id === id).timeTracking = nextState;
-      next.updatedAt = new Date(timestamp).toISOString();
-      trackerFiles.validate(next);
-      await saveWorkingDraft(next);
-      if (completionUndo?.document === fileDocument) completionUndo.document = next;
-      fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
-    } else if (id === "") {
-      browserFreeTime = await taskStorage.updateFreeTime(browserFreeTime, nextState);
+    const target = timerChange(task, switching ? "start" : action, timestamp, mode, configuration);
+    if (!switching || !active.length) {
+      await saveTimerChanges(target.other, [target], timestamp);
     } else {
-      const saved = await taskStorage.updateTime(id, task.timeTracking, nextState);
-      tasks = tasks.map(t => t.id === id ? saved : t);
+      const previous = timerChange(active[0], "pause", timestamp);
+      if (previous.other?.space.id === target.other?.space.id) {
+        await saveTimerChanges(target.other, [previous, target], timestamp);
+      } else {
+        // Separate trackers use independent revisions. Confirm the pause before starting another timer.
+        await saveTimerChanges(previous.other, [previous], timestamp);
+        try {
+          await saveTimerChanges(target.other, [target], timestamp);
+        } catch (error) {
+          throw new Error("Der bisherige Timer wurde pausiert. Der neue Timer konnte nicht gestartet werden. " + error.message);
+        }
+      }
     }
     return true;
   } finally {
