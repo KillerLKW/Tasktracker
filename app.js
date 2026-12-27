@@ -637,22 +637,33 @@ function createTimerView(app, views) {
     if (app.savingSubtasks || views.home.checklistRefreshDelay()) return;
     timeWorkspaceSignature = signature; timeWorkspaceRevision = revision;
     document.querySelector("#time-task-title").textContent = task?.title || "Ohne Aufgabe";
-    document.querySelector("#time-task-project").textContent = task?.id ? task.project || "Ohne Projekt" : "Freie Zeiterfassung";
+    const project = task?.id ? task.project || "Ohne Projekt" : "Freie Zeiterfassung";
+    document.querySelector("#time-task-project").textContent = project;
     document.querySelector("#time-task-project").title = task?.project || "";
+    document.querySelector(".time-project-caption").textContent = project;
+    const wide = document.querySelector("#time-view").clientWidth >= 720;
     const extras = document.querySelector("#time-task-extras");
     const focusedSubtask = extras.contains(document.activeElement) ? document.activeElement.dataset.subtaskId : null;
     extras.replaceChildren();
     if (raw) {
       const key = JSON.stringify([app.documentKey(), task.id]);
-      // Open the checklist on its first visit; subsequent renders retain the user's choice.
-      if (!timeWorkspaceSeen.has(key)) { views.home.expandChecklist(task.id); timeWorkspaceSeen.add(key); }
+      // Keep the first mobile visit compact and respect later manual changes.
+      if (!timeWorkspaceSeen.has(key)) {
+        if (wide) views.home.expandChecklist(task.id);
+        timeWorkspaceSeen.add(key);
+      }
       extras.append(views.home.createTaskCardExtras(task));
     }
     if (focusedSubtask) [...extras.querySelectorAll("input")].find(input => input.dataset.subtaskId === focusedSubtask)?.focus({ preventScroll: true });
     document.querySelector("#time-edit-task").hidden = !raw;
     document.querySelector("#time-task-empty").hidden = !!raw && !!(task.checklist?.length || task.description);
     document.querySelector("#time-task-empty").textContent = raw ? "Noch keine Unteraufgaben oder Notizen. Über Bearbeiten kannst du sie ergänzen." : "Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.";
-    document.querySelector("#time-task-notes").hidden = !task?.description;
+    const notes = document.querySelector("#time-task-notes");
+    if (notes.dataset.taskId !== (task?.id || "")) {
+      notes.open = wide;
+      notes.dataset.taskId = task?.id || "";
+    }
+    notes.hidden = !task?.description;
     document.querySelector("#time-task-description").textContent = task?.description || "";
   }
   function timeClock(ms) {
@@ -799,7 +810,7 @@ function createTimerView(app, views) {
       button.append(info, total);
       button.addEventListener("click", () => {
         selectTask(task.id);
-        document.querySelector("#time-task-title").focus();
+        timeTaskSelect.focus();
       });
       row.append(button);
       if (task.completed) row.className = "recent-completed";

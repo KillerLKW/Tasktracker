@@ -1067,7 +1067,9 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .time-mode-tabs button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .time-mode-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .time-mode-tabs button:disabled { opacity: .6; cursor: default; }
-.time-task-field { display: block; min-width: 0; font-size: 12px; color: var(--muted); }
+.time-task-choice { display: flex; align-items: end; gap: 8px; min-width: 0; }
+.time-project-caption { display: none; }
+.time-task-field { flex: 1; display: block; min-width: 0; font-size: 12px; color: var(--muted); }
 #time-task { display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 48px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: 12px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface); contain: paint; text-overflow: ellipsis; }
 .time-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .time-focus-card, .time-task-card { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
@@ -1558,10 +1560,13 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 @container timer-workspace (width < 720px) {
   #time-view .time-content, .time-workspace { gap: 12px; }
   .time-mode-tabs { width: 100%; }
-  .time-task-picker { position: relative; display: block; min-width: 0; margin-top: 6px; }
+  .time-task-label, .time-task-heading, #time-task-empty { display: none; }
+  .time-task-card:not(:has(#time-task-extras > *, .time-notes:not([hidden]))) { display: none; }
+  .time-project-caption { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .time-task-picker { position: relative; display: block; min-width: 0; margin-top: 3px; }
   .time-task-value {
-    display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 9px 12px;
-    font-size: 16px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; text-wrap: balance;
+    display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 7px 10px;
+    font-size: 15px; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; text-wrap: balance;
     border: 1px solid var(--control-border); border-radius: var(--card-radius); background: var(--surface);
   }
   .time-task-value::after {
@@ -1578,12 +1583,15 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   #time-view #time-phase { margin-top: 2px; }
   #time-view.is-pomodoro .time-display { width: min(100%, 164px); margin-bottom: 12px; }
   #time-view.is-pomodoro #time-clock { font-size: 37px; }
-  .time-task-heading { gap: 8px; margin-bottom: 6px; align-items: center; }
-  #time-task-title:focus:not(:focus-visible) { outline: none; }
-  #time-task-title { font-size: 17px; line-height: 1.3; }
+  #time-view .time-task-card { padding: 0 12px; }
+  #time-task-extras .quick-subtasks > summary { min-height: 44px; }
+  #time-task-extras:has(> *) { padding-block: 4px; }
+  #time-task-extras:has(> *) + #time-task-empty + .time-notes { border-top: 1px solid var(--border); }
+  #time-task-card .time-notes { border: 0; padding: 0; margin: 0; }
+  #time-task-card .time-notes summary { line-height: 44px; }
+  #time-task-card .time-notes[open] { padding-bottom: 8px; }
   #time-edit-task { width: 44px; height: 44px; padding: 0; }
   #time-edit-task span { display: none; }
   #time-edit-task svg { display: block; }
-  .time-notes { margin-top: 8px; padding-top: 8px; }
-  #time-task-description { margin-bottom: 0; }
+  #time-task-description { margin: 0 0 12px; }
 }
