@@ -879,6 +879,39 @@ function createTimerView(app, views) {
 
 "use strict";
 
+// Sample the timer at the click, before a queued save or a dialog can delay it.
+// Positions use the task's work clock so pauses and rest periods never add time.
+function checklistWorkPosition(state, now = Date.now()) {
+  if (!state || state.phase !== "focus" || (state.startedAt === null && !state.elapsedMs)) return null;
+  const start = Math.max(0, state.totalMs - state.elapsedMs);
+  return { start, end: start + taskTime.elapsed(state, now) };
+}
+
+function setChecklistDone(list, item, done, position) {
+  if (done && !item.done && position) {
+    // Reopening retains earlier work. Only assign the unclaimed part of this session.
+    let cursor = position.start;
+    for (const other of list) cursor = Math.max(cursor, other.subtaskThroughMs ?? 0);
+    if (position.end > cursor) {
+      item.subtaskTimeMs = (item.subtaskTimeMs ?? 0) + position.end - cursor;
+      item.subtaskThroughMs = position.end;
+    }
+  }
+  item.done = done;
+}
+
+function subtaskDuration(item) {
+  const duration = document.createElement("small");
+  duration.className = "subtask-duration";
+  duration.hidden = !item.subtaskTimeMs;
+  if (!duration.hidden) {
+    duration.textContent = views.timer.formatTime(item.subtaskTimeMs);
+    duration.title = "Anteil an der Arbeitszeit der Aufgabe";
+    duration.setAttribute("aria-label", "Arbeitszeit der Unteraufgabe: " + duration.textContent);
+  }
+  return duration;
+}
+
 function createTaskEditor(app, views) {
   const taskDialog = document.querySelector("#task-dialog");
   const taskForm = document.querySelector("#task-form");
@@ -1131,7 +1164,14 @@ function createTaskEditor(app, views) {
       row.classList.toggle("is-done", item.done);
       const done = document.createElement("input"); done.type = "checkbox"; done.checked = item.done;
       done.setAttribute("aria-label", "Unteraufgabe " + (index + 1) + " erledigt");
-      done.addEventListener("change", () => { item.done = done.checked; row.classList.toggle("is-done", item.done); updateOptionsProgress(); });
+      const duration = subtaskDuration(item);
+      done.addEventListener("change", () => {
+        const position = checklistWorkPosition(app.readTask(optionsTaskId)?.timeTracking);
+        setChecklistDone(optionsChecklist, item, done.checked, position);
+        row.classList.toggle("is-done", item.done);
+        row.querySelector(".subtask-duration").replaceWith(subtaskDuration(item));
+        updateOptionsProgress();
+      });
       const text = document.createElement("input"); text.type = "text"; text.value = item.text;
       text.required = true; text.maxLength = 2000; text.placeholder = "Was ist zu tun?";
       text.setAttribute("aria-label", "Unteraufgabe " + (index + 1));
@@ -1144,7 +1184,7 @@ function createTaskEditor(app, views) {
         const next = document.querySelectorAll("#options-subtasks input[type=text]")[Math.min(index, optionsChecklist.length - 1)];
         (next || document.querySelector("#options-add-subtask")).focus();
       });
-      row.append(done, text, remove); return row;
+      row.append(done, text, remove, duration); return row;
     });
     document.querySelector("#options-subtasks").replaceChildren(...rows);
     updateOptionsProgress();
@@ -2042,7 +2082,9 @@ function createHomeView(app, views) {
         app.saveQuickSubtask(task.id, item.id, checkbox.checked, expected, sourceRevision);
       });
       const text = document.createElement("span"); text.textContent = item.text;
-      label.append(checkbox, text); row.append(label); list.append(row);
+      label.append(checkbox, text);
+      if (item.subtaskTimeMs) label.append(subtaskDuration(item));
+      row.append(label); list.append(row);
     }
     const edit = document.createElement("button"); edit.type = "button"; edit.className = "quick-subtask-edit";
     edit.textContent = "Bearbeiten / hinzufügen";
@@ -4120,7 +4162,8 @@ async function changeTime(action, id, mode, configuration) {
 views.timer.init();
 async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
   if (!tasksLoaded || (savingTask && !quickSubtaskSaving) || fileBusy || trackerDraftPending()) { refreshHomeTasks(); return; }
-  quickSubtaskQueue.push({ id, subtaskId, done, expected, sourceRevision });
+  const position = done ? checklistWorkPosition(displayTaskRecord(id)?.timeTracking) : null;
+  quickSubtaskQueue.push({ id, subtaskId, done, expected, sourceRevision, position });
   if (quickSubtaskSaving) return;
   quickSubtaskSaving = true;
   savingTask = true; updateFileStatus();
@@ -4137,7 +4180,7 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
     const details = taskDetails.values(expected);
     const item = details.checklist.find(item => item.id === subtaskId);
     if (!item) throw new Error("Die Unteraufgabe wurde inzwischen geändert.");
-    item.done = done;
+    setChecklistDone(details.checklist, item, done, change.position);
     const other = taskScope.remote(id);
     if (other) {
       await taskScope.save(other.space, trackerFiles.updateDetails(other.space.doc,other.rawId,expected,details));

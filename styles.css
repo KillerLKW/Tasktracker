@@ -1522,3 +1522,11 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
     white-space: normal; overflow-wrap: anywhere; color: var(--danger);
   }
 }
+
+.subtask-duration {
+  flex: none; margin-inline-start: auto; font-size: 12px; line-height: 1.6;
+  font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap;
+}
+#task-options .options-subtask .subtask-duration {
+  grid-column: 2; justify-self: start; margin: -8px 0 3px;
+}

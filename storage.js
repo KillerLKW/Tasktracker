@@ -232,7 +232,12 @@ const taskRepeat = {
     };
     return { id: `${rule.seriesId}:${rule.index + 1}`, title: task.title, taskType: task.taskType || "task",
       ...taskEstimate(task), project: task.project || "", projectId: task.projectId || "", plannedDate: shift(planned), dueDate: shift(due),
-      description: task.description || "", checklist: (task.checklist || []).map(item => ({ ...structuredClone(item), done: false })),
+      description: task.description || "", checklist: (task.checklist || []).map(item => {
+        const copy = structuredClone(item);
+        delete copy.subtaskTimeMs;
+        delete copy.subtaskThroughMs;
+        return { ...copy, done: false };
+      }),
       progress: 0, progressMode: taskProgress.mode(task), completed: false, createdAt: task.completedAt || task.createdAt || new Date().toISOString(),
       repeatRule: { ...structuredClone(rule), index: rule.index + 1 } };
   },
@@ -267,7 +272,8 @@ const taskDetails = {
     return (t.taskType === undefined || ["task", "lecture", "tutorial"].includes(t.taskType)) && taskRepeat.valid(t.repeatRule) &&
       taskProgress.valid(t) && (t.description === undefined || (typeof t.description === "string" && t.description.length <= 100000)) &&
       (t.checklist === undefined || (Array.isArray(t.checklist) && t.checklist.length <= 1000 &&
-        t.checklist.every(c => c && typeof c.id === "string" && !!c.id && typeof c.text === "string" && c.text.length <= 2000 && typeof c.done === "boolean") &&
+        t.checklist.every(c => c && typeof c.id === "string" && !!c.id && typeof c.text === "string" && c.text.length <= 2000 && typeof c.done === "boolean" &&
+          [c.subtaskTimeMs, c.subtaskThroughMs].every(ms => ms === undefined || (Number.isFinite(ms) && ms >= 0))) &&
         new Set(t.checklist.map(c => c.id)).size === t.checklist.length));
   },
   same(a, b) { return (b.completed === undefined || taskCompletion.isDone(a) === b.completed) && JSON.stringify(this.values(a)) === JSON.stringify(this.values(b)); }
