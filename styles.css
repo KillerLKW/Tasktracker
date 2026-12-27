@@ -175,7 +175,7 @@ img { display: block; max-width: 100%; }
     place-content: center space-between;
     place-items: center;
     /* Keep the same margin on all three edges, even with a display cutout. */
-    --nav-edge: max(clamp(11px, 3vw, 16px), calc(env(safe-area-inset-bottom, 0px) - 8px),
+    --nav-edge: max(clamp(12px, 3vw, 16px), calc(env(safe-area-inset-bottom, 0px) - 16px),
       env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     padding: 6px var(--nav-edge) var(--nav-edge);
     background: var(--surface);
@@ -1341,7 +1341,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #day .quick-subtasks:not([open]) + .day-duration { border-left: 1px solid var(--control-border); padding-left: 14px; }
 .day-duration, .day-deadline { gap: 7px; }
 .day-actions { flex-direction: column-reverse; gap: 10px; }
-.day-actions .button { border-radius: var(--box-control-radius); min-width: 166px; font-size: 16px; }
+.day-actions .button { border-radius: var(--card-radius); min-width: 166px; font-size: 16px; }
 .day-clock { font-variant-numeric: tabular-nums; }
 #day-more h2 { font-size: 20px; margin: 2px 0 10px; display: flex; align-items: center; gap: 10px; }
 #day .task-count { margin-left: 0; background: var(--border); color: var(--text); font-weight: 600; font-size: 13px; line-height: 1.4; padding: 0 7px; border-radius: 5px; }
@@ -1398,7 +1398,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .day-swap { margin-right: -9px; }
   .day-focus-title { font-size: 19px; min-height: 28px; }
   .day-actions { flex-direction: row; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 7px; flex-wrap: wrap; gap: 6px; }
-  .day-actions .button { min-height: 42px; min-width: 0; font-size: 15px; padding: 7px 13px; margin-left: auto; border-radius: calc(var(--day-radius) - var(--day-inset) - 1px); }
+  .day-actions .button { min-height: 44px; min-width: 0; font-size: 15px; padding: 7px 13px; margin-left: auto; }
   #day-more h2 { font-size: 19px; margin: 1px 0 8px; }
   .day-list li { min-height: 50px; gap: 10px; padding: 3px 3px 3px 13px; }
   .day-list .task-open { font-size: 15px; }
@@ -1409,6 +1409,9 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 @media (max-width: 540px) {
   #day-filters { display: grid; }
   #day { --day-gap: 11px; }
+  .day-focus-title .task-open { text-wrap: balance; }
+  .day-actions { gap: 10px; }
+  .day-actions .button { width: 100%; }
   .is-today .page { padding-bottom: 6px; }
 }
 @media (max-width: 370px) {

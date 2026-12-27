@@ -2678,11 +2678,16 @@ function createTodayView(app, views) {
     }
     focusCard(open[0], open, now);
     totals(all, now);
+    const lateToday = open.some(task => task.dueDate && task.dueDate < date);
     for (const [name, items] of [["more", open.slice(1)], ["overdue", groups.overdue.filter(matches)], ["done", finished]]) {
       const section = get(name);
       section.hidden = !items.length;
       const label = section.querySelector("span");
-      label.textContent = items.length + (name !== "overdue" ? "" : items.length === 1 ? " überfällige Aufgabe" : " überfällige Aufgaben");
+      label.textContent = String(items.length);
+      if (name === "overdue") {
+        const noun = items.length === 1 ? "überfällige Aufgabe" : "überfällige Aufgaben";
+        label.textContent += (lateToday ? " weitere " : " ") + noun;
+      }
       section.querySelector("ul").replaceChildren(...items.map(task => listRow(task, name)));
     }
     get("empty").hidden = !!open.length;
