@@ -171,12 +171,13 @@ img { display: block; max-width: 100%; }
   .mobile-nav {
     flex: none;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    align-items: center;
-    justify-items: center;
-    /* Keep both outer tabs clear of rounded corners and center the add button. */
-    --nav-edge: max(clamp(12px, 4vw, 20px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-    padding: 6px var(--nav-edge) max(14px, calc(4px + env(safe-area-inset-bottom, 0px)));
+    grid-template-columns: repeat(5, minmax(0, 88px));
+    place-content: center space-between;
+    place-items: center;
+    /* Keep the same margin on all three edges, even with a display cutout. */
+    --nav-edge: max(clamp(14px, 4vw, 20px), env(safe-area-inset-bottom, 0px),
+      env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    padding: 6px var(--nav-edge) var(--nav-edge);
     background: var(--surface);
     border-top: 1px solid var(--border);
   }
