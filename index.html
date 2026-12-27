@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=subtask-work-1">
+    <link rel="stylesheet" href="styles.css?v=recent-tasks-1">
     <script src="storage.js?v=subtask-work-1" defer></script>
     <script src="cloud.js?v=all-spaces-1" defer></script>
-    <script src="app.js?v=subtask-work-1" defer></script>
+    <script src="app.js?v=recent-tasks-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -358,10 +358,15 @@
             </details>
           </section>
           <section class="time-task-card" id="time-task-card" aria-label="Aktuelle Aufgabe">
-            <div class="time-task-heading"><div><span id="time-task-project"></span><h3 id="time-task-title">Ohne Aufgabe</h3></div><button type="button" class="button" id="time-edit-task">Bearbeiten</button></div>
+            <div class="time-task-heading"><div><span id="time-task-project"></span><h3 id="time-task-title" tabindex="-1">Ohne Aufgabe</h3></div><button type="button" class="button" id="time-edit-task">Bearbeiten</button></div>
             <div id="time-task-extras"></div>
             <p id="time-task-empty">Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.</p>
             <details class="time-notes" id="time-task-notes" open hidden><summary>Notizen</summary><p id="time-task-description"></p></details>
+            <section class="time-recent" aria-labelledby="time-recent-heading">
+              <h3 id="time-recent-heading">Zuletzt bearbeitet</h3>
+              <p id="time-recent-empty">Hier erscheinen Aufgaben, sobald du dafür Zeit erfasst.</p>
+              <ol id="time-recent-list"></ol>
+            </section>
           </section>
           </div>
           <button class="timer-visibility" id="timer-visibility" type="button" aria-controls="timer-mini" aria-expanded="false">Timer einblenden</button>

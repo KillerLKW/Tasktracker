@@ -719,6 +719,58 @@ function createTimerView(app, views) {
     mini.title = task.title + " · " + phase + " · " + (running ? "Läuft" : "Bereit / unterbrochen");
     mini.setAttribute("aria-label", mini.title + " · " + clock + ". Zeiterfassung öffnen");
   }
+  const recentClock = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
+  let recentSignature = "";
+
+  function renderRecentTasks(available, selectedId, locked) {
+    if (app.view !== "time") return;
+    const recent = [];
+    for (const task of available) {
+      const state = task.timeTracking;
+      if (!task.id || !state || app.taskScope.remote(task.id)?.rawId === "") continue;
+      const last = state.entries.at(-1);
+      const running = state.startedAt !== null;
+      if (!running && !last) continue;
+      const at = running ? state.startedAt : last.at + last.durationMs;
+      recent.push({ task, at, running });
+    }
+    recent.sort((a, b) => Number(b.running) - Number(a.running) || b.at - a.at);
+    const items = recent.slice(0, 5);
+    const today = localDateKey(new Date());
+    const signature = JSON.stringify([today, selectedId, locked, items.map(({ task, at, running }) =>
+      [task.id, task.title, task.project, task.completed, at, running])]);
+    if (signature === recentSignature) return;
+    recentSignature = signature;
+    const list = document.querySelector("#time-recent-list");
+    document.querySelector("#time-recent-empty").hidden = items.length > 0;
+    list.replaceChildren(...items.map(({ task, at, running }) => {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.disabled = locked;
+      button.setAttribute("aria-current", String(task.id === selectedId));
+      const info = document.createElement("span");
+      const title = document.createElement("strong");
+      title.textContent = task.title;
+      const project = document.createElement("span");
+      project.textContent = (task.project || "Ohne Projekt") + (task.completed ? " · Erledigt" : "");
+      info.append(title, project);
+      const time = document.createElement("time");
+      const date = new Date(at);
+      time.dateTime = date.toISOString();
+      time.title = date.toLocaleString("de-DE");
+      time.textContent = running ? "Läuft" : localDateKey(date) === today ? recentClock.format(date) : timeTaskDueFormat.format(date);
+      if (running) time.className = "is-running";
+      button.append(info, time);
+      button.addEventListener("click", () => {
+        selectTask(task.id);
+        document.querySelector("#time-task-title").focus();
+      });
+      row.append(button);
+      return row;
+    }));
+  }
+
   function renderTimePanel() {
     if (!timeControlsReady) return;
     const available = app.timeTargets().sort((a, b) => {
@@ -775,6 +827,7 @@ function createTimerView(app, views) {
     });
     renderTimeConfig(current, locked, task);
     renderTimeWorkspace(task);
+    renderRecentTasks(available, selectedTimeTask, locked);
     document.querySelector("#time-edit-task").disabled = locked;
     document.querySelector("#time-toggle").disabled = locked || !task || task.completed;
     document.querySelector("#time-stop").disabled = locked || !task || task.completed || !state || (!running && !state.elapsedMs && !state.rounds && state.phase === "focus");
