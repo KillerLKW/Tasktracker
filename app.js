@@ -141,7 +141,7 @@ function createWeekView(app, views) {
           dates.append(time);
         }
     footer.append(dates);
-    if (!task.completed) footer.append(views.timer.createTaskButton(task));
+    if (!task.completed) footer.append(views.home.createTaskActions(task));
         row.append(footer, views.home.createTaskCardExtras(task));
     views.editor.bindTaskRow(row, task);
     return row;
@@ -1776,6 +1776,46 @@ function createHomeView(app, views) {
     return { visible: visible.length, total: all.length };
   }
 
+  function createPlanTodayButton(task) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button plan-today";
+    const planned = task.plannedDate === app.localDateKey(new Date());
+    button.textContent = planned ? "✓ Heute" : "Heute";
+    button.title = planned ? "„" + task.title + "“ ist für heute geplant" : "„" + task.title + "“ für heute planen";
+    button.setAttribute("aria-label", button.title);
+    button.disabled = planned || !app.canChangeFile() || app.hasPendingDraft();
+    if (planned) button.classList.add("is-planned");
+    button.addEventListener("click", async () => {
+      if (!app.canChangeFile() || app.hasPendingDraft() || app.savingSubtasks) return;
+      const raw = app.readTask(task.id);
+      if (!raw || raw.deletedAt || task.completed) return;
+      button.disabled = true;
+      app.beginTaskSave();
+      try {
+        app.updateFileStatus();
+        await app.persistPlannedDate(task.id, structuredClone(raw), app.localDateKey(new Date()));
+      } catch (error) {
+        app.showFileError(error);
+      } finally {
+        app.endTaskSave();
+        app.refreshTasks();
+        app.updateFileStatus();
+      }
+    });
+    return button;
+  }
+
+  function createTaskActions(task) {
+    const actions = document.createElement("div");
+    actions.className = "task-actions";
+    const timeButton = views.timer.createTaskButton(task);
+    timeButton.title = timeButton.getAttribute("aria-label");
+    timeButton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6M12 2v3M18.5 6.5 20 5"/></svg>';
+    actions.append(createPlanTodayButton(task), timeButton);
+    return actions;
+  }
+
   function renderHomeTasks(items, now = new Date()) {
     const allGroups = groupHomeTasks(items, now);
     const filters = getFilters();
@@ -1819,10 +1859,7 @@ function createHomeView(app, views) {
         summary.append(heading, dates);
         row.classList.add('task-card');
         row.classList.toggle('is-overdue', views.week.isTaskOverdue(task, app.localDateKey(now)));
-        const timeButton = views.timer.createTaskButton(task);
-        timeButton.title = timeButton.getAttribute("aria-label");
-        timeButton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6M12 2v3M18.5 6.5 20 5"/></svg>';
-        row.append(summary, timeButton, createTaskCardExtras(task));
+        row.append(summary, createTaskActions(task), createTaskCardExtras(task));
         views.editor.bindTaskRow(row, task);
         return row;
       };
@@ -2090,7 +2127,7 @@ function createHomeView(app, views) {
     getFilters, resetFilters, clearProjectFilter: () => { selectedProjectKey = ""; },
     showCompletedOnStart: () => { viewStatusFilters.home = "done"; },
     projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, reorderProject,
-    groupHomeTasks, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, createTaskProgress,
+    groupHomeTasks, createTaskActions, createPlanTodayButton, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, createTaskProgress,
     expandChecklist: id => quickSubtaskExpansion.add(checklistKey(id)),
     checklistRefreshDelay: () => Math.max(0, quickSubtaskTouchUntil - Date.now()),
     isProjectDragging: () => !!document.querySelector(".project-menu-row.is-dragging")
@@ -2398,6 +2435,7 @@ function createTodayView(app, views) {
     title.append(element("span", "day-row-project", detail));
     row.append(views.home.createCompletionCheckbox(task), title);
     if (task.estimate) row.append(element("span", "day-row-time", task.estimate + " min"));
+    if (group === "overdue") row.append(views.home.createPlanTodayButton(task));
     if (!task.completed) row.append(timerButton(task, false));
     if (group === "more") bindOrder(row, task, title);
     return row;

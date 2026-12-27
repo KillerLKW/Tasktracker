@@ -367,7 +367,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .task-row .task-time-button { grid-column: 3; margin-top: 0; }
 .task-card { grid-template-columns: minmax(0, 1fr) auto; }
 .task-card .task-title { font-weight: 600; font-size: 15px; line-height: 1.45; }
-.task-card .task-time-button { grid-column: 2; }
+.task-card .task-actions { grid-column: 2; }
 .task-card .task-dates { margin: 6px 0 0 34px; gap: 3px; }
 .task-card .task-date { font-size: 12px; line-height: 1.4; }
 .task-card .task-progress { margin-left: 34px; }
@@ -771,7 +771,17 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .page.is-home-view .task-completion-heading { gap: 8px; }
 .page.is-home-view .task-card .task-dates { margin: 4px 0 0 30px; gap: 2px; }
 .page.is-home-view .task-card .task-progress { margin-left: 30px; }
-.page.is-home-view .task-card .task-time-button { grid-column: 2; width: 44px; height: 44px; padding: 0; margin-top: 0; }
+.task-actions { display: flex; align-items: center; gap: 6px; }
+.page .task-actions .task-time-button { width: 44px; height: 44px; padding: 0; margin: 0; }
+.page .plan-today {
+  min-height: 44px; padding: 0 9px; font-size: 13px; font-weight: 600;
+  color: var(--accent); background: var(--accent-soft); border-color: transparent;
+  border-radius: var(--box-control-radius); white-space: nowrap;
+}
+.page .plan-today.is-planned { background: transparent; opacity: 1; cursor: default; }
+.week-task-footer { flex-wrap: wrap; }
+.week-task-footer .task-actions { margin-inline-start: auto; }
+
 @media (width < 640px) {
   .page.is-home-view .home-grid { grid-template-columns: minmax(0, 1fr); }
   .page.is-home-view .heading-controls { grid-template-columns: minmax(0, 1fr) 44px auto; }
@@ -1299,6 +1309,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #day-more h2 { font-size: 20px; margin: 2px 0 10px; display: flex; align-items: center; gap: 10px; }
 #day .task-count { margin-left: 0; background: var(--border); color: var(--text); font-weight: 600; font-size: 13px; line-height: 1.4; padding: 0 7px; border-radius: 5px; }
 .day-list { padding: 0; margin: 0; list-style: none; }
+#day-overdue .task-open { overflow-wrap: anywhere; }
 .day-list li { display: flex; align-items: center; gap: 14px; padding: 6px 8px 6px var(--day-inset); min-height: 60px; }
 .day-list li + li, details > .day-list li { border-top: 1px solid var(--border); }
 #day-overdue li { padding-inline: 0; }
