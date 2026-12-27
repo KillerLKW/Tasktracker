@@ -175,7 +175,7 @@ img { display: block; max-width: 100%; }
     place-content: center space-between;
     place-items: center;
     /* Keep the same margin on all three edges, even with a display cutout. */
-    --nav-edge: max(clamp(14px, 4vw, 20px), env(safe-area-inset-bottom, 0px),
+    --nav-edge: max(clamp(11px, 3vw, 16px), calc(env(safe-area-inset-bottom, 0px) - 8px),
       env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     padding: 6px var(--nav-edge) var(--nav-edge);
     background: var(--surface);
