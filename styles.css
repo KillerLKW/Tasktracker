@@ -98,7 +98,7 @@ img { display: block; max-width: 100%; }
 
 .page > section { margin-inline: 0; }
 .header-brand { display: flex; align-items: center; gap: 12px; }
-.workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+.workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(240px, 17vw, 360px) minmax(0, 1fr); }
 .icon-button {
   width: 44px;
   height: 44px;
@@ -1256,7 +1256,6 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 
 /* Heute */
 .is-today .page { padding-bottom: 20px; }
-.is-today .page > section { max-width: 1120px; }
 .is-today .welcome { justify-content: flex-start; gap: 12px; margin-bottom: 14px; }
 
 #day-date { color: var(--muted); font-weight: 500; }
