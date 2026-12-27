@@ -1111,7 +1111,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 @container timer-workspace (min-width: 720px) {
   #time-view .time-content { grid-template-columns: minmax(280px, .9fr) minmax(0, 1.1fr); align-items: end; }
   #time-view .time-mode-tabs { width: 100%; }
-  .time-workspace, .timer-visibility, .time-details, #time-error { grid-column: 1 / -1; }
+  .time-workspace, .time-recent, .timer-visibility, .time-details, #time-error { grid-column: 1 / -1; }
   .time-workspace { grid-template-columns: minmax(280px, .9fr) minmax(0, 1.1fr); }
   .time-focus-card, .time-task-card { padding: 20px; }
   #time-view.is-pomodoro .time-display { width: 252px; }
@@ -1531,20 +1531,25 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   grid-column: 2; justify-self: start; margin: -8px 0 3px;
 }
 
-.time-recent { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 16px; }
+.time-recent { min-width: 0; background: var(--surface); padding: clamp(12px, 2cqi, 20px); border: 1px solid var(--border); border-radius: var(--box-group-radius); }
 #time-recent-heading { margin: 0 0 8px; font-size: 15px; font-weight: 650; }
 #time-recent-empty { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 #time-recent-list { list-style: none; padding: 0; margin: 0; }
-#time-recent-list button {
+#time-recent-list li { display: flex; align-items: center; gap: 4px; }
+#time-recent-list .recent-completed { padding-inline-end: 48px; }
+#time-recent-list li > button:first-child {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 44px; width: 100%; padding: 9px 10px; text-align: left;
+  min-height: 44px; min-width: 0; flex: 1; padding: 9px 6px; text-align: left;
   border: 0; background: transparent; border-radius: 9px; font: inherit; color: inherit; cursor: pointer;
 }
-#time-recent-list button:hover { background: var(--hover); }
+#time-recent-list button:enabled:hover { background: var(--hover); }
 #time-recent-list button[aria-current=true] { background: var(--accent-soft); color: var(--accent); }
 #time-recent-list button:focus-visible { outline: 2px solid var(--accent); }
-#time-recent-list button > span { min-width: 0; display: grid; gap: 3px; }
+#time-recent-list button > span:first-child { min-width: 0; display: grid; gap: 3px; }
 #time-recent-list strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 #time-recent-list span span, #time-recent-list time { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-#time-recent-list time { flex: none; font-variant-numeric: tabular-nums; }
+#time-recent-list .recent-total { flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#time-recent-list .recent-toggle { width: 44px; height: 44px; flex: none; color: var(--accent); background: var(--accent-soft); border: 0; }
+#time-recent-list .recent-toggle:disabled { opacity: .45; cursor: default; }
+
 #time-recent-list .is-running { color: var(--accent); font-weight: 600; }

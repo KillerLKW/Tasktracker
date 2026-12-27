@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=recent-tasks-1">
+    <link rel="stylesheet" href="styles.css?v=recent-clock-1">
     <script src="storage.js?v=subtask-work-1" defer></script>
     <script src="cloud.js?v=all-spaces-1" defer></script>
-    <script src="app.js?v=recent-tasks-1" defer></script>
+    <script src="app.js?v=recent-clock-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -327,13 +327,19 @@
       <section class="time-panel" id="time-view" hidden aria-labelledby="time-title">
         <h2 id="time-title" class="time-heading">Zeiterfassung</h2>
         <div class="time-content">
+          <label class="time-task-field" for="time-task">Aufgabe <span class="optional">(optional)</span><select id="time-task"><option value="">Ohne Aufgabe</option></select></label>
           <div class="time-mode-tabs" role="group" aria-label="Timermodus">
             <button type="button" data-time-mode="standard" aria-pressed="true">Standard</button>
             <button type="button" data-time-mode="pomodoro" aria-pressed="false">Pomodoro</button>
           </div>
           <select id="time-mode" hidden aria-label="Timermodus"><option value="standard">Standard-Timer</option><option value="pomodoro">Pomodoro</option></select>
-          <label class="time-task-field" for="time-task">Aufgabe <span class="optional">(optional)</span><select id="time-task"><option value="">Ohne Aufgabe</option></select></label>
           <div class="time-workspace">
+          <section class="time-task-card" id="time-task-card" aria-label="Aktuelle Aufgabe">
+            <div class="time-task-heading"><div><span id="time-task-project"></span><h3 id="time-task-title" tabindex="-1">Ohne Aufgabe</h3></div><button type="button" class="button" id="time-edit-task">Bearbeiten</button></div>
+            <div id="time-task-extras"></div>
+            <p id="time-task-empty">Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.</p>
+            <details class="time-notes" id="time-task-notes" open hidden><summary>Notizen</summary><p id="time-task-description"></p></details>
+          </section>
           <section class="time-focus-card" aria-label="Timer steuern">
             <div class="time-display">
               <svg class="time-ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="time-ring-track" cx="60" cy="60" r="54"/><circle id="time-ring-progress" cx="60" cy="60" r="54" pathLength="100"/></svg>
@@ -357,18 +363,12 @@
               </form>
             </details>
           </section>
-          <section class="time-task-card" id="time-task-card" aria-label="Aktuelle Aufgabe">
-            <div class="time-task-heading"><div><span id="time-task-project"></span><h3 id="time-task-title" tabindex="-1">Ohne Aufgabe</h3></div><button type="button" class="button" id="time-edit-task">Bearbeiten</button></div>
-            <div id="time-task-extras"></div>
-            <p id="time-task-empty">Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.</p>
-            <details class="time-notes" id="time-task-notes" open hidden><summary>Notizen</summary><p id="time-task-description"></p></details>
-            <section class="time-recent" aria-labelledby="time-recent-heading">
-              <h3 id="time-recent-heading">Zuletzt bearbeitet</h3>
-              <p id="time-recent-empty">Hier erscheinen Aufgaben, sobald du dafür Zeit erfasst.</p>
-              <ol id="time-recent-list"></ol>
-            </section>
-          </section>
           </div>
+          <section class="time-recent" aria-labelledby="time-recent-heading">
+            <h3 id="time-recent-heading">Zuletzt bearbeitet</h3>
+            <p id="time-recent-empty">Hier erscheinen Aufgaben, sobald du dafür Zeit erfasst.</p>
+            <ol id="time-recent-list"></ol>
+          </section>
           <button class="timer-visibility" id="timer-visibility" type="button" aria-controls="timer-mini" aria-expanded="false">Timer einblenden</button>
           <details class="time-details">
             <summary>Details &amp; Zeitprotokoll</summary>
