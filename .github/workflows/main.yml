@@ -27,7 +27,7 @@ jobs:
       - name: Checkout tested Supabase release
         uses: actions/checkout@v6
         with:
-          ref: b2a4dcacfa351848d3d11bad62d5dc8ea4fe4a37
+          ref: 5d97ba40d38d64701882d8f367a35e08ae040a6e
           path: _supabase
           persist-credentials: false
       - name: Configure Pages
