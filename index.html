@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=timer-compact-1">
+    <link rel="stylesheet" href="styles.css?v=timer-picker-1">
     <script src="storage.js?v=handoff-1" defer></script>
     <script src="cloud.js?v=all-spaces-1" defer></script>
-    <script src="app.js?v=timer-compact-1" defer></script>
+    <script src="app.js?v=timer-picker-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -327,8 +327,7 @@
       <section class="time-panel" id="time-view" hidden aria-labelledby="time-title">
         <h2 id="time-title" class="time-heading">Zeiterfassung</h2>
         <div class="time-content">
-          <div class="time-task-choice">
-            <label class="time-task-field" for="time-task"><span class="time-task-label">Aufgabe <span class="optional">(optional)</span></span><span class="time-project-caption" aria-hidden="true"></span><span class="time-task-picker"><select id="time-task" aria-label="Aufgabe (optional)"><option value="">Ohne Aufgabe</option></select><span class="time-task-value" aria-hidden="true">Ohne Aufgabe</span></span></label>
+          <div class="time-task-heading"><div><span id="time-task-project"></span><h3 id="time-task-title" aria-live="polite">Ohne Aufgabe</h3></div>
             <button type="button" class="button" id="time-edit-task" aria-label="Aufgabe bearbeiten" title="Aufgabe bearbeiten">
                 <span>Bearbeiten</span>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16.5 16.5 4a2.5 2.5 0 0 1 3.5 3.5L7.5 20 3 21zM14 6.5 17.5 10"/></svg>
@@ -341,7 +340,6 @@
           <select id="time-mode" hidden aria-label="Timermodus"><option value="standard">Standard-Timer</option><option value="pomodoro">Pomodoro</option></select>
           <div class="time-workspace">
           <section class="time-task-card" id="time-task-card" aria-label="Aktuelle Aufgabe">
-            <div class="time-task-heading"><div><span id="time-task-project"></span><h3 id="time-task-title">Ohne Aufgabe</h3></div></div>
             <div id="time-task-extras"></div>
             <p id="time-task-empty">Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.</p>
             <details class="time-notes" id="time-task-notes" open hidden><summary>Notizen</summary><p id="time-task-description"></p></details>
@@ -375,6 +373,7 @@
             <p id="time-recent-empty">Hier erscheinen Aufgaben, sobald du dafür Zeit erfasst.</p>
             <ol id="time-recent-list"></ol>
           </section>
+          <label class="time-task-field" for="time-task"><span class="time-task-label">Aufgabe wechseln</span><span class="time-task-picker"><select id="time-task" aria-label="Aufgabe wechseln"><option value="">Ohne Aufgabe</option></select><span class="time-task-value" aria-hidden="true">Ohne Aufgabe</span></span></label>
           <button class="timer-visibility" id="timer-visibility" type="button" aria-controls="timer-mini" aria-expanded="false">Timer einblenden</button>
           <details class="time-details">
             <summary>Details &amp; Zeitprotokoll</summary>

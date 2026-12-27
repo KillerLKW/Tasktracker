@@ -640,7 +640,6 @@ function createTimerView(app, views) {
     const project = task?.id ? task.project || "Ohne Projekt" : "Freie Zeiterfassung";
     document.querySelector("#time-task-project").textContent = project;
     document.querySelector("#time-task-project").title = task?.project || "";
-    document.querySelector(".time-project-caption").textContent = project;
     const wide = document.querySelector("#time-view").clientWidth >= 720;
     const extras = document.querySelector("#time-task-extras");
     const focusedSubtask = extras.contains(document.activeElement) ? document.activeElement.dataset.subtaskId : null;
@@ -696,7 +695,7 @@ function createTimerView(app, views) {
     app.closeMobileMenu();
     location.hash = "#zeiterfassung";
     app.updateView();
-    document.querySelector("#time-task").focus({ preventScroll: true });
+    document.querySelector("#time-toggle").focus({ preventScroll: true });
   }
   function renderTimeMini(selectedTask) {
     // The running task stays visible even while another task is selected in the menu.
@@ -810,7 +809,6 @@ function createTimerView(app, views) {
       button.append(info, total);
       button.addEventListener("click", () => {
         selectTask(task.id);
-        timeTaskSelect.focus();
       });
       row.append(button);
       if (task.completed) row.className = "recent-completed";

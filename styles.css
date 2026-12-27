@@ -1067,9 +1067,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .time-mode-tabs button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .time-mode-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .time-mode-tabs button:disabled { opacity: .6; cursor: default; }
-.time-task-choice { display: flex; align-items: end; gap: 8px; min-width: 0; }
-.time-project-caption { display: none; }
-.time-task-field { flex: 1; display: block; min-width: 0; font-size: 12px; color: var(--muted); }
+.time-task-field { display: block; min-width: 0; font-size: 14px; font-weight: 600; }
 #time-task { display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 48px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: 12px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface); contain: paint; text-overflow: ellipsis; }
 .time-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .time-focus-card, .time-task-card { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
@@ -1092,7 +1090,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .time-phases li[aria-current] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .time-phases span { display: block; font-size: 11px; font-weight: 400; }
 .time-phase-hint { margin: 12px 0 0; text-align: center; color: var(--muted); font-size: 11px; }
-.time-task-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.time-task-heading { display: flex; align-items: center; justify-content: space-between; min-width: 0; gap: 12px; }
 .time-task-heading > div { min-width: 0; }
 #time-task-project { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #time-task-title { margin: 4px 0 0; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -1113,7 +1111,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 @container timer-workspace (min-width: 720px) {
   #time-view .time-content { grid-template-columns: minmax(280px, .9fr) minmax(0, 1.1fr); align-items: end; }
   #time-view .time-mode-tabs { width: 100%; }
-  .time-workspace, .time-recent, .timer-visibility, .time-details, #time-error { grid-column: 1 / -1; }
+  .time-workspace, .time-recent, .time-task-field, .timer-visibility, .time-details, #time-error { grid-column: 1 / -1; }
   .time-workspace { grid-template-columns: minmax(280px, .9fr) minmax(0, 1.1fr); }
   .time-focus-card, .time-task-card { padding: 20px; }
   #time-view.is-pomodoro .time-display { width: 252px; }
@@ -1560,10 +1558,12 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 @container timer-workspace (width < 720px) {
   #time-view .time-content, .time-workspace { gap: 12px; }
   .time-mode-tabs { width: 100%; }
-  .time-task-label, .time-task-heading, #time-task-empty { display: none; }
+  #time-task-empty { display: none; }
+  .time-task-heading { gap: 8px; }
+  #time-task-title { margin: 2px 0 0; font-size: 16px; line-height: 1.3; }
+  #time-task-project { -webkit-line-clamp: 1; }
   .time-task-card:not(:has(#time-task-extras > *, .time-notes:not([hidden]))) { display: none; }
-  .time-project-caption { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .time-task-picker { position: relative; display: block; min-width: 0; margin-top: 3px; }
+  .time-task-picker { position: relative; display: block; min-width: 0; margin-top: 6px; font-weight: 400; }
   .time-task-value {
     display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 7px 10px;
     font-size: 15px; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; text-wrap: balance;
