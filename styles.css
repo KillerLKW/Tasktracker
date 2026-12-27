@@ -202,8 +202,16 @@ img { display: block; max-width: 100%; }
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .mobile-nav > :first-child { border-bottom-left-radius: clamp(24px, 8vw, 32px); }
-  .mobile-nav > :last-child { border-bottom-right-radius: clamp(24px, 8vw, 32px); }
+  /* Keep the labels on one baseline and move the outer pairs clear of the curves. */
+  .mobile-nav > :not(#mobile-new-task) { padding-block: 2px 6px; }
+  .mobile-nav > :first-child {
+    border-bottom-left-radius: clamp(24px, 8vw, 32px);
+    padding-left: 8px;
+  }
+  .mobile-nav > :last-child {
+    border-bottom-right-radius: clamp(24px, 8vw, 32px);
+    padding-right: 8px;
+  }
   .mobile-nav > :is([aria-current="page"], [aria-expanded="true"], :active) {
     background: var(--accent-soft);
     color: var(--accent);
