@@ -388,6 +388,7 @@ function createWeekView(app, views) {
         const open = items.filter(task => !task.completed).length;
         const done = items.length - open;
         count.textContent = [open ? open + " offen" : "", done ? done + " erledigt" : ""].filter(Boolean).join(" · ");
+        views.home.bindProjectMenu(summary, columns[index].key);
         summary.append(name, views.home.createProjectProgress(columns[index].key, columns[index].project), count);
         project.append(summary, createWeekTaskList(items, now, dateFormat));
         section.append(project);
@@ -426,6 +427,7 @@ function createWeekView(app, views) {
       const heading = document.createElement("th");
       heading.scope = "col";
       heading.textContent = column.project || "Ohne Projekt";
+      views.home.bindProjectMenu(heading, column.key);
       heading.append(views.home.createProjectProgress(column.key, column.project));
       headings.append(heading);
     }
@@ -1508,10 +1510,162 @@ function createHomeView(app, views) {
       grip.title = "Ziehen oder mit den Pfeiltasten verschieben";
       grip.disabled = !app.canChangeFile() || app.hasPendingDraft();
       bindProjectDrag(grip, row, key);
+      bindProjectMenu(button, key);
       row.append(grip, button);
       return row;
     }));
     updateProjectSelection();
+  }
+
+  function bindProjectMenu(element, key) {
+    if (!key || key === "name:") return;
+    element.style.webkitTouchCallout = "none";
+    element.style.userSelect = "none";
+    element.addEventListener("contextmenu", event => {
+      event.preventDefault();
+      showProjectMenu(key, event.clientX, event.clientY);
+    });
+    let timer;
+    function cancel() { clearTimeout(timer); }
+    element.addEventListener("pointerdown", event => {
+      cancel();
+      if (event.pointerType === "touch") {
+        timer = setTimeout(() => showProjectMenu(key, event.clientX, event.clientY), 550);
+      }
+    });
+    for (const type of ["pointerup", "pointercancel", "pointerleave", "pointermove"]) {
+      element.addEventListener(type, cancel);
+    }
+  }
+
+  function showProjectMenu(key, x, y) {
+    if (!app.canChangeFile() || app.hasPendingDraft() || document.querySelector("#project-actions")) return;
+    const entry = projectMenuEntries().find(([id]) => id === key);
+    if (!entry) return;
+    const menu = document.createElement("dialog");
+    menu.id = "project-actions";
+    menu.setAttribute("aria-label", entry[1]);
+    menu.style.cssText = "position:fixed;inset:auto;margin:0;padding:5px;width:min(220px,95vw);border:0;border-radius:13px;background:Canvas;color:CanvasText;box-shadow:0 6px 26px #0003";
+    for (const label of ["Projekt bearbeiten", "Projekt löschen"]) {
+      const action = document.createElement("button");
+      action.type = "button";
+      action.className = "project-menu-button";
+      action.textContent = label;
+      action.onclick = () => {
+        menu.close();
+        changeProject(key, entry[1], label === "Projekt löschen");
+      };
+      menu.append(action);
+    }
+    menu.onclick = event => { if (event.target === menu) menu.close(); };
+    menu.onclose = () => menu.remove();
+    document.body.append(menu);
+    menu.showModal();
+    menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth - 5)) + "px";
+    menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight - 5)) + "px";
+  }
+
+  async function changeProject(key, label, remove) {
+    if (!app.canChangeFile() || app.hasPendingDraft()) return;
+    const current = key.startsWith("id:") ? fileDocument.projects.find(p => p.id === key.slice(3)).name : key.slice(5);
+    let name = "";
+    if (remove) {
+      if (!confirm("Projekt „" + label + "“ löschen? Die Aufgaben bleiben unter „Ohne Projekt“ erhalten.")) return;
+    } else {
+      name = prompt("Projektname", current)?.trim();
+      if (!name || name === current) return;
+      if (name.length > 300 || projectMenuEntries().some(([id, title]) => id !== key && title === name)) {
+        alert("Bitte wähle einen eindeutigen Projektnamen mit maximal 300 Zeichen.");
+        return;
+      }
+    }
+    const replacement = remove ? "" : fileDocument ? key : "name:" + name;
+    const order = app.projectOrder().map(item => item === key ? replacement : item).filter(Boolean);
+    app.beginTaskSave();
+    try {
+      if (fileDocument) {
+        const next = structuredClone(fileDocument);
+        const id = key.slice(3);
+        const project = next.projects.find(item => item.id === id);
+        next.updatedAt = new Date().toISOString();
+        if (remove) {
+          next.projects = next.projects.filter(item => item !== project);
+          for (const child of next.projects) {
+            if (child.parentId === id) child.parentId = project.parentId || "";
+          }
+          for (const task of next.tasks) {
+            if (task.projectId === id) {
+              task.projectId = "";
+              task.updatedAt = next.updatedAt;
+            }
+          }
+        } else {
+          project.name = name;
+          project.updatedAt = next.updatedAt;
+        }
+        next.projectOrder = order;
+        trackerFiles.validate(next);
+        await saveWorkingDraft(next);
+        fileDocument = next;
+        tasks = trackerFiles.toTasks(next);
+        fileDirty = true;
+        fileMessage = "";
+      } else {
+        const styles = browserProjectStyles.filter(style => !remove || style.name !== current)
+          .map(style => style.name === current ? { ...style, name } : style);
+        await saveBrowserProject(current, name, order, styles);
+        browserProjectOrder = order;
+        browserProjectStyles = styles;
+        tasks = await taskStorage.load();
+      }
+      completionUndo = null;
+      document.querySelector("#completion-feedback").hidden = true;
+      if (selectedProjectKey === key) selectedProjectKey = replacement;
+      updateProjectOptions();
+      app.refreshTasks();
+    } catch (error) {
+      app.showFileError(error);
+    } finally {
+      app.endTaskSave();
+      app.updateFileStatus();
+    }
+  }
+
+  async function saveBrowserProject(current, name, order, styles) {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("tasktracker-v2", 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(["tasks", "recovery"], "readwrite");
+        const store = tx.objectStore("tasks");
+        const recovery = tx.objectStore("recovery");
+        const rows = store.getAll();
+        const oldOrder = recovery.get("project-order");
+        const oldStyles = recovery.get("project-styles");
+        oldStyles.onsuccess = () => {
+          const members = list => list.filter(task => projectKey(task) === "name:" + current).map(task => task.id).sort();
+          if (JSON.stringify(members(rows.result)) !== JSON.stringify(members(tasks)) ||
+              JSON.stringify(oldOrder.result || []) !== JSON.stringify(browserProjectOrder) ||
+              JSON.stringify(oldStyles.result || []) !== JSON.stringify(browserProjectStyles) ||
+              (name && rows.result.some(task => projectKey(task) === "name:" + name))) {
+            tx.abort();
+            return;
+          }
+          for (const task of rows.result) {
+            if (projectKey(task) === "name:" + current) store.put({ ...task, project: name });
+          }
+          recovery.put(order, "project-order");
+          recovery.put(styles, "project-styles");
+        };
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error || new Error("Projekte wurden parallel geändert. Bitte neu laden."));
+      });
+    } finally {
+      db.close();
+    }
   }
 
   async function reorderProject(source, target, after = false) {
@@ -1753,6 +1907,7 @@ function createHomeView(app, views) {
         const label = document.createElement("span"); label.textContent = project.name;
         const count = document.createElement("span"); count.className = "task-count"; count.textContent = String(project.tasks.length);
         const chevron = document.createElement("span"); chevron.className = "home-project-chevron"; chevron.textContent = "›"; chevron.setAttribute("aria-hidden", "true");
+        bindProjectMenu(toggle, key);
         toggle.append(label, createProjectProgress(key, project.name), count, chevron); heading.append(toggle);
         const projectList = document.createElement("ul"); projectList.className = "task-list home-project-tasks";
         projectList.id = `${name}-project-tasks-${index}`;
@@ -2004,7 +2159,7 @@ function createHomeView(app, views) {
     getFilters, resetFilters, updateProjectSelection, clearProjectFilter: () => { selectedProjectKey = ""; },
     showCompletedOnStart: () => { viewStatusFilters.home = "done"; },
     projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, reorderProject,
-    groupHomeTasks, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, createTaskProgress,
+    groupHomeTasks, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, bindProjectMenu, createTaskProgress,
     expandChecklist: id => quickSubtaskExpansion.add(checklistKey(id)),
     checklistRefreshDelay: () => Math.max(0, quickSubtaskTouchUntil - Date.now()),
     isProjectDragging: () => !!document.querySelector(".project-menu-row.is-dragging")
