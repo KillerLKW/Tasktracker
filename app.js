@@ -4885,7 +4885,8 @@ function updateCloudUI() {
   cloudElement('login-form').hidden = !cloudReady || !trackerCloud.config || !!account;
   cloudElement('setup').querySelector('summary').textContent = trackerCloud.config ? 'Verbindung ändern' : 'Projekt verbinden';
   cloudElement('disconnect').hidden = !account;
-  cloudElement('spaces').hidden = !account;
+  const spaces = cloudElement('spaces');
+  if (spaces.hidden === !!account) spaces.hidden = !account;
   cloudElement('sync').hidden = !cloudLink;
   cloudElement('sync').textContent = cloudConflict ? 'Konflikte klären' : 'Jetzt synchronisieren';
   cloudElement('first').hidden = !cloudSpaces || hasPrivate || !!cloudLink;
@@ -5066,7 +5067,7 @@ function showProjectControls() {
     cloudElement('person').value = '';
     for (const id of ['results', 'found', 'members', 'sent']) cloudElement(id).replaceChildren();
   } else if (next) invitationTarget.revision = next.revision;
-  sharing.hidden = !next;
+  if (sharing.hidden !== !next) sharing.hidden = !next;
   cloudElement('no-projects').hidden = !direct || !cloudSpaces || !!next;
   if (direct && next && !sharing.open) {
     sharing.open = true;
@@ -5077,9 +5078,10 @@ function showProjectControls() {
       if (invitationTarget === next) cloudElement('members').replaceChildren(peopleRow(error.message));
     });
   }
-  cloudElement('share-hint').textContent = !next ? '' : next.key
+  const hint = !next ? '' : next.key
     ? 'Nach der Annahme können Mitglieder die Aufgaben von „' + next.title + '“ samt Notizen und Zeiten bearbeiten. Unterprojekte und andere Projekte bleiben getrennt.'
     : 'Du gibst alle Inhalte von „' + next.title + '“ zur Bearbeitung frei.';
+  if (cloudElement('share-hint').textContent !== hint) cloudElement('share-hint').textContent = hint;
 }
 
 function peopleButton(label, action) {
@@ -5104,6 +5106,19 @@ function peopleRow(title, note, ...buttons) {
   return row;
 }
 
+// Keep the existing rows (including focus and scroll anchors) across background
+// refreshes. Never reuse actions from another account or sharing target.
+const peopleLists = new WeakMap();
+function renderPeopleList(list, scope, entries, makeRow, emptyText) {
+  const snapshot = JSON.stringify(entries);
+  const old = peopleLists.get(list.firstChild);
+  if (old?.scope === scope && old.snapshot === snapshot) return;
+  const rows = entries.map(makeRow);
+  if (!rows.length && emptyText) rows.push(peopleRow(emptyText));
+  list.replaceChildren(...rows);
+  if (list.firstChild) peopleLists.set(list.firstChild, { scope, snapshot });
+}
+
 let inboxVersion = 0;
 async function loadInbox(operation = 'inbox', term = '') {
   const account = trackerCloud.session;
@@ -5121,10 +5136,9 @@ async function loadInbox(operation = 'inbox', term = '') {
   if (operation === 'profile') cloudElement('profile-status').textContent = result.handle
     ? 'Du bist als ' + result.handle + ' sichtbar.' : 'Du bist aus der Suche ausgeblendet.';
   const requests = cloudElement('requests');
-  requests.replaceChildren();
-  cloudElement('badge').textContent = result.requests.length ? '(' + result.requests.length + ')' : '';
-  if (!result.requests.length) requests.append(peopleRow('Keine offenen Einladungen.'));
-  for (const request of result.requests) {
+  const badge = result.requests.length ? '(' + result.requests.length + ')' : '';
+  if (cloudElement('badge').textContent !== badge) cloudElement('badge').textContent = badge;
+  renderPeopleList(requests, account, result.requests, request => {
     async function respond(choice) {
       if (account !== trackerCloud.session) return;
       await trackerCloud.people(choice, request.id, request.sender);
@@ -5139,9 +5153,9 @@ async function loadInbox(operation = 'inbox', term = '') {
         cloudElement('people-note').textContent = '„' + request.title + '“ ist ausgewählt. Wähle „Öffnen“, um zum Projekt zu wechseln.';
       } else cloudElement('people-note').textContent = 'Einladung abgelehnt.';
     }
-    requests.append(peopleRow(request.title, 'Von ' + (request.name || request.sender),
-      peopleButton('Annehmen', () => respond('accept')), peopleButton('Ablehnen', () => respond('decline'))));
-  }
+    return peopleRow(request.title, 'Von ' + (request.name || request.sender),
+      peopleButton('Annehmen', () => respond('accept')), peopleButton('Ablehnen', () => respond('decline')));
+  }, 'Keine offenen Einladungen.');
 }
 
 function refreshInbox() {
@@ -5159,17 +5173,15 @@ async function projectPeople(operation, person = null, handle = '') {
   const members = await projectRequest(project, operation, person, handle);
   if (invitationTarget !== project || version !== membershipVersion) return;
   const list = cloudElement('members');
-  list.replaceChildren();
-  if (!members.length) list.append(peopleRow('Noch keine weiteren Mitglieder.'));
-  for (const member of members) {
+  renderPeopleList(list, project, members, member => {
     const label = member.pending ? 'Einladung zurückziehen' : 'Zugriff entziehen';
     const name = member.name || member.id;
-    list.append(peopleRow(name, member.pending ? 'Eingeladen' : 'Mitglied', peopleButton(label, async () => {
+    return peopleRow(name, member.pending ? 'Eingeladen' : 'Mitglied', peopleButton(label, async () => {
       if (invitationTarget === project && window.confirm(label + ' für ' + name + ' in „' + project.title + '“?')) {
         await projectPeople(member.pending ? 'cancel' : 'remove', member.id);
       }
-    })));
-  }
+    }));
+  }, 'Noch keine weiteren Mitglieder.');
   if (operation !== 'list' || activeView !== 'users') await searchPeople();
   if (operation === 'invite' && invitationTarget === project) {
     cloudElement('sent').textContent = 'Einladung gesendet. Du siehst sie unter „Mitglieder und offene Einladungen“.';
@@ -5183,28 +5195,32 @@ async function searchPeople() {
   const term = cloudElement('person').value.trim();
   const results = cloudElement('results');
   const status = cloudElement('found');
-  results.replaceChildren();
-  status.textContent = 'Nutzer werden gesucht …';
+  // Clearing a long list before the response clamps the page scroll position to zero.
+  if (!results.childElementCount) status.textContent = 'Nutzer werden gesucht …';
   const byId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(term);
   let matches;
   try {
     matches = byId ? [{ id: term.toLowerCase(), name: '' }] : await projectRequest(project, 'search', null, term);
   } catch (error) {
-    if (invitationTarget === project && version === peopleSearchVersion) status.textContent = error.message;
+    if (invitationTarget === project && version === peopleSearchVersion) {
+      status.textContent = error.message;
+      results.replaceChildren();
+    }
     return;
   }
   if (invitationTarget !== project || version !== peopleSearchVersion) return;
-  status.textContent = matches.length > 40 ? 'Die ersten 40 Treffer. Grenze die Suche weiter ein.' :
+  const message = matches.length > 40 ? 'Die ersten 40 Treffer. Grenze die Suche weiter ein.' :
     matches.length ? 'Einladbare Nutzer' : 'Keine Treffer. Nur sichtbare Nutzernamen werden gelistet. Du kannst auch eine genaue Konto-ID eingeben.';
-  for (const match of matches.slice(0, 40)) {
+  if (status.textContent !== message) status.textContent = message;
+  renderPeopleList(results, project, matches.slice(0, 40), match => {
     const name = match.name || match.id;
-    results.append(peopleRow(name, '', peopleButton('Einladen', async () => {
+    return peopleRow(name, '', peopleButton('Einladen', async () => {
       if (invitationTarget !== project) return;
       if (!window.confirm(name + ' zur Bearbeitung von „' + project.caption + '“ einladen?')) return;
       cloudElement('person').value = '';
       await projectPeople('invite', match.id, match.name);
-    })));
-  }
+    }));
+  });
 }
 
 cloudElement('list').addEventListener('change', showProjectControls);
