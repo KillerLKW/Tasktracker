@@ -988,7 +988,7 @@ function checklistWorkPosition(state, now = Date.now()) {
   return { start, end: start + taskTime.elapsed(state, now) };
 }
 
-function setChecklistDone(list, item, done, position) {
+function setChecklistDone(list, item, done, position, day = localDateKey(new Date())) {
   if (done && !item.done && position) {
     // Reopening retains earlier work. Only assign the unclaimed part of this session.
     let cursor = position.start;
@@ -998,6 +998,8 @@ function setChecklistDone(list, item, done, position) {
       item.subtaskThroughMs = position.end;
     }
   }
+  if (done && !item.done) item.subtaskDoneOn = day;
+  if (!done) delete item.subtaskDoneOn;
   item.done = done;
 }
 
@@ -1597,7 +1599,7 @@ function createHomeView(app, views) {
     else filterPosition.after(filterSection);
     filterStatus.value = viewStatusFilters[app.view] || "open";
     for (const input of [filterStatus, filterDue, filterPlanned]) input.closest("label").hidden = app.view === "trash";
-    filterSection.hidden = ["time", "settings", "today"].includes(app.view);
+    filterSection.hidden = ["time", "settings", "today", "stats"].includes(app.view);
     updateFilterInteractivity();
   }
 
@@ -1643,6 +1645,7 @@ function createHomeView(app, views) {
 
     function select(key) {
       app.taskScope.chooseOne();
+      if (app.view === "stats") { views.stats.selectProject(key); app.closeMobileMenu(); return; }
       selectedProjectKey = projectMenuEntries().some(([id]) => id === key) ? key : "";
       if (["today", "time", "settings", "trash"].includes(app.view)) location.hash = "#aufgaben";
       app.refreshTasks();
@@ -1797,7 +1800,7 @@ function createHomeView(app, views) {
   function updateProjectSelection() {
     let selectedName = "";
     document.querySelectorAll(".project-menu-button").forEach(button => {
-      const selected = !app.taskScope.active() && button.dataset.projectKey === selectedProjectKey;
+      const selected = !app.taskScope.active() && button.dataset.projectKey === (app.view === "stats" ? views.stats.project() : selectedProjectKey);
       button.setAttribute("aria-pressed", String(selected));
       if (selected) selectedName = button.dataset.fullLabel;
     });
@@ -2303,7 +2306,7 @@ function createHomeView(app, views) {
 
   return Object.freeze({
     init: initHomeView, render: renderHomeView, updateFiltersForView: updateTaskFiltersForView,
-    getFilters, resetFilters, clearProjectFilter: () => { selectedProjectKey = ""; },
+    getFilters, resetFilters, updateProjectSelection, clearProjectFilter: () => { selectedProjectKey = ""; },
     showCompletedOnStart: () => { viewStatusFilters.home = "done"; },
     projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, reorderProject,
     groupHomeTasks, createTaskActions, createPlanTodayButton, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, createTaskProgress,
@@ -2905,6 +2908,7 @@ function routeView() {
     case "#papierkorb": return "trash";
     case "#nutzer": return "users";
     case "#einstellungen": return "settings";
+    case "#statistik": return "stats";
     case "#zeiterfassung": return "time";
     case "#woche": return "week";
     case "#aufgaben": case "#start": case "#erledigt": return "home";
@@ -3149,6 +3153,7 @@ function createTaskScope() {
   function titleFor(id) {
     return source(id)?.space.label || cloudLink?.title || '';
   }
+  function freeTimers() { return sources().map(space => [uniqueLabel(space), space.doc.freeTimeTracking]); }
   function timerTasks() {
     const list = projectTasks().filter(t => !t.deletedAt);
     if (active()) for (const entry of origins.values()) if (entry.rawId === '') list.push(entry.task);
@@ -3216,7 +3221,7 @@ function createTaskScope() {
   }
   function find(id) { return source(id)?.task || tasks.find(task => task.id === id); }
   return { active, controls, find, refresh, retry, chooseOne, toggle, source, remote, save, projectOptions, titleFor,
-    targetSpace, prepareNewTask, timerTasks, projectTasks, get labels() { projectTasks(); return labels; } };
+    targetSpace, prepareNewTask, freeTimers, timerTasks, projectTasks, get labels() { projectTasks(); return labels; } };
 }
 
 const taskScope = createTaskScope();
@@ -3243,17 +3248,266 @@ const viewApp = Object.freeze({
   beginTaskSave: () => { savingTask = true; },
   endTaskSave: () => { savingTask = false; },
   canChangeFile, hasPendingDraft: trackerDraftPending, currentSemester, openSemesterDialog,
+  freeTimers: () => taskScope.active() ? taskScope.freeTimers() :
+    [["", fileDocument ? fileDocument.freeTimeTracking : browserFreeTime]],
   editingStorageMessage, localDateKey, timeTargets, changeTime,
   refreshTasks: refreshHomeTasks, closeMobileMenu, updateView, updateFileStatus, showFileError,
   updateProjectOptions, persistNewTask, persistTaskDetails, trashTask: trashTaskFromEditor,
   persistProjectOrder, persistPlannedDate, saveQuickSubtask, completeTask: completeTaskFromCard
 });
+// Daily activity derives from recorded work and actual completions, never from planned dates.
+function createStatisticsView(app, views) {
+  const get = name => document.getElementById("stats-" + name);
+  const project = get("project"), period = get("period");
+  const dayFormat = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const monthFormat = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
+  const pageSize = 14;
+  let limit = pageSize, scope, refresh;
+  get("breakdown").open = matchMedia("(min-width: 1050px)").matches;
+
+  function element(tag, style, text) {
+    const node = document.createElement(tag);
+    if (style) node.className = style;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function duration(ms) {
+    if (!ms) return "0 min";
+    if (ms < 60000) return "< 1 min";
+    const minutes = Math.round(ms / 60000), hours = Math.floor(minutes / 60);
+    return hours ? hours + " h" + (minutes % 60 ? " " + minutes % 60 + " min" : "") : minutes + " min";
+  }
+  function dateOnly(value) {
+    return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) &&
+      new Date(value).toISOString().slice(0, 10) === value;
+  }
+
+  // Split at local midnight, including days with a daylight-saving transition.
+  function splitWork(start, ms, add) {
+    if (!(ms > 0)) return;
+    const end = start + ms;
+    // Keep an implausibly long or unrepresentable imported interval out of the calendar.
+    if (!Number.isFinite(new Date(end).getTime()) || !Number.isFinite(new Date(start).getTime()) || ms > 3660 * 86400000) {
+      add("").ms += ms;
+      return;
+    }
+    while (start < end) {
+      const day = new Date(start);
+      const next = new Date(start);
+      next.setHours(24, 0, 0, 0);
+      const until = next > start ? Math.min(+next, end) : end;
+      add(app.localDateKey(day)).ms += until - start;
+      start = until;
+    }
+  }
+
+  function collect(now) {
+    const days = new Map();
+    const projects = new Map(app.taskScope?.active() ? [] : views.home.projectMenuEntries());
+    let running = false;
+    function record(task, key, name, timer) {
+      projects.set(key, name);
+      function row(day) {
+        if (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) day = "";
+        if (!days.has(day)) days.set(day, new Map());
+        const groups = days.get(day);
+        if (!groups.has(key)) groups.set(key, new Map());
+        const rows = groups.get(key);
+        if (!rows.has(task)) rows.set(task, { task, ms: 0, done: false, steps: [] });
+        return rows.get(task);
+      }
+      if (task?.completed) {
+        const at = views.home.completionTimestamp(task);
+        const day = dateOnly(task.completedAt) ? task.completedAt : at === null ? "" : app.localDateKey(new Date(at));
+        row(day).done = true;
+      }
+      for (const step of task?.checklist || []) {
+        if (step?.done === true && typeof step.text === "string") row(dateOnly(step.subtaskDoneOn) ? step.subtaskDoneOn : "").steps.push(step.text);
+      }
+      if (!timer) return;
+      let recorded = 0;
+      for (const entry of timer.entries) {
+        splitWork(entry.at, entry.durationMs, row);
+        recorded += entry.durationMs;
+      }
+      if (timer.totalMs > recorded) row("").ms += timer.totalMs - recorded;
+      if (timer.startedAt !== null && (timer.mode === "standard" || timer.phase === "focus")) {
+        running = true;
+        splitWork(timer.startedAt, taskTime.elapsed(timer, +now) - timer.elapsedMs, row);
+      }
+    }
+    for (const task of app.tasks) {
+      if (!task.deletedAt) record(task, views.home.projectKey(task), task.project?.trim() || "Ohne Projekt", task.timeTracking);
+    }
+    for (const [label, timer] of app.freeTimers()) {
+      if (timer) record(null, "free:" + label, label ? label + " · Freier Timer" : "Freier Timer", timer);
+    }
+    return { days, projects, running };
+  }
+
+  function options(select, choices, value) {
+    const key = JSON.stringify(choices);
+    if (select.dataset.choices !== key) {
+      select.replaceChildren(...choices.map(([id, name]) => new Option(name, id)));
+      select.dataset.choices = key;
+    }
+    select.value = value;
+    if (select.selectedIndex < 0) select.selectedIndex = 0;
+  }
+  function showDay(day, groups, names, today) {
+    const section = element("section", "stats-day");
+    const total = groups.reduce((sum, group) => sum + group.ms, 0);
+    if (day) {
+      const header = element("h2");
+      const date = element("time", "", (day === today ? "Heute · " : "") + dayFormat.format(new Date(day + "T12:00")));
+      date.dateTime = day;
+      header.append(date);
+      if (total) header.append(element("span", "stats-duration", duration(total)));
+      section.append(header);
+    }
+    for (const { key, rows, ms } of groups) {
+      const group = element("div", "stats-group");
+      const heading = element("h3");
+      heading.append(element("span", "", names.get(key)));
+      if (ms && groups.length > 1 && rows.length > 1) heading.append(element("span", "stats-duration", duration(ms)));
+      group.append(heading);
+      const list = element("ul");
+      for (const row of rows) {
+        const item = element("li");
+        const line = element("div", "stats-line");
+        line.append(row.task ? views.editor.createTaskButton(row.task) : element("span", "", "Ohne Aufgabe"));
+        const meta = element("span", "stats-meta");
+        if (row.done) meta.append(element("span", "stats-finished", "Erledigt"));
+        if (row.ms && (!day || rows.length > 1 || groups.length > 1)) meta.append(element("span", "stats-duration", duration(row.ms)));
+        if (meta.childElementCount) line.append(meta);
+        item.append(line);
+        if (row.steps.length) {
+          const steps = element("ul", "stats-step-list");
+          steps.setAttribute("aria-label", "Erledigte Unteraufgaben");
+          for (const text of row.steps) steps.append(element("li", "", text));
+          item.append(steps);
+        }
+        list.append(item);
+      }
+      group.append(list);
+      section.append(group);
+    }
+    return section;
+  }
+
+  function showBreakdown(totals, names, count) {
+    const bars = [];
+    for (const [key, data] of [...totals].sort((a, b) => b[1].days - a[1].days || b[1].ms - a[1].ms)) {
+      if (!data.days) continue;
+      const button = element("button", "stats-bar");
+      button.type = "button";
+      button.title = "Nach diesem Projekt filtern";
+      button.append(element("span", "", names.get(key)), element("strong", "", data.days + (data.days === 1 ? " Tag" : " Tage")));
+      const track = element("span", "stats-track");
+      track.style.setProperty("--share", data.days / count * 100 + "%");
+      button.append(track);
+      button.addEventListener("click", () => { selectProject(key); project.focus({ preventScroll: true }); });
+      bars.push(button);
+    }
+    get("bars").replaceChildren(...bars);
+    get("breakdown").hidden = bars.length < 2;
+  }
+
+  function render(now = new Date(), chosen) {
+    clearTimeout(refresh);
+    if (app.view !== "stats" || !app.loaded) return;
+    const currentScope = JSON.stringify([app.editorDraftScope(), app.taskScope?.active()]);
+    if (currentScope !== scope) {
+      scope = currentScope;
+      project.value = period.value = "";
+      limit = pageSize;
+      get("undated").open = false;
+    }
+    const { days, projects, running } = collect(now);
+    const sorted = [...days.keys()].sort().reverse();
+    const months = [...new Set(sorted.filter(Boolean).map(day => day.slice(0, 7)))];
+    options(period, [["", "Gesamter Zeitraum"], ["7", "Letzte 7 Tage"], ["30", "Letzte 30 Tage"],
+      ...months.map(month => [month, monthFormat.format(new Date(month + "-01T12:00"))])], period.value);
+    const byName = (a, b) => projects.get(a).localeCompare(projects.get(b), "de");
+    options(project, [["", "Alle Projekte"], ...[...projects.keys()].sort(byName).map(key => [key, projects.get(key)])],
+      chosen ?? project.value);
+    views.home.updateProjectSelection();
+    const today = app.localDateKey(now), range = period.value;
+    const since = range === "7" || range === "30"
+      ? app.localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(range) + 1)) : "";
+    const totals = new Map(), history = [];
+    let time = 0, done = 0, steps = 0, count = 0, legacy = null;
+    const focused = document.activeElement;
+    const restoreTask = get("list").contains(focused) || get("legacy").contains(focused)
+      ? [focused.dataset.taskId, focused.closest(".stats-day")?.querySelector("time")?.dateTime] : null;
+    for (const day of sorted) {
+      if (since ? day < since || day > today : !day.startsWith(range)) continue;
+      const entries = days.get(day), groups = [];
+      for (const key of [...entries.keys()].sort(byName)) {
+        if (project.value && project.value !== key) continue;
+        const rows = [...entries.get(key).values()].sort((a, b) => (a.task?.title || "").localeCompare(b.task?.title || "", "de"));
+        let ms = 0;
+        for (const row of rows) {
+          ms += row.ms;
+          if (row.done) done++;
+          steps += row.steps.length;
+        }
+        time += ms;
+        groups.push({ key, rows, ms });
+        if (day) {
+          if (!totals.has(key)) totals.set(key, { days: 0, ms: 0 });
+          const sum = totals.get(key);
+          sum.days++;
+          sum.ms += ms;
+        }
+      }
+      if (!groups.length) continue;
+      if (!day) legacy = showDay("", groups, projects, today);
+      else if (++count <= limit) history.push(showDay(day, groups, projects, today));
+    }
+    const empty = !count && !legacy;
+    get("empty").hidden = !empty;
+    get("empty").textContent = range || project.value ? "Keine Aktivitäten für diese Auswahl." :
+      "Noch keine Aktivitäten. Starte einen Timer oder hake eine Aufgabe oder Unteraufgabe ab.";
+    get("content").hidden = empty;
+    get("days").textContent = count;
+    get("time").textContent = duration(time);
+    get("done").textContent = done;
+    get("steps").textContent = steps;
+    showBreakdown(totals, projects, count);
+    get("list").replaceChildren(...history);
+    get("more").hidden = count <= limit;
+    get("undated").hidden = !legacy;
+    get("legacy").replaceChildren(...(legacy ? [legacy] : []));
+    if (restoreTask) {
+      const match = [...get("view").querySelectorAll(".task-open")].find(button =>
+        button.dataset.taskId === restoreTask[0] && button.closest(".stats-day").querySelector("time")?.dateTime === restoreTask[1]);
+      match?.focus({ preventScroll: true });
+    }
+    if (running) refresh = setTimeout(() => render(), 30000);
+  }
+  function selectProject(key) {
+    limit = pageSize;
+    render(new Date(), key);
+    document.querySelector(".page").scrollTop = 0;
+  }
+  for (const select of [period, project]) select.addEventListener("change", () => selectProject(project.value));
+  get("more").addEventListener("click", () => { limit += pageSize; render(); });
+  function leave() {
+    clearTimeout(refresh);
+    for (const id of ["list", "legacy", "bars"]) get(id).replaceChildren();
+    views.home.updateProjectSelection();
+  }
+  return { render, selectProject, leave, project: () => project.value };
+}
+
 const views = {};
 views.home = createHomeView(viewApp, views);
 views.week = createWeekView(viewApp, views);
 views.timer = createTimerView(viewApp, views);
 views.editor = createTaskEditor(viewApp, views);
 views.today = createTodayView(viewApp, views);
+views.stats = createStatisticsView(viewApp, views);
 Object.freeze(views);
 views.week.init();
 const semesterKey = "tasktracker-sb-v1-semester";
@@ -3356,6 +3610,7 @@ function refreshHomeTasks() {
   const now = new Date();
   views.home.render(now);
   if (activeView === "today") views.today.render(now);
+  if (activeView === "stats") views.stats.render(now);
   if (tasksLoaded) {
     if (activeView === "trash") renderTrashTasks();
     views.timer.render();
@@ -3389,6 +3644,7 @@ async function loadTasks() {
   } catch (error) {
     document.querySelector("#week-empty").textContent = "Aufgaben konnten nicht geladen werden. Bitte die Seite erneut öffnen.";
     document.querySelector("#day-loading").textContent = "Aufgaben konnten nicht geladen werden. Bitte die Seite erneut öffnen.";
+    document.querySelector("#stats-empty").textContent = document.querySelector("#day-loading").textContent;
     // Do not report an empty collection when stored data could not be read.
     for (const name of ["today", "overdue", "upcoming", "undated"]) {
       document.querySelector(`#${name}-empty`).hidden = false;
@@ -3455,6 +3711,8 @@ function updateView() {
   document.querySelector("#trash-view").hidden = activeView !== "trash";
   document.querySelector("#week-view").hidden = activeView !== "week";
   document.querySelector("#time-view").hidden = activeView !== "time";
+  document.querySelector("#stats-view").hidden = activeView !== "stats";
+  if (previous === "stats" && previous !== activeView) views.stats.leave();
   const settings = document.querySelector("#settings-view");
   const users = activeView === "users";
   settings.hidden = !users && activeView !== "settings";
@@ -3472,8 +3730,8 @@ function updateView() {
     cloudElement('password').value = '';
     if (registering) registrationMode(false);
   }
-  document.querySelector("#new-task").hidden = ["time", "settings", "users", "trash"].includes(activeView);
-  const title = activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "users" ? "Nutzer" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
+  document.querySelector("#new-task").hidden = ["stats", "time", "settings", "users", "trash"].includes(activeView);
+  const title = activeView === "stats" ? "Statistik" : activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "users" ? "Nutzer" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
   document.querySelector("#welcome-title").textContent = title;
   document.title = `${title} · tasktracker`;
   document.querySelectorAll("[data-view], [data-tab]").forEach(link => {
@@ -4306,14 +4564,14 @@ async function changeTime(action, id, mode, configuration) {
   } finally {
     savingTask = false;
     updateFileStatus();
-    if (activeView === "today" || taskScope.active()) refreshHomeTasks();
+    if (activeView === "today" || activeView === "stats" || taskScope.active()) refreshHomeTasks();
   }
 }
 views.timer.init();
 async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
   if (!tasksLoaded || (savingTask && !quickSubtaskSaving) || fileBusy || trackerDraftPending()) { refreshHomeTasks(); return; }
   const position = done ? checklistWorkPosition(displayTaskRecord(id)?.timeTracking) : null;
-  quickSubtaskQueue.push({ id, subtaskId, done, expected, sourceRevision, position });
+  quickSubtaskQueue.push({ id, subtaskId, done, expected, sourceRevision, position, day: localDateKey(new Date()) });
   if (quickSubtaskSaving) return;
   quickSubtaskSaving = true;
   savingTask = true; updateFileStatus();
@@ -4330,7 +4588,7 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
     const details = taskDetails.values(expected);
     const item = details.checklist.find(item => item.id === subtaskId);
     if (!item) throw new Error("Die Unteraufgabe wurde inzwischen geändert.");
-    setChecklistDone(details.checklist, item, done, change.position);
+    setChecklistDone(details.checklist, item, done, change.position, change.day);
     const other = taskScope.remote(id);
     if (other) {
       await taskScope.save(other.space, trackerFiles.updateDetails(other.space.doc,other.rawId,expected,details));
@@ -4492,7 +4750,7 @@ async function restorePiTracker() {
 
 const syncConflictDialog = document.querySelector("#sync-conflicts");
 const syncConflictForm = document.querySelector("#sync-conflicts-form");
-const syncFieldNames = { projectOrder: "Projektreihenfolge", semester: "Semestereinstellungen", deletedAt: "Im Papierkorb seit", title: "Titel", description: "Anmerkungen", due: "Frist", planned: "Bearbeitungsdatum", status: "Status", progress: "Fortschritt", progressMode: "Fortschrittsberechnung", projectId: "Projekt", checklist: "Unteraufgaben", text: "Text", done: "Erledigt", timeTracking: "Zeiterfassung", freeTimeTracking: "Freie Zeiterfassung", name: "Name", parentId: "Übergeordnetes Projekt" };
+const syncFieldNames = { projectOrder: "Projektreihenfolge", semester: "Semestereinstellungen", deletedAt: "Im Papierkorb seit", title: "Titel", description: "Anmerkungen", due: "Frist", planned: "Bearbeitungsdatum", status: "Status", progress: "Fortschritt", progressMode: "Fortschrittsberechnung", projectId: "Projekt", checklist: "Unteraufgaben", text: "Text", done: "Erledigt", subtaskDoneOn: "Abschlusstag der Unteraufgabe", timeTracking: "Zeiterfassung", freeTimeTracking: "Freie Zeiterfassung", name: "Name", parentId: "Übergeordnetes Projekt" };
 function syncConflictLabel(conflict, local, remote) {
   const path = conflict.path;
   if (!path.length) return "Vollständiger Tracker";

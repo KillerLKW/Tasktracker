@@ -236,6 +236,7 @@ const taskRepeat = {
         const copy = structuredClone(item);
         delete copy.subtaskTimeMs;
         delete copy.subtaskThroughMs;
+        delete copy.subtaskDoneOn;
         return { ...copy, done: false };
       }),
       progress: 0, progressMode: taskProgress.mode(task), completed: false, createdAt: task.completedAt || task.createdAt || new Date().toISOString(),

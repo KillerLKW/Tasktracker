@@ -12,6 +12,10 @@ Statische Web-App für Aufgaben, Projekte, Wochen- und Semesterplanung sowie Sta
 
 Bei Aufgaben mit Unteraufgaben wird der Fortschritt automatisch aus dem Anteil erledigter Schritte berechnet. Projektüberschriften zeigen den Gesamtfortschritt als Durchschnitt aller nicht gelöschten Aufgaben des Projekts, unabhängig von Ansichtsfiltern. Jede Aufgabe zählt gleich viel; erledigte Aufgaben zählen zu 100 %. Ohne Unteraufgaben ist weiterhin eine manuelle Fortschrittsangabe möglich. Ein Fortschritt von 100 % erledigt die Aufgabe nicht automatisch.
 
+Unter **Menü → Statistik** siehst du die aktiven Tage je Projekt und darunter die Aufgaben jedes Tages. Wähle einen Zeitraum oder ein Projekt aus. Ein Klick auf einen Balken filtert die Liste. Über den Aufgabentitel öffnest du die Details.
+
+Die Ansicht verwendet die vorhandenen Timerabschnitte und Abschlüsse. Sie teilt Arbeitszeit an der lokalen Tagesgrenze auf. Pausen, Termine und Zeitschätzungen zählen nicht. Beim Abhaken einer Unteraufgabe wird ab jetzt der lokale Kalendertag in `subtaskDoneOn` gespeichert. Beim erneuten Öffnen entfällt der jeweilige Abschluss, erfasste Arbeitszeit bleibt erhalten. Für einen neuen Serientermin beginnt die Checkliste ohne Abschlussdatum. Ältere Einträge ohne bekannten Tag findest du unter **Ohne Datum** im gesamten Zeitraum. Sie zählen dort zu den Summen und ergeben keinen aktiven Tag. Die Übersicht verwendet die aktuelle Projektzuordnung und blendet den Papierkorb aus. In geteilten Projekten sind die Beiträge aller Mitglieder enthalten.
+
 Die Zeiterfassung verbindet Pomodoro-Fokusring und Aufgabenbereich: Unteraufgaben lassen sich bei laufendem Timer abhaken, Notizen sind direkt erreichbar. Bei genügend Platz stehen Timer und Aufgabe nebeneinander, sonst untereinander. Standardtimer und Pomodoro funktionieren auch ohne Aufgabe; Zeitprotokoll und gespeicherte Zeiten bleiben beim Moduswechsel erhalten.
 
 Unter „Pomodoro einstellen“ lassen sich Fokuszeit, kurze und lange Pause sowie die Runden bis zur langen Pause festlegen. Diese Einstellungen gehören zum ausgewählten Aufgaben- oder freien Timer und werden mit der Trackerdatei synchronisiert. Zum Ändern muss die Sitzung beendet sein; erfasste Arbeitszeit bleibt erhalten.
@@ -62,7 +66,7 @@ Der Pages-Workflow auf `main` veröffentlicht unter `/Tasktracker/supabase/` aus
 
 ### Alle Tracker oder Einzelansicht
 
-Sobald mindestens zwei Supabase-Tracker verfügbar sind, zeigt der Umschalter oben „Alle Tracker“ oder einen einzelnen Namen. Die Gesamtansicht gilt für Heute, Aufgabenübersicht, Woche, Zeit und Papierkorb. Ein Tracker- oder Projektname in der Seitenleiste grenzt die Auswahl wieder ein. Die Ansicht wird in diesem Browser pro Konto gespeichert. Aufgaben werden nach Herkunft und Projekt gruppiert. Du kannst direkt in der Übersicht bearbeiten. Bei einer neuen Aufgabe wählst du den Zieltracker. Änderungen in weiteren Trackern benötigen eine Verbindung und die passende Cloud-Version. Bei einer Warnung über fehlende Tracker die Ansicht aktualisieren. Lokale Dateien, lokale Aufgaben, Exporte und Tracker-Einstellungen bleiben getrennt.
+Sobald mindestens zwei Supabase-Tracker verfügbar sind, zeigt der Umschalter oben „Alle Tracker“ oder einen einzelnen Namen. Die Gesamtansicht gilt für Heute, Aufgabenübersicht, Woche, Zeit, Statistik und Papierkorb. Ein Tracker- oder Projektname in der Seitenleiste grenzt die Auswahl wieder ein. Die Ansicht wird in diesem Browser pro Konto gespeichert. Aufgaben werden nach Herkunft und Projekt gruppiert. Du kannst direkt in der Übersicht bearbeiten. Bei einer neuen Aufgabe wählst du den Zieltracker. Änderungen in weiteren Trackern benötigen eine Verbindung und die passende Cloud-Version. Bei einer Warnung über fehlende Tracker die Ansicht aktualisieren. Lokale Dateien, lokale Aufgaben, Exporte und Tracker-Einstellungen bleiben getrennt.
 
 ### Tracker und Projekte in der Seitenleiste
 
