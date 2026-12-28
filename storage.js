@@ -232,7 +232,11 @@ const taskRepeat = {
     };
     return { id: `${rule.seriesId}:${rule.index + 1}`, title: task.title, taskType: task.taskType || "task",
       ...taskEstimate(task), project: task.project || "", projectId: task.projectId || "", plannedDate: shift(planned), dueDate: shift(due),
-      description: task.description || "", checklist: (task.checklist || []).map(item => ({ ...structuredClone(item), done: false })),
+      description: task.description || "", checklist: (task.checklist || []).map(item => {
+        const copy = structuredClone(item);
+        delete copy.subtaskDoneOn;
+        return { ...copy, done: false };
+      }),
       progress: 0, progressMode: taskProgress.mode(task), completed: false, createdAt: task.completedAt || task.createdAt || new Date().toISOString(),
       repeatRule: { ...structuredClone(rule), index: rule.index + 1 } };
   },

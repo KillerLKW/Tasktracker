@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=cleanup-1">
-    <script src="storage.js?v=today-1" defer></script>
+    <link rel="stylesheet" href="styles.css?v=stats-1">
+    <script src="storage.js?v=stats-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=cleanup-1" defer></script>
+    <script src="app.js?v=stats-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -60,6 +60,10 @@
           <a class="menu-link" href="#zeiterfassung" data-view="time">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6M12 2v3"/></svg>
             Zeiterfassung
+          </a>
+          <a class="menu-link" href="#statistik" data-view="stats">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 17v-6m7 6V3m7 14V7"/></svg>
+            Statistik
           </a>
           <a class="menu-link" href="#einstellungen" data-view="settings">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="var(--surface)"/><circle cx="16" cy="12" r="2" fill="var(--surface)"/><circle cx="10" cy="18" r="2" fill="var(--surface)"/></svg>
@@ -266,6 +270,37 @@
           </div></details>
         </section>
       </section>
+      <section id="stats-view" aria-label="Statistik" hidden>
+        <div class="stats-filters">
+          <label>Zeitraum<select id="stats-period"><option value="">Gesamter Zeitraum</option></select></label>
+          <label>Projekt<select id="stats-project"><option value="">Alle Projekte</option></select></label>
+        </div>
+        <p id="stats-empty" role="status">Aktivitäten werden geladen …</p>
+        <div class="stats-layout" id="stats-content" hidden>
+          <aside class="stats-summary" aria-label="Zusammenfassung">
+            <dl id="stats-totals" aria-live="polite" aria-atomic="true">
+              <div><dt>Aktive Tage</dt><dd id="stats-days"></dd></div>
+              <div><dt>Arbeitszeit</dt><dd id="stats-time"></dd></div>
+              <div><dt>Aufgaben erledigt</dt><dd id="stats-done"></dd></div>
+              <div><dt>Unteraufgaben erledigt</dt><dd id="stats-steps"></dd></div>
+            </dl>
+            <details id="stats-breakdown">
+              <summary>Aktive Tage je Projekt</summary>
+              <div id="stats-bars"></div>
+            </details>
+          </aside>
+          <div class="stats-history">
+            <div id="stats-list"></div>
+            <button type="button" class="button" id="stats-more" hidden>Ältere Tage anzeigen</button>
+            <details id="stats-undated" hidden>
+              <summary>Ohne Datum · in den Summen enthalten</summary>
+              <div id="stats-legacy"></div>
+            </details>
+          </div>
+        </div>
+        <p class="stats-note">Die Statistik zeigt erfasste Arbeitszeit und erledigte Aufgaben und Unteraufgaben im jeweils aktuellen Projekt. Einträge im Papierkorb bleiben ausgeblendet.</p>
+      </section>
+
       <section class="time-panel" id="time-view" hidden aria-labelledby="time-title">
         <h2 id="time-title" class="time-heading">Zeiterfassung</h2>
         <div class="time-content">

@@ -4,6 +4,10 @@ Statische Web-App für Aufgaben, Projekte, Wochen- und Semesterplanung sowie Sta
 
 Bei Aufgaben mit Unteraufgaben wird der Fortschritt automatisch aus dem Anteil erledigter Schritte berechnet. Projektüberschriften zeigen den Gesamtfortschritt als Durchschnitt aller nicht gelöschten Aufgaben des Projekts, unabhängig von Ansichtsfiltern. Jede Aufgabe zählt gleich viel; erledigte Aufgaben zählen zu 100 %. Ohne Unteraufgaben ist weiterhin eine manuelle Fortschrittsangabe möglich. Ein Fortschritt von 100 % erledigt die Aufgabe nicht automatisch.
 
+Unter **Menü → Statistik** siehst du die aktiven Tage je Projekt und darunter die Aufgaben jedes Tages. Wähle einen Zeitraum oder ein Projekt aus. Ein Klick auf einen Balken filtert die Liste. Über den Aufgabentitel öffnest du die Details.
+
+Die Ansicht verwendet die vorhandenen Timerabschnitte und Abschlüsse. Sie teilt Arbeitszeit an der lokalen Tagesgrenze auf. Pausen, Termine und Zeitschätzungen zählen nicht. Beim Abhaken einer Unteraufgabe wird ab jetzt der lokale Kalendertag in `subtaskDoneOn` gespeichert. Beim erneuten Öffnen entfällt der jeweilige Abschluss, erfasste Arbeitszeit bleibt erhalten. Für einen neuen Serientermin beginnt die Checkliste ohne Abschlussdatum. Ältere Einträge ohne bekannten Tag findest du unter **Ohne Datum** im gesamten Zeitraum. Sie zählen dort zu den Summen und ergeben keinen aktiven Tag. Die Übersicht verwendet die aktuelle Projektzuordnung und blendet den Papierkorb aus.
+
 Die Zeiterfassung verbindet Pomodoro-Fokusring und Aufgabenbereich: Unteraufgaben lassen sich bei laufendem Timer abhaken, Notizen sind direkt erreichbar. Bei genügend Platz stehen Timer und Aufgabe nebeneinander, sonst untereinander. Standardtimer und Pomodoro funktionieren auch ohne Aufgabe; Zeitprotokoll und gespeicherte Zeiten bleiben beim Moduswechsel erhalten.
 
 Unter „Pomodoro einstellen“ lassen sich Fokuszeit, kurze und lange Pause sowie die Runden bis zur langen Pause festlegen. Diese Einstellungen gehören zum ausgewählten Aufgaben- oder freien Timer und werden mit der Trackerdatei synchronisiert. Zum Ändern muss die Sitzung beendet sein; erfasste Arbeitszeit bleibt erhalten.
