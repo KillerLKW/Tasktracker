@@ -24,11 +24,11 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Checkout tested Supabase release
+      - name: Checkout tested Drive release
         uses: actions/checkout@v6
         with:
-          ref: f47de575b86e3eec77a98a40f036206b43ce3bef
-          path: _supabase
+          ref: 94b7ec04eb385b5c17d05500423d27bdba143b2f
+          path: _drive
           persist-credentials: false
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -36,29 +36,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --check app.js
-          node --check storage.js
-          node --check drive.js
-          mkdir _site
-          for file in index.html styles.css app.js storage.js drive.js logo.svg apple-touch-icon.png DRIVE-EINRICHTUNG.md; do
-            test -f "$file"
-            test ! -L "$file"
-            cp -- "$file" "_site/$file"
-          done
-          sed -i 's/<html lang="de">/<html lang="de" data-hosting="github-pages">/' _site/index.html
-          grep -q 'data-hosting="github-pages"' _site/index.html
-          mkdir _site/supabase
+          mkdir -p _site/supabase _site/drive
           for file in index.html styles.css app.js storage.js cloud.js logo.svg apple-touch-icon.png; do
-            test -f "_supabase/$file"
-            test ! -L "_supabase/$file"
-            cp -- "_supabase/$file" "_site/supabase/$file"
+            test -f "$file" && test ! -L "$file" || exit 1
+            cp -- "$file" "_site/$file"
+            cp -- "$file" "_site/supabase/$file"
           done
-          for script in app.js storage.js cloud.js; do
-            node --check "_site/supabase/$script"
+          for file in index.html styles.css app.js storage.js drive.js logo.svg apple-touch-icon.png DRIVE-EINRICHTUNG.md; do
+            test -f "_drive/$file" && test ! -L "_drive/$file" || exit 1
+            cp -- "_drive/$file" "_site/drive/$file"
           done
-          grep -q 'data-hosting="github-pages"' _site/supabase/index.html
-          grep -q 'src="cloud.js' _site/supabase/index.html
-          grep -q 'src="drive.js' _site/index.html
+          for script in _site/*.js _site/drive/*.js; do
+            node --check "$script"
+          done
+          grep -q 'data-hosting="github-pages"' _site/index.html
+          grep -q 'src="cloud.js' _site/index.html
+          grep -q 'src="drive.js' _site/drive/index.html
           touch _site/.nojekyll
       - name: Upload website artifact
         uses: actions/upload-pages-artifact@v4

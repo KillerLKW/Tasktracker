@@ -1,4 +1,12 @@
-# tasktracker
+# tasktracker mit Supabase
+
+**[Tasktracker öffnen](https://killerlkw.github.io/Tasktracker/)** · [Drive-Version öffnen](https://killerlkw.github.io/Tasktracker/drive/)
+
+`main` enthält die Supabase-Version. Die [Drive-Version](https://github.com/KillerLKW/Tasktracker/tree/drive) liegt im Branch `drive`. Beide Versionen speichern ihre Daten getrennt. Es gibt keinen automatischen Datenabgleich.
+
+Nach der Anmeldung öffnet sich dein privater Tracker automatisch. Beim nächsten Start im selben Browser bleibt die Sitzung erhalten und der zuletzt geöffnete private Tracker oder das gemeinsame Projekt wird wieder geladen. Mit **Abmelden** beendest du die Sitzung auf diesem Gerät. Das Projekt ist auf dieser Website bereits hinterlegt. Bei einem vorhandenen Tracker ist kein erneuter Datenimport erforderlich.
+
+Für einen lokalen Test im Ordner dieses Branches mit Node.js `node preview.cjs` starten. Danach [die lokale Vorschau](http://127.0.0.1:43127/) öffnen. Strg+C beendet die Vorschau. Der Server lauscht nur auf diesem Computer und liefert ausschließlich die Website-Dateien aus.
 
 Statische Web-App für Aufgaben, Projekte, Wochen- und Semesterplanung sowie Standard- und Pomodoro-Zeiterfassung.
 
@@ -6,11 +14,11 @@ Bei Aufgaben mit Unteraufgaben wird der Fortschritt automatisch aus dem Anteil e
 
 Unter **Menü → Statistik** siehst du die aktiven Tage je Projekt und darunter die Aufgaben jedes Tages. Wähle einen Zeitraum oder ein Projekt aus. Ein Klick auf einen Balken filtert die Liste. Über den Aufgabentitel öffnest du die Details.
 
-Unter **Statistik → Zeitraum → Semester** gelten die gleichen Kalenderwochen wie in der Wochenansicht. Die Auswertung reicht vom Montag der Startwoche bis zum Sonntag der letzten Semesterwoche. Pausen verlängern den Zeitraum. Arbeit während der Pausen zählt mit. Über **Semester einstellen** kannst du die gemeinsamen Semesterdaten beider Ansichten ändern.
+Unter **Statistik → Zeitraum → Semester** gelten die gleichen Kalenderwochen wie in der Wochenansicht. Die Auswertung reicht vom Montag der Startwoche bis zum Sonntag der letzten Semesterwoche. Pausen verlängern den Zeitraum. Arbeit während der Pausen zählt mit. Über **Semester einstellen** kannst du die gemeinsamen Semesterdaten beider Ansichten ändern. Bei **Alle Tracker** gilt der Semesterzeitraum des geöffneten Trackers für die gesamte Auswahl.
 
 Die Übersicht **Aktivität nach Projekt** zeigt je Tag die Zahl der bearbeiteten Aufgaben oder die erfassten Arbeitsminuten. Mehrere Timerabschnitte und abgehakte Unteraufgaben derselben Aufgabe zählen zusammen als eine bearbeitete Aufgabe pro Tag. Ein farbiges Feld öffnet die zugehörigen Details. Die Pfeile blättern zu früheren oder späteren Tagen mit Aktivität. Ein Punkt kennzeichnet im Aufgabenmodus einen freien Timer und im Minutenmodus eine Aktivität ohne erfasste Zeit.
 
-Die Ansicht verwendet die vorhandenen Timerabschnitte und Abschlüsse. Sie teilt Arbeitszeit an der lokalen Tagesgrenze auf. Pausen, Termine und Zeitschätzungen zählen nicht. Beim Abhaken einer Unteraufgabe wird ab jetzt der lokale Kalendertag in `subtaskDoneOn` gespeichert. Beim erneuten Öffnen entfällt der jeweilige Abschluss, erfasste Arbeitszeit bleibt erhalten. Für einen neuen Serientermin beginnt die Checkliste ohne Abschlussdatum. Ältere Einträge ohne bekannten Tag findest du unter **Ohne Datum** im gesamten Zeitraum. Sie zählen dort zu den Summen und ergeben keinen aktiven Tag. Die Übersicht verwendet die aktuelle Projektzuordnung und blendet den Papierkorb aus.
+Die Ansicht verwendet die vorhandenen Timerabschnitte und Abschlüsse. Sie teilt Arbeitszeit an der lokalen Tagesgrenze auf. Pausen, Termine und Zeitschätzungen zählen nicht. Beim Abhaken einer Unteraufgabe wird ab jetzt der lokale Kalendertag in `subtaskDoneOn` gespeichert. Beim erneuten Öffnen entfällt der jeweilige Abschluss, erfasste Arbeitszeit bleibt erhalten. Für einen neuen Serientermin beginnt die Checkliste ohne Abschlussdatum. Ältere Einträge ohne bekannten Tag findest du unter **Ohne Datum** im gesamten Zeitraum. Sie zählen dort zu den Summen und ergeben keinen aktiven Tag. Die Übersicht verwendet die aktuelle Projektzuordnung und blendet den Papierkorb aus. In geteilten Projekten sind die Beiträge aller Mitglieder enthalten.
 
 Die Zeiterfassung verbindet Pomodoro-Fokusring und Aufgabenbereich: Unteraufgaben lassen sich bei laufendem Timer abhaken, Notizen sind direkt erreichbar. Bei genügend Platz stehen Timer und Aufgabe nebeneinander, sonst untereinander. Standardtimer und Pomodoro funktionieren auch ohne Aufgabe; Zeitprotokoll und gespeicherte Zeiten bleiben beim Moduswechsel erhalten.
 
@@ -18,52 +26,60 @@ Unter „Pomodoro einstellen“ lassen sich Fokuszeit, kurze und lange Pause sow
 
 In der Wochenansicht lassen sich Aufgaben am Punktgriff in eine andere Woche ziehen, mit Maus oder Touch. Am fokussierten Griff verschieben Pfeil nach oben/unten um eine Woche. Der Wochentag bleibt erhalten; geändert wird nur das Bearbeitungsdatum, nicht die Frist oder das Projekt. Das gilt auch beim Ablegen über einer anderen Projektspalte. Bei Serien wird nur der ausgewählte Termin verschoben; bereits angelegte Folgetermine und das ursprüngliche Folgeschema unbegrenzter Serien bleiben erhalten. Escape beziehungsweise Abbrechen der Berührung verwirft den laufenden Ziehvorgang.
 
-**[Drive-Version](https://killerlkw.github.io/Tasktracker/)** · **[Supabase-Version](https://killerlkw.github.io/Tasktracker/supabase/)**
+## Supabase einrichten
 
-Beide Versionen synchronisieren unabhängig voneinander. Für Supabase mit einem eingerichteten Konto anmelden, „Privat · Mein Tracker“ auswählen und „Öffnen“ drücken. Bei einem vorhandenen Tracker ist kein erneuter Datenimport erforderlich.
+Über den normalen Link unter Einstellungen → Konto erstellen mit E-Mail-Adresse und Passwort registrieren. Jedes Konto erhält einen privaten Tracker. Gemeinsame Projekte müssen separat freigegeben werden.
 
-## Google Drive verbinden
+### 1. Supabase vorbereiten
 
-Unter **Einstellungen → Google Drive** eine JSON-Trackerdatei auswählen oder den aktuellen Bestand als neue Drive-Datei speichern. Auf allen Geräten dieselbe Datei verwenden. Änderungen werden lokal gesichert und bei aktiver Google-Verbindung automatisch in dieselbe Datei geschrieben. Der Pi und eine VPN-Verbindung werden dafür nicht benötigt.
+- Im Supabase-Dashboard das gewünschte Projekt öffnen. Im SQL Editor den vollständigen Inhalt von `supabase/setup.sql` ausführen. Die Einrichtung ist wiederholbar; vorhandene Tracker werden nicht gelöscht. Die Rollen und Zeilenrichtlinien begrenzen die Daten auf Eigentümer und freigegebene Mitglieder.
+- [open-signup.sql](supabase/open-signup.sql) im SQL-Editor ausführen. Das Skript ersetzt die bisherige Einladungspflicht und legt für jedes neue Konto einen privaten Tracker an. Die Änderung gilt für das gesamte Supabase-Projekt.
+- Unter Authentication die E-Mail-Anmeldung und **Allow new users to sign up** aktivieren. Anonyme Anmeldung deaktiviert lassen. Bei aktiver E-Mail-Bestätigung muss der Link aus dem Postfach geöffnet werden.
+- Die Website braucht nur die Projekt-URL und den öffentlichen Publishable Key (`sb_publishable_…`). Secret Keys, Service-Role-Keys und Datenbankpasswörter gehören niemals in die Website.
 
-Die öffentlichen Google-Projektangaben sind für diese Website hinterlegt. Unter **Einstellungen → Google Drive → Google-Anmeldung laden** und anschließend **Mit Google verbinden** anmelden. Im Google-Testmodus muss das verwendete Konto als Testnutzer freigegeben sein. Eine Anmeldung des Drive-Connectors im Chat ersetzt diese Website-Anmeldung nicht. Die vollständigen Schritte und die Einrichtung eines eigenen Google-Projekts stehen in **[DRIVE-EINRICHTUNG.md](DRIVE-EINRICHTUNG.md)**. Bestehende bewusst gespeicherte Projektangaben im Browser bleiben erhalten.
+### 2. App verwenden und Daten übernehmen
 
-Die App verwendet nur `drive.file`: Zugriff auf selbst erstellte oder bewusst über Google Picker freigegebene Dateien. Die Anmeldung wird auf diesem Gerät bis zum ursprünglichen Ablauf des Google-Zugriffstokens gespeichert und beim erneuten Öffnen wiederverwendet. Zugangstokens gelangen nicht in Tracker-Exporte oder das Repository. „Auf diesem Gerät trennen“ entfernt die gespeicherte Anmeldung. Keine Client Secrets oder Dienstkontoschlüssel hinterlegen. Die offiziellen Google-Anmelde- und Picker-Skripte werden erst nach einer bewussten Einrichtung beziehungsweise für einen zuvor gewählten Drive-Tracker geladen. Für die lokale Nutzung werden sie nicht benötigt.
+1. In der bisherigen Drive-Version den vollständig synchronisierten Stand als JSON herunterladen und die Datei unabhängig sichern. Nicht die Drive-Datei löschen.
+2. Nur bei lokaler Vorschau oder eigener Installation unter **Einstellungen → Supabase → Projekt verbinden** einmal pro Browser die Projekt-URL und den Publishable Key speichern. Auf der oben verlinkten Website direkt mit E-Mail-Adresse und Passwort anmelden. Für einen neuen leeren Tracker „Leer starten“ wählen und den nächsten Schritt überspringen.
+3. Unter Einstellungen → Dateien & Speicherung den gesicherten JSON-Tracker importieren. Anschließend unter Supabase „Aktuellen Stand privat übernehmen“ wählen und die Anzahl von Aufgaben und Projekten prüfen. Diese Übernahme erstellt einen neuen privaten Tracker; ein bereits vorhandener privater Tracker wird nicht überschrieben.
+4. Auf weiteren Geräten mit demselben Konto anmelden und den vorhandenen privaten Tracker öffnen. Keinen weiteren Import ausführen. Vor dem endgültigen Wechsel Aufgaben, Fristen, Unteraufgaben, Projekte, Timer und unbekannte JSON-Felder anhand einer Testkopie prüfen.
 
-Beim Start wird die zuletzt ausgewählte Drive-Datei mit einer noch gültigen Anmeldung sofort automatisch abgeglichen. Danach prüfen geöffnete Geräte ungefähr alle drei Sekunden die Dateiversion. Hintergrund-Tabs können später aktualisieren. Google-Tokens laufen ab; dann **tasktracker oben links** oder **Google-Verbindung erneuern** wählen. Der letzte Arbeitsstand bleibt auch ohne Anmeldung nach dem Neuladen bearbeitbar und wird nach Wiederverbindung abgeglichen.
+### Gemeinsame Projekte
 
-Unabhängige Änderungen werden anhand der zuletzt gemeinsam geladenen Version zusammengeführt. Bei widersprüchlichen Änderungen erscheint eine Auswahl. Jede Ersetzung einer vorhandenen Datei benötigt eine passende Dateiversion. Vor Schreibzugriffen prüft die App den Versionsschutz mit einer neuen temporären Testdatei und verschiebt diese anschließend in den Papierkorb. Bei fehlendem Schutz verweigert sie Schreibzugriffe. Der echte Google-Zugriff muss nach Einrichtung des Projekts noch geprüft werden; automatisierte Tests simulieren Google.
+1. Nach `setup.sql` einmal [people.sql](supabase/people.sql) im Supabase SQL Editor ausführen. Beim erneuten Ausführen von setup.sql anschließend auch people.sql wiederholen. Die bisherige direkte Freigabe wird durch Einladungen ersetzt. Bestehende Mitglieder behalten ihren Zugriff.
+2. Unter **Einstellungen → Mein Nutzername und meine Konto-ID** einen eindeutigen Namen speichern. Der Name ist für angemeldete Projekteigentümer suchbar. Leeres Speichern blendet ihn aus. Ohne Suchprofil ist eine Einladung per genauer Konto-ID möglich.
+3. Unter **Tracker auswählen** den gewünschten Tracker wählen und **Personen einladen und Zugriff verwalten** öffnen. Eingeladene können unter **Einladungen** annehmen oder ablehnen.
 
-## Vorhandene Aufgaben übernehmen
+### Speicherung und Sicherheit
 
-1. Einen aktuellen JSON-Export des bisherigen Trackers sichern.
-2. Auf der Website **Einstellungen → Dateien & Speicherung → Trackerdatei importieren** wählen. Alternativ die bereits in Drive liegende Datei direkt über Google Picker auswählen.
-3. Bei lokal geöffnetem Bestand im Drive-Bereich **Aktuellen Tracker als neue Drive-Datei speichern** wählen.
-4. Auf dem nächsten Gerät dieselbe Datei öffnen, keine weitere Kopie anlegen.
+Die Website verwendet einen fest versionierten Supabase-Browserclient mit Integritätsprüfung, der erst bei bewusster Anmeldung geladen wird. Die App speichert die Supabase-Sitzung im Browser. Passwörter und Zugangstokens gehören nicht zu den Trackerdaten oder JSON-Exporten. Auf gemeinsam genutzten Geräten getrennte Browserprofile verwenden. Lokale Dateien und Arbeitskopien bleiben nach der Abmeldung auf dem Gerät. Änderungen werden zunächst lokal gespeichert und bei geöffneter Website ungefähr alle drei Sekunden abgeglichen. Der Server akzeptiert Änderungen nur mit der aktuellen Revision; unabhängige Änderungen werden zusammengeführt und bei Widersprüchen entscheidet die Person selbst. Es handelt sich derzeit um periodischen Abgleich, nicht um Supabase-Realtime. Keine parallele Drive-Synchronisierung. Ist die App inklusive SDK und gültiger gespeicherter Anmeldung verfügbar, stellt sie auch bei nicht erreichbarer Daten-API den zuletzt geöffneten kontogebundenen Arbeitsstand wieder her. Nach Wiederverbindung synchronisiert sie ausstehende Änderungen. Eine entzogene Freigabe erlaubt keinen Upload; ausstehende lokale Änderungen bleiben zur JSON-Sicherung erhalten. Ein vollständiger Offline-Start ohne verfügbare App-Dateien/SDK oder gültige Anmeldung ist damit noch nicht garantiert.
 
-Unbekannte Felder alter Trackerdateien bleiben erhalten. Aufgaben, Projekte, Papierkorb, Zeitprotokolle und Semestereinstellungen werden als vollständige JSON-Datei weitergeführt. **Trackerdatei exportieren** bleibt als unabhängige Sicherung verfügbar. Browserdaten nicht löschen, solange Änderungen noch nicht übertragen wurden.
+### Testen und veröffentlichen
 
-Ohne Drive-Verbindung bleiben Aufgaben und importierte Dateien lokal im jeweiligen Browser gespeichert. Desktop-Browser mit entsprechender Unterstützung können zusätzlich eine lokale Datei zum automatischen Speichern verbinden. Auf dem iPhone erfolgt der JSON-Export als normaler Download. Ein Download überschreibt keine importierte Datei. Die Option **Gerätespeicher dauerhaft anfordern** kann den Browser um dauerhafte Speicherung bitten; sie ersetzt keine Sicherung.
+Die lokale Datenbankprüfung nutzt PGlite. Browser-Tests simulieren die Supabase-Anmeldung mit E-Mail, Passwort und synthetischen Konten. Die Anmeldung mit einem echten Konto muss separat geprüft werden. Die folgenden Tests setzen die lokale Testumgebung neben dem Ordner `website` voraus.
 
-## Bisheriger Pi
+```powershell
+$env:PLAYWRIGHT_PATH = "$HOME\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules\playwright"
+$env:PLAYWRIGHT_BROWSERS_PATH = (Resolve-Path '../../Tests/.browsers').Path
+node ../Tests/supabase-test.cjs
+node ../Tests/supabase-test.cjs --hosted
+node ../Tests/sync-merge.cjs
+```
 
-Die bisherige Verbindung bleibt unter **Einstellungen → Synchronisierung → Bisherige Pi-Verbindung** für eine bewusste Übernahme verfügbar. Die GitHub-App kontaktiert keinen Pi allein aufgrund alter Verbindungseinträge; nur eine ausdrücklich ausgewählte Pi-Verbindung wird wiederhergestellt. Sobald eine Drive-Datei geöffnet ist, wird die Pi-Verbindung nicht mehr automatisch aufgenommen. Daten, Sicherungen und Dienste auf dem Pi werden durch die Drive-Einrichtung nicht gelöscht oder verändert.
+GitHub Pages veröffentlicht die Supabase-Version aus `main` unter `/Tasktracker/` und `/Tasktracker/supabase/`. Für die Drive-Version unter `/Tasktracker/drive/` den geprüften Commit aus `drive` in `.github/workflows/main.yml` bei `Checkout tested Drive release` eintragen. Nach jedem Deployment alle drei Adressen prüfen. Die Projekt-URL und der [öffentliche Publishable Key](https://supabase.com/docs/guides/getting-started/api-keys) stehen in `cloud.js`. SQL, Tests, private Dateien, Passwörter und Sicherungen gehören nicht ins Website-Artefakt.
 
-## Website veröffentlichen
+### Alle Tracker oder Einzelansicht
 
-Kein Build-Schritt erforderlich. Die Anwendung besteht aus `index.html`, `styles.css`, `app.js`, `storage.js`, `drive.js` und den Logo-Dateien. Die lokale App funktioniert ohne die optionalen Google-Skripte.
+Sobald mindestens zwei Supabase-Tracker verfügbar sind, zeigt der Umschalter oben „Alle Tracker“ oder einen einzelnen Namen. Die Gesamtansicht gilt für Heute, Aufgabenübersicht, Woche, Zeit, Statistik und Papierkorb. Ein Tracker- oder Projektname in der Seitenleiste grenzt die Auswahl wieder ein. Die Ansicht wird in diesem Browser pro Konto gespeichert. Aufgaben werden nach Herkunft und Projekt gruppiert. Du kannst direkt in der Übersicht bearbeiten. Bei einer neuen Aufgabe wählst du den Zieltracker. Änderungen in weiteren Trackern benötigen eine Verbindung und die passende Cloud-Version. Bei einer Warnung über fehlende Tracker die Ansicht aktualisieren. Lokale Dateien, lokale Aufgaben, Exporte und Tracker-Einstellungen bleiben getrennt.
 
-`GitHub-Paket-erstellen.cmd` erzeugt ein neues Paket unter `GitHub-Veroeffentlichung`. Nur diesen Paketinhalt verwenden, niemals den gesamten ursprünglichen Projektordner hochladen. Das Paket umfasst zwölf Dateien: sieben Anwendungsdateien, README, Drive-Anleitung, `.gitignore`, `.nojekyll` und den Pages-Workflow. Private Trackerdateien, Backups, Pi-Schlüssel und Zertifikate sind ausgeschlossen.
+### Tracker und Projekte in der Seitenleiste
 
-Der Workflow auf `main` veröffentlicht die Drive-Version im Stammverzeichnis und die sieben freigegebenen Website-Dateien der Supabase-Version unter `supabase/`. Der zweite Checkout verweist auf einen geprüften Commit des Branches `supabase`. Für eine neue Supabase-Version die Commit-ID bei `Checkout tested Supabase release` in `.github/workflows/main.yml` und in der lokalen Vorlage `.github/workflows/pages.yml` aktualisieren. Beide Live-Adressen nach der Veröffentlichung prüfen.
+Der Pfeil vor einem Tracker oder einem Projekt mit Unterprojekten klappt den jeweiligen Zweig ein oder aus. Die Auswahl wird für dieses Konto in diesem Browser gespeichert. Der Name öffnet den Tracker oder filtert die Aufgaben auf das Projekt. Für den Wechsel gelten dieselben Prüfungen auf ausstehende Änderungen wie beim Öffnen in den Einstellungen. Die Liste zeigt die aktive Arbeitskopie und die Projekte der zugänglichen Supabase-Tracker. Über **Liste aktualisieren** werden Änderungen anderer Geräte geladen.
 
-GitHub: **Settings → Pages → Build and deployment → Source → GitHub Actions**. Jeder Push auf `main` startet die Veröffentlichung. Unter **Actions** den erfolgreichen Build und das Deployment prüfen. Aufgaben werden dadurch weder ins Repository noch auf die öffentliche Website hochgeladen.
+### Bestehendes Projekt in den Einstellungen teilen
 
-## Referenzen
+Nach [people.sql](supabase/people.sql) einmal [project-sharing.sql](supabase/project-sharing.sql) im SQL-Editor ausführen. Ist das schon erfolgt, ist für die neue Navigation keine weitere Installation nötig. Unter **Einstellungen → Konto & Projekte** den eigenen Tracker auswählen und **Personen einladen und Zugriff verwalten** aufklappen. Unter **Was möchtest du teilen?** das Projekt auswählen, nach dem Nutzernamen suchen und die Einladung bestätigen. Die Option „Gesamter Tracker“ bei gemeinsamen Trackern umfasst sämtliche darin enthaltenen Projekte. Private Tracker können nur projektweise freigegeben werden. Eingehende Anfragen stehen unter **Einladungen**.
 
-- [Google Drive einrichten](DRIVE-EINRICHTUNG.md)
-- [Google-Anmeldung und Token-Laufzeit](https://developers.google.com/identity/oauth2/web/guides/use-token-model)
-- [Google Picker](https://developers.google.com/workspace/drive/picker/guides/web-picker)
-- [GitHub Pages mit Actions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+Erst die erste Einladung legt einen separaten synchronisierten Bereich an. Der Eigentümer arbeitet im ursprünglichen Tracker weiter. Mitglieder öffnen den freigegebenen Bereich über **Tracker auswählen**. Freigegeben sind die Aufgaben des gewählten Projekts inklusive ihrer Notizen, Checklisten, Anhänge und Zeitdaten. Andere Projekte, Unterprojekte, bestehende Papierkorbeinträge und persönliche Einstellungen bleiben getrennt. Wird eine Aufgabe in das Projekt verschoben, wird sie sichtbar. Beim Verschieben aus dem Projekt verschwindet sie aus der gemeinsamen Ansicht. Bereits übertragene Kopien bleiben auf anderen Geräten erhalten.
 
-Stand: 26.11.2026.
+In den Einstellungen können Eigentümer Einladungen zurücknehmen und Zugriffe entziehen. Ein verknüpftes Projekt kann im Quelltracker nicht gelöscht werden. Bei parallelen Bearbeitungen gilt die Versionsprüfung des Cloud-Trackers.

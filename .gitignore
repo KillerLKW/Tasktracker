@@ -7,8 +7,11 @@
 !styles.css
 !app.js
 !storage.js
-!drive.js
-!DRIVE-EINRICHTUNG.md
+!cloud.js
+!preview.cjs
+!supabase/
+!supabase/setup.sql
+!supabase/invites.sql
 !logo.svg
 !apple-touch-icon.png
 !.github/

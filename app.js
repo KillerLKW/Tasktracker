@@ -4,7 +4,7 @@ function createWeekView(app, views) {
   let selectedWeek = startOfWeek(new Date());
   const touchWeekLayout = window.matchMedia("(hover: none) and (pointer: coarse)");
   let weekLayoutMode = 'auto';
-  try { const saved = localStorage.getItem('tasktracker-v2-week-layout'); if (['auto', 'mobile', 'standard'].includes(saved)) weekLayoutMode = saved; } catch {}
+  try { const saved = localStorage.getItem('tasktracker-sb-v1-week-layout'); if (['auto', 'mobile', 'standard'].includes(saved)) weekLayoutMode = saved; } catch {}
   function useMobileWeekLayout() { return weekLayoutMode === 'mobile' || (weekLayoutMode === 'auto' && touchWeekLayout.matches); }
   let selectedWeekCount = useMobileWeekLayout() ? 1 : 4;
   let mobileWeekDetails = false;
@@ -141,7 +141,7 @@ function createWeekView(app, views) {
           dates.append(time);
         }
     footer.append(dates);
-    if (!task.completed) footer.append(views.timer.createTaskButton(task));
+    if (!task.completed) footer.append(views.home.createTaskActions(task));
         row.append(footer, views.home.createTaskCardExtras(task));
     views.editor.bindTaskRow(row, task);
     return row;
@@ -246,7 +246,7 @@ function createWeekView(app, views) {
 
   function renderWeekTasks(now = new Date()) {
     const filters = views.home.getFilters();
-    const knownProjects = [...app.projectLabels()].map(([id, name]) => ({ id, name }));
+    const knownProjects = [...(app.taskScope.active() ? app.taskScope.labels : app.projectLabels())].map(([id, name]) => ({ id, name }));
     const { start, count, weeks } = weekPeriod();
     const allColumns = groupWeekTasks(app.tasks, start, count, knownProjects, now);
     const weekTasks = allColumns.flatMap(column => column.tasks);
@@ -536,17 +536,17 @@ function createWeekView(app, views) {
     applyWeekLayout();
     weekLayoutSelect.addEventListener('change', () => {
       weekLayoutMode = ['auto', 'mobile', 'standard'].includes(weekLayoutSelect.value) ? weekLayoutSelect.value : 'auto';
-      try { localStorage.setItem('tasktracker-v2-week-layout', weekLayoutMode); } catch {}
+      try { localStorage.setItem('tasktracker-sb-v1-week-layout', weekLayoutMode); } catch {}
       applyWeekLayout(); updateWeekRange();
       if (app.loaded) renderWeekTasks();
     });
-    try { mobileWeekDetails = localStorage.getItem("tasktracker-v2-mobile-week-details") === "1"; } catch {}
+    try { mobileWeekDetails = localStorage.getItem("tasktracker-sb-v1-mobile-week-details") === "1"; } catch {}
     weekDensity.setAttribute("aria-pressed", String(mobileWeekDetails));
     weekDensity.addEventListener("click", () => {
       mobileWeekDetails = !mobileWeekDetails;
       weekDensity.setAttribute("aria-pressed", String(mobileWeekDetails));
       document.querySelector("#week-board").classList.toggle("is-compact", !mobileWeekDetails);
-      try { localStorage.setItem("tasktracker-v2-mobile-week-details", mobileWeekDetails ? "1" : "0"); } catch {}
+      try { localStorage.setItem("tasktracker-sb-v1-mobile-week-details", mobileWeekDetails ? "1" : "0"); } catch {}
     });
 
     touchWeekLayout.addEventListener("change", () => {
@@ -609,7 +609,9 @@ function createWeekView(app, views) {
 
 function createTimerView(app, views) {
   let timeControlsReady = false;
-  let selectedTimeTask = null;
+  // Trackers can arrive after the first render. Only a deliberate selection
+  // should override the running timer, including an explicit "Ohne Aufgabe".
+  let manualTimeTask = null;
   let timerMiniVisible = false;
   let timeOptionSignature = "";
   const timeTaskOrder = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
@@ -644,22 +646,32 @@ function createTimerView(app, views) {
     if (app.savingSubtasks || views.home.checklistRefreshDelay()) return;
     timeWorkspaceSignature = signature; timeWorkspaceRevision = revision;
     document.querySelector("#time-task-title").textContent = task?.title || "Ohne Aufgabe";
-    document.querySelector("#time-task-project").textContent = task?.id ? task.project || "Ohne Projekt" : "Freie Zeiterfassung";
+    const project = task?.id ? task.project || "Ohne Projekt" : "Freie Zeiterfassung";
+    document.querySelector("#time-task-project").textContent = project;
     document.querySelector("#time-task-project").title = task?.project || "";
+    const wide = document.querySelector("#time-view").clientWidth >= 720;
     const extras = document.querySelector("#time-task-extras");
     const focusedSubtask = extras.contains(document.activeElement) ? document.activeElement.dataset.subtaskId : null;
     extras.replaceChildren();
     if (raw) {
       const key = JSON.stringify([app.documentKey(), task.id]);
-      // Open the checklist on its first visit; subsequent renders retain the user's choice.
-      if (!timeWorkspaceSeen.has(key)) { views.home.expandChecklist(task.id); timeWorkspaceSeen.add(key); }
+      // Keep the first mobile visit compact and respect later manual changes.
+      if (!timeWorkspaceSeen.has(key)) {
+        if (wide) views.home.expandChecklist(task.id);
+        timeWorkspaceSeen.add(key);
+      }
       extras.append(views.home.createTaskCardExtras(task));
     }
     if (focusedSubtask) [...extras.querySelectorAll("input")].find(input => input.dataset.subtaskId === focusedSubtask)?.focus({ preventScroll: true });
     document.querySelector("#time-edit-task").hidden = !raw;
     document.querySelector("#time-task-empty").hidden = !!raw && !!(task.checklist?.length || task.description);
     document.querySelector("#time-task-empty").textContent = raw ? "Noch keine Unteraufgaben oder Notizen. Über Bearbeiten kannst du sie ergänzen." : "Wähle eine Aufgabe, um ihre Unteraufgaben und Notizen hier zu sehen. Der Timer funktioniert auch ohne Aufgabe.";
-    document.querySelector("#time-task-notes").hidden = !task?.description;
+    const notes = document.querySelector("#time-task-notes");
+    if (notes.dataset.taskId !== (task?.id || "")) {
+      notes.open = wide;
+      notes.dataset.taskId = task?.id || "";
+    }
+    notes.hidden = !task?.description;
     document.querySelector("#time-task-description").textContent = task?.description || "";
   }
   function timeClock(ms) {
@@ -679,7 +691,7 @@ function createTimerView(app, views) {
     return button;
   }
   function selectTask(id) {
-    selectedTimeTask = id;
+    manualTimeTask = id;
     renderTimePanel();
   }
 
@@ -692,7 +704,7 @@ function createTimerView(app, views) {
     app.closeMobileMenu();
     location.hash = "#zeiterfassung";
     app.updateView();
-    document.querySelector("#time-task").focus({ preventScroll: true });
+    document.querySelector("#time-toggle").focus({ preventScroll: true });
   }
   function renderTimeMini(selectedTask) {
     // The running task stays visible even while another task is selected in the menu.
@@ -726,6 +738,94 @@ function createTimerView(app, views) {
     mini.title = task.title + " · " + phase + " · " + (running ? "Läuft" : "Bereit / unterbrochen");
     mini.setAttribute("aria-label", mini.title + " · " + clock + ". Zeiterfassung öffnen");
   }
+  const recentClock = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
+  let recentSignature = "";
+
+  function recordedWork(state, elapsed = taskTime.elapsed(state)) {
+    const working = state.startedAt !== null && (state.mode === "standard" || state.phase === "focus");
+    return state.totalMs + (working ? Math.max(0, elapsed - state.elapsedMs) : 0);
+  }
+
+  function recentTimerButton(task, running, blocked) {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = "icon-button recent-toggle";
+    control.disabled = blocked;
+    const action = running ? "pausieren" : task.timeTracking.elapsedMs ? "fortsetzen" : "starten";
+    control.title = "Timer für „" + task.title + "“ " + action;
+    control.setAttribute("aria-label", control.title);
+    control.innerHTML = running
+      ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg>';
+    control.addEventListener("click", async () => {
+      const current = app.timeTargets().find(t => t.id === task.id);
+      if (!current?.timeTracking || current.completed || (current.timeTracking.startedAt !== null) !== running) return;
+      const saved = await changeTime(running ? "pause" : "switch", task.id, current.timeTracking.mode);
+      if (saved) selectTask(task.id);
+    });
+    return control;
+  }
+
+  function renderRecentTasks(available, selectedId, locked) {
+    if (app.view !== "time") return;
+    const recent = [];
+    for (const task of available) {
+      const state = task.timeTracking;
+      if (!task.id || !state || app.taskScope.remote(task.id)?.rawId === "") continue;
+      const last = state.entries.at(-1);
+      const running = state.startedAt !== null;
+      if (!running && !last) continue;
+      const at = running ? state.startedAt : last.at + last.durationMs;
+      if (!Number.isFinite(new Date(at).getTime())) continue;
+      recent.push({ task, at, running });
+    }
+    recent.sort((a, b) => Number(b.running) - Number(a.running) || b.at - a.at);
+    const items = recent.slice(0, 5);
+    const today = localDateKey(new Date());
+    const signature = JSON.stringify([today, selectedId, locked, items.map(({ task, at, running }) =>
+      [task.id, task.title, task.project, task.completed, at, running, task.timeTracking.totalMs, task.timeTracking.elapsedMs])]);
+    if (signature === recentSignature) {
+      const active = items.find(item => item.running);
+      if (active) document.querySelector("#time-recent-list .recent-total").textContent = timeClock(recordedWork(active.task.timeTracking));
+      return;
+    }
+    recentSignature = signature;
+    const list = document.querySelector("#time-recent-list");
+    document.querySelector("#time-recent-empty").hidden = items.length > 0;
+    list.replaceChildren(...items.map(({ task, at, running }) => {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.disabled = locked;
+      button.setAttribute("aria-current", String(task.id === selectedId));
+      const info = document.createElement("span");
+      const title = document.createElement("strong");
+      title.textContent = task.title;
+      const project = document.createElement("span");
+      project.textContent = (task.project || "Ohne Projekt") + (task.completed ? " · Erledigt" : "");
+      info.append(title, project);
+      const time = document.createElement("time");
+      const date = new Date(at);
+      time.dateTime = date.toISOString();
+      time.title = date.toLocaleString("de-DE");
+      time.textContent = running ? "Läuft" : localDateKey(date) === today ? recentClock.format(date) : timeTaskDueFormat.format(date);
+      if (running) time.className = "is-running";
+      project.append(" · ", time);
+      const total = document.createElement("span");
+      total.className = "recent-total";
+      total.textContent = timeClock(recordedWork(task.timeTracking));
+      total.title = "Erfasste Arbeitszeit";
+      button.append(info, total);
+      button.addEventListener("click", () => {
+        selectTask(task.id);
+      });
+      row.append(button);
+      if (task.completed) row.className = "recent-completed";
+      else row.append(recentTimerButton(task, running, locked));
+      return row;
+    }));
+  }
+
   function renderTimePanel() {
     if (!timeControlsReady) return;
     const available = app.timeTargets().sort((a, b) => {
@@ -737,8 +837,8 @@ function createTimerView(app, views) {
         views.home.projectKey(a).localeCompare(views.home.projectKey(b)) || Number(!a.dueDate) - Number(!b.dueDate) ||
         (a.dueDate || "").localeCompare(b.dueDate || "") || timeTaskOrder.compare(a.title, b.title) || a.id.localeCompare(b.id);
     });
-    if (!available.some(t => t.id === selectedTimeTask)) selectedTimeTask = null;
-    if (selectedTimeTask === null) selectedTimeTask = available.find(t => t.timeTracking?.startedAt != null)?.id || "";
+    if (manualTimeTask !== null && !available.some(t => t.id === manualTimeTask)) manualTimeTask = null;
+    const selectedTimeTask = manualTimeTask ?? available.find(t => !t.completed && t.timeTracking?.startedAt != null)?.id ?? "";
     const signature = JSON.stringify(available.map(t => [t.id, t.title, views.home.projectKey(t), t.project, t.dueDate, t.completed, t.timeTracking?.startedAt != null]));
     if (signature !== timeOptionSignature) {
       timeOptionSignature = signature;
@@ -757,7 +857,10 @@ function createTimerView(app, views) {
       timeTaskSelect.replaceChildren(...children);
     }
     timeTaskSelect.value = selectedTimeTask;
-    const task = app.timeTargets().find(t => t.id === selectedTimeTask), state = task?.timeTracking;
+    const displayedTask = document.querySelector(".time-task-value");
+    const label = timeTaskSelect.selectedOptions[0]?.textContent || "Ohne Aufgabe";
+    if (displayedTask.textContent !== label) displayedTask.textContent = label;
+    const task = available.find(t => t.id === selectedTimeTask), state = task?.timeTracking;
     renderTimeMini(task);
     const current = state || taskTime.fresh(timeModeSelect.value);
     const running = current.startedAt !== null;
@@ -782,6 +885,7 @@ function createTimerView(app, views) {
     });
     renderTimeConfig(current, locked, task);
     renderTimeWorkspace(task);
+    renderRecentTasks(available, selectedTimeTask, locked);
     document.querySelector("#time-edit-task").disabled = locked;
     document.querySelector("#time-toggle").disabled = locked || !task || task.completed;
     document.querySelector("#time-stop").disabled = locked || !task || task.completed || !state || (!running && !state.elapsedMs && !state.rounds && state.phase === "focus");
@@ -795,8 +899,7 @@ function createTimerView(app, views) {
       (running ? "Läuft" : current.mode === "pomodoro" && current.rounds && !current.elapsedMs ? "Phase abgeschlossen · Nächste Phase bereit" : "Bereit / unterbrochen") + " · " + task.title;
     const statusOutput = document.querySelector("#time-status");
     if (statusOutput.textContent !== statusText) statusOutput.textContent = statusText;
-    const unrecorded = running && (current.mode === "standard" || current.phase === "focus") ? Math.max(0, elapsed - current.elapsedMs) : 0;
-    document.querySelector("#time-total").textContent = "Erfasste Arbeitszeit: " + timeClock(current.totalMs + unrecorded);
+    document.querySelector("#time-total").textContent = "Erfasste Arbeitszeit: " + timeClock(recordedWork(current, elapsed));
     const history = document.querySelector("#time-history");
     const historyKey = task?.id + ":" + JSON.stringify(current.entries);
     if (history.dataset.key !== historyKey) {
@@ -809,7 +912,7 @@ function createTimerView(app, views) {
     }
   }
 
-  async function changeTime(action, id = selectedTimeTask, mode = timeModeSelect.value, configuration) {
+  async function changeTime(action, id = timeTaskSelect.value, mode = timeModeSelect.value, configuration) {
     if (!app.canChangeFile() || !app.loaded || app.hasPendingDraft()) return false;
     const task = app.timeTargets().find(item => item.id === id);
     if (!task || task.completed) return false;
@@ -829,10 +932,10 @@ function createTimerView(app, views) {
       event.preventDefault();
       if (!timeConfigForm.reportValidity()) return;
       const config = Object.fromEntries(["focus", "short", "long", "rounds"].map(key => [key, Number(timeConfigForm.elements.namedItem(key).value)]));
-      const task = app.timeTargets().find(t => t.id === selectedTimeTask), status = document.querySelector("#time-config-status");
+      const task = app.timeTargets().find(t => t.id === timeTaskSelect.value), status = document.querySelector("#time-config-status");
       if (!taskTime.validSettings(config)) { status.textContent = "Bitte ganze Minuten von 1 bis 180 und 1 bis 12 Runden eingeben."; return; }
       if (!trackerMerge.equal(taskTime.settings(task?.timeTracking), timeConfigExpected)) { status.textContent = "Die Einstellungen wurden inzwischen geändert. Schließe das Formular und öffne es erneut."; return; }
-      const success = await changeTime("configure", selectedTimeTask, undefined, config);
+      const success = await changeTime("configure", timeTaskSelect.value, undefined, config);
       if (success) { timeConfigTarget = null; renderTimePanel(); }
       status.textContent = success ? "Pomodoro-Einstellungen gespeichert." : document.querySelector("#time-error").textContent || "Die Einstellungen konnten gerade nicht gespeichert werden.";
     });
@@ -845,7 +948,7 @@ function createTimerView(app, views) {
       if (event.currentTarget.open) { timeConfigTarget = null; renderTimePanel(); }
     });
 
-    document.querySelector("#time-edit-task").addEventListener("click", () => { if (selectedTimeTask) views.editor.openTask(selectedTimeTask); });
+    document.querySelector("#time-edit-task").addEventListener("click", () => { if (timeTaskSelect.value) views.editor.openTask(timeTaskSelect.value); });
     document.querySelectorAll("[data-time-mode]").forEach(button => button.addEventListener("click", () => {
       if (timeModeSelect.disabled || timeModeSelect.value === button.dataset.timeMode) return;
       timeModeSelect.value = button.dataset.timeMode;
@@ -857,14 +960,13 @@ function createTimerView(app, views) {
       renderTimePanel();
     });
     document.querySelector("#timer-mini").addEventListener("click", () => {
-      selectedTimeTask = document.querySelector("#timer-mini").dataset.taskId ?? selectedTimeTask;
-      renderTimePanel();
+      selectTask(document.querySelector("#timer-mini").dataset.taskId ?? timeTaskSelect.value);
       openTimeControls();
     });
     timeTaskSelect.addEventListener("change", () => selectTask(timeTaskSelect.value));
-    timeModeSelect.addEventListener("change", () => changeTime("mode", selectedTimeTask, timeModeSelect.value));
+    timeModeSelect.addEventListener("change", () => changeTime("mode", timeTaskSelect.value, timeModeSelect.value));
     document.querySelector("#time-toggle").addEventListener("click", () => {
-      const task = app.timeTargets().find(t => t.id === selectedTimeTask);
+      const task = app.timeTargets().find(t => t.id === timeTaskSelect.value);
       changeTime(task?.timeTracking?.startedAt != null ? "pause" : "start");
     });
     document.querySelector("#time-stop").addEventListener("click", () => changeTime("stop"));
@@ -887,10 +989,39 @@ function createTimerView(app, views) {
 
 "use strict";
 
-function setChecklistDone(item, done, day = localDateKey(new Date())) {
+// Sample the timer at the click, before a queued save or a dialog can delay it.
+// Positions use the task's work clock so pauses and rest periods never add time.
+function checklistWorkPosition(state, now = Date.now()) {
+  if (!state || state.phase !== "focus" || (state.startedAt === null && !state.elapsedMs)) return null;
+  const start = Math.max(0, state.totalMs - state.elapsedMs);
+  return { start, end: start + taskTime.elapsed(state, now) };
+}
+
+function setChecklistDone(list, item, done, position, day = localDateKey(new Date())) {
+  if (done && !item.done && position) {
+    // Reopening retains earlier work. Only assign the unclaimed part of this session.
+    let cursor = position.start;
+    for (const other of list) cursor = Math.max(cursor, other.subtaskThroughMs ?? 0);
+    if (position.end > cursor) {
+      item.subtaskTimeMs = (item.subtaskTimeMs ?? 0) + position.end - cursor;
+      item.subtaskThroughMs = position.end;
+    }
+  }
   if (done && !item.done) item.subtaskDoneOn = day;
   if (!done) delete item.subtaskDoneOn;
   item.done = done;
+}
+
+function subtaskDuration(item) {
+  const duration = document.createElement("small");
+  duration.className = "subtask-duration";
+  duration.hidden = !item.subtaskTimeMs;
+  if (!duration.hidden) {
+    duration.textContent = views.timer.formatTime(item.subtaskTimeMs);
+    duration.title = "Anteil an der Arbeitszeit der Aufgabe";
+    duration.setAttribute("aria-label", "Arbeitszeit der Unteraufgabe: " + duration.textContent);
+  }
+  return duration;
 }
 
 function createTaskEditor(app, views) {
@@ -912,6 +1043,11 @@ function createTaskEditor(app, views) {
   const saveTask = document.querySelector("#save-task");
 
   function updateTaskProjectOptions(projects) {
+    if (app.sharedProjectId) {
+      const id = app.sharedProjectId;
+      taskProject.replaceChildren(new Option(app.projectLabels().get(id), "id:" + id));
+      return;
+    }
     const selected = taskProject.value;
     taskProject.replaceChildren(new Option("Ohne Projekt", ""),
       ...projects.filter(([key]) => key !== "name:").map(([key, name]) => new Option(name, key)),
@@ -967,13 +1103,15 @@ function createTaskEditor(app, views) {
     taskForm.reset();
     if (app.view === "today") taskPlanned.value = app.localDateKey(new Date());
     const project = app.view === "today" ? views.today.project() : views.home.getFilters().project;
-    taskProject.value = [...taskProject.options].some(option => option.value === project) ? project : "";
+    taskProject.value = app.sharedProjectId ? "id:" + app.sharedProjectId :
+      [...taskProject.options].some(option => option.value === project) ? project : "";
     taskNewProject.value = "";
     updateTaskNewProject();
     fillRepeatControls("task", null);
     taskTitle.setCustomValidity("");
     taskError.hidden = true;
     document.querySelector("#task-storage-note").textContent = app.editingStorageMessage();
+    app.taskScope.prepareNewTask();
     taskDialog.showModal();
     beginEditor("task");
   }
@@ -991,8 +1129,10 @@ function createTaskEditor(app, views) {
     taskError.hidden = true;
     try {
       const projectChoice = taskProject.value;
+      const destination = app.taskScope.targetSpace(document.getElementById('task-destination').value);
+      const projectNames = destination ? trackerFiles.projectLabels(destination.doc) : app.projectLabels();
       const projectName = projectChoice === "new" ? taskNewProject.value.trim() : projectChoice.startsWith("id:")
-        ? app.projectLabels().get(projectChoice.slice(3)) || "" : projectChoice.startsWith("name:") ? projectChoice.slice(5) : projectChoice;
+        ? projectNames.get(projectChoice.slice(3)) || "" : projectChoice.startsWith("name:") ? projectChoice.slice(5) : projectChoice;
       const task = {
         id: crypto.randomUUID(), title: taskTitle.value.trim(), dueDate: taskDue.value,
         plannedDate: taskPlanned.value, estimate: Number(document.querySelector("#task-estimate").value),
@@ -1085,9 +1225,15 @@ function createTaskEditor(app, views) {
     document.querySelector("#options-status").value = optionsExpected.completed ? "done" : "open";
     if (app.hasDocument) optionsExpected.projectId = task.projectId || "";
     else optionsExpected.project = task.project || "";
-    const projects = views.home.projectMenuEntries().filter(([key]) => key !== "name:");
-    optionsProject.replaceChildren(new Option("Ohne Projekt", ""),
-      ...projects.map(([key, name]) => new Option(name, key)), new Option("Neues Projekt …", "new"));
+    const projects = app.taskScope.projectOptions(id).filter(([key]) => key !== "name:");
+    const remote = app.taskScope.remote(id);
+    const shared = remote ? remote.space.doc.sharedProjectId : app.sharedProjectId;
+    if (shared) {
+      optionsProject.replaceChildren(new Option(projects.find(([key]) => key === 'id:' + shared)?.[1] || task.project, "id:" + shared));
+    } else {
+      optionsProject.replaceChildren(new Option("Ohne Projekt", ""),
+        ...projects.map(([key, name]) => new Option(name, key)), new Option("Neues Projekt …", "new"));
+    }
     optionsProject.value = task.projectId || task.project ? views.home.projectKey(task) : "";
     optionsNewProject.value = "";
     updateOptionsNewProject();
@@ -1107,7 +1253,8 @@ function createTaskEditor(app, views) {
     document.querySelector("#options-due").value = optionsExpected.dueDate;
     document.querySelector("#options-notes").value = optionsExpected.description;
     document.querySelector("#options-error").hidden = true;
-    document.querySelector("#options-storage-note").textContent = app.editingStorageMessage();
+    document.querySelector("#options-storage-note").textContent = app.taskScope.active()
+      ? 'Tracker: ' + app.taskScope.titleFor(id) + (remote ? " · Online speichern" : " · " + app.editingStorageMessage()) : app.editingStorageMessage();
     document.querySelector("#options-timer").textContent = optionsCompleted ? "Speichern & Zeiten ansehen" : "Speichern & Zeit erfassen";
     renderOptionsChecklist();
     fitTaskEditorViewport();
@@ -1129,7 +1276,14 @@ function createTaskEditor(app, views) {
       row.classList.toggle("is-done", item.done);
       const done = document.createElement("input"); done.type = "checkbox"; done.checked = item.done;
       done.setAttribute("aria-label", "Unteraufgabe " + (index + 1) + " erledigt");
-      done.addEventListener("change", () => { setChecklistDone(item, done.checked); row.classList.toggle("is-done", item.done); updateOptionsProgress(); });
+      const duration = subtaskDuration(item);
+      done.addEventListener("change", () => {
+        const position = checklistWorkPosition(app.readTask(optionsTaskId)?.timeTracking);
+        setChecklistDone(optionsChecklist, item, done.checked, position);
+        row.classList.toggle("is-done", item.done);
+        row.querySelector(".subtask-duration").replaceWith(subtaskDuration(item));
+        updateOptionsProgress();
+      });
       const text = document.createElement("input"); text.type = "text"; text.value = item.text;
       text.required = true; text.maxLength = 2000; text.placeholder = "Was ist zu tun?";
       text.setAttribute("aria-label", "Unteraufgabe " + (index + 1));
@@ -1142,7 +1296,7 @@ function createTaskEditor(app, views) {
         const next = document.querySelectorAll("#options-subtasks input[type=text]")[Math.min(index, optionsChecklist.length - 1)];
         (next || document.querySelector("#options-add-subtask")).focus();
       });
-      row.append(done, text, remove); return row;
+      row.append(done, text, remove, duration); return row;
     });
     document.querySelector("#options-subtasks").replaceChildren(...rows);
     updateOptionsProgress();
@@ -1279,7 +1433,7 @@ function createTaskEditor(app, views) {
   function beginEditor(prefix) {
     const { notice } = editorElements(prefix);
     const source = app.editorDraftScope();
-    const key = "tasktracker-editor-v1:" + JSON.stringify([...source, prefix, prefix === "options" ? optionsTaskId : "new"]);
+    const key = "tasktracker-sb-editor-v1:" + JSON.stringify([...source, prefix, prefix === "options" ? optionsTaskId : "new"]);
     const session = { key, initial: editorInput(prefix), expected: prefix === "options" ? structuredClone(optionsExpected) : null, pending: false, stored: null };
     editorSessions.set(prefix, session); notice.hidden = true; notice.replaceChildren();
     let saved;
@@ -1478,47 +1632,126 @@ function createHomeView(app, views) {
   function projectMenuEntries() {
     const order = projectSortOrder();
     const projects = new Map([...app.projectLabels()].map(([id, name]) => [`id:${id}`, name]));
-    for (const task of app.tasks) {
+    for (const task of app.localTasks) {
       const key = projectKey(task);
       if (!projects.has(key)) projects.set(key, (task.project || "").trim() || "Ohne Projekt");
     }
     return [...projects].sort((a, b) => compareProjectEntries(a, b, order));
   }
 
+  let lastTrackerScope;
   function renderProjectMenu() {
-    const entries = [["", "Alle Projekte"], ...projectMenuEntries()];
+    const groups = app.trackerGroups();
+    const current = groups.find(group => group.active);
+    if (lastTrackerScope !== current?.scope) selectedProjectKey = "";
+    lastTrackerScope = current?.scope;
+    const entries = projectMenuEntries();
     if (!entries.some(([key]) => key === selectedProjectKey)) selectedProjectKey = "";
-    document.querySelector("#project-menu").replaceChildren(...entries.map(([key, name]) => {
+    const menu = document.getElementById('project-menu');
+    const scroll = menu.closest('.menu-content');
+    const top = scroll.scrollTop;
+    const focused = menu.contains(document.activeElement) ? document.activeElement.getAttribute('aria-controls') : null;
+
+    function select(key) {
+      app.taskScope.chooseOne();
+      if (app.view === "stats") { views.stats.selectProject(key); app.closeMobileMenu(); return; }
+      selectedProjectKey = projectMenuEntries().some(([id]) => id === key) ? key : "";
+      if (["today", "time", "settings", "trash"].includes(app.view)) location.hash = "#aufgaben";
+      app.refreshTasks();
+      updateProjectSelection();
+      app.closeMobileMenu();
+    }
+    function entry(group, key, name, childName) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "project-menu-button";
+      button.className = group.active ? "project-menu-button" : "inactive-project";
       button.dataset.projectKey = key;
-      button.textContent = name;
+      button.textContent = childName || name;
+      button.title = name;
+      button.setAttribute('aria-label', name);
+      button.dataset.fullLabel = name;
       button.addEventListener("click", () => {
-        if (app.view === "stats") { views.stats.selectProject(key); app.closeMobileMenu(); return; }
-        selectedProjectKey = key;
-        updateProjectSelection();
-        if (["today", "time", "settings"].includes(app.view)) location.hash = "#aufgaben";
-        app.refreshTasks();
-        app.closeMobileMenu();
+        if (group.active) select(key);
+        else app.switchSidebarTracker(group, key, select);
       });
-      if (!key) return button;
-      const row = document.createElement("div"); row.className = "project-menu-row"; row.dataset.projectKey = key;
-      const grip = document.createElement("button"); grip.type = "button"; grip.className = "project-drag-handle";
-      grip.textContent = "⠿";
-      grip.setAttribute("aria-label", name + " verschieben");
-      grip.title = "Ziehen oder mit den Pfeiltasten verschieben";
-      grip.disabled = !app.canChangeFile() || app.hasPendingDraft();
-      bindProjectDrag(grip, row, key);
-      bindProjectMenu(button, key);
-      row.append(grip, button);
+      const row = document.createElement("div");
+      row.className = "tracker-item";
+      if (group.active && key) {
+        row.classList.add('project-menu-row');
+        row.dataset.projectKey = key;
+        const grip = document.createElement("button"); grip.type = "button"; grip.className = "project-drag-handle";
+        grip.textContent = "⠿";
+        grip.setAttribute("aria-label", name + " verschieben");
+        grip.title = "Ziehen oder mit den Pfeiltasten verschieben";
+        grip.disabled = !app.canChangeFile() || app.hasPendingDraft();
+        bindProjectDrag(grip, row, key);
+        bindProjectMenu(button, key);
+        row.append(grip);
+      }
+      row.append(button);
       return row;
-    }));
+    }
+
+    const sections = groups.map((group,index) => {
+      const section = document.createElement('section');
+      section.className = 'tracker-group';
+      section.dataset.tracker = group.id;
+      section.classList.toggle('is-current', group.active);
+      const head = document.createElement('div');
+      head.className = 'tracker-heading';
+      const body = document.createElement('div');
+      body.className = 'tracker-branches';
+      body.id = 'tracker-branches-' + index;
+      const title = document.createElement('button');
+      title.type = 'button';
+      title.className = 'tracker-title';
+      title.textContent = group.title;
+      title.setAttribute('aria-label', group.title + ' öffnen · ' + group.label);
+      if (group.active) title.setAttribute('aria-current', 'true');
+      title.addEventListener('click', () => group.active ? select("") : app.switchSidebarTracker(group, "", select));
+      const kind = document.createElement('small');
+      kind.textContent = group.label;
+      title.append(kind);
+      head.append(disclosure(group.scope, '', group.title, body),title);
+      section.append(head,body);
+      const rows = group.active ? entries : group.projects.map(p => ['id:' + p.id, p.name]);
+      const byId = new Map(group.projects.map(p => ['id:' + p.id,p]));
+      const children = new Map();
+      for (const [key,label] of rows) {
+        const parent = byId.get(key)?.parentId;
+        const branch = parent && byId.has('id:' + parent) ? 'id:' + parent : '';
+        if (!children.has(branch)) children.set(branch,[]);
+        children.get(branch).push([key,label]);
+      }
+      body.append(entry(group,'','Alle Projekte'));
+      let next = 0;
+      const visited = new Set();
+      function appendBranch(parent, container) {
+        for (const [key,label] of children.get(parent) || []) {
+          if (visited.has(key)) continue;
+          visited.add(key);
+          const row = entry(group,key,label,byId.get(key)?.name);
+          container.append(row);
+          if (!children.has(key)) continue;
+          const branch = document.createElement('div');
+          branch.className = 'project-branch';
+          branch.id = body.id + '-' + ++next;
+          row.prepend(disclosure(group.scope,key,label,branch));
+          container.append(branch);
+          appendBranch(key,branch);
+        }
+      }
+      appendBranch('',body);
+      return section;
+    });
+    menu.replaceChildren(...sections);
+    if (focused) menu.querySelector('[aria-controls="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
+    scroll.scrollTop = top;
     updateProjectSelection();
   }
 
   function bindProjectMenu(element, key) {
-    if (!key || key === "name:") return;
+    if (!key || key === "name:" || !projectMenuEntries().some(([id]) => id === key)) return;
     element.style.webkitTouchCallout = "none";
     element.style.userSelect = "none";
     element.addEventListener("contextmenu", event => {
@@ -1539,9 +1772,10 @@ function createHomeView(app, views) {
   }
 
   function showProjectMenu(key, x, y) {
-    if (!app.canChangeFile() || app.hasPendingDraft() || document.querySelector("#project-actions")) return;
+    if (!app.canChangeFile() || app.hasPendingDraft() || app.taskScope.active() || document.querySelector("#project-actions")) return;
     const entry = projectMenuEntries().find(([id]) => id === key);
     if (!entry) return;
+    const scope = JSON.stringify(app.editorDraftScope());
     const menu = document.createElement("dialog");
     menu.id = "project-actions";
     menu.setAttribute("aria-label", entry[1]);
@@ -1553,6 +1787,7 @@ function createHomeView(app, views) {
       action.textContent = label;
       action.onclick = () => {
         menu.close();
+        if (scope !== JSON.stringify(app.editorDraftScope())) return;
         changeProject(key, entry[1], label === "Projekt löschen");
       };
       menu.append(action);
@@ -1566,7 +1801,8 @@ function createHomeView(app, views) {
   }
 
   async function changeProject(key, label, remove) {
-    if (!app.canChangeFile() || app.hasPendingDraft()) return;
+    if (!app.canChangeFile() || app.hasPendingDraft() || app.taskScope.active()) return;
+    if (!projectMenuEntries().some(([id, title]) => id === key && title === label)) return;
     const current = key.startsWith("id:") ? fileDocument.projects.find(p => p.id === key.slice(3)).name : key.slice(5);
     let name = "";
     if (remove) {
@@ -1633,7 +1869,7 @@ function createHomeView(app, views) {
 
   async function saveBrowserProject(current, name, order, styles) {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("tasktracker-v2", 2);
+      const request = indexedDB.open("tasktracker-sb-v1", 2);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -1728,16 +1964,16 @@ function createHomeView(app, views) {
   function updateProjectSelection() {
     let selectedName = "";
     document.querySelectorAll(".project-menu-button").forEach(button => {
-      const selected = button.dataset.projectKey === (app.view === "stats" ? views.stats.project() : selectedProjectKey);
+      const selected = !app.taskScope.active() && button.dataset.projectKey === (app.view === "stats" ? views.stats.project() : selectedProjectKey);
       button.setAttribute("aria-pressed", String(selected));
-      if (selected) selectedName = button.textContent;
+      if (selected) selectedName = button.dataset.fullLabel;
     });
     const status = document.querySelector("#project-filter-status");
     status.hidden = !selectedProjectKey;
     status.textContent = selectedProjectKey ? `Projekt: ${selectedName}` : "";
   }
 
-  const homeProjectPreviewKey = "tasktracker-v2-home-project-preview";
+  const homeProjectPreviewKey = "tasktracker-sb-v1-home-project-preview";
   const homePreviewOptions = [0, 1, 2, 3, 5, 10];
   let homeProjectPreview = 1;
   try {
@@ -1849,6 +2085,76 @@ function createHomeView(app, views) {
     return { visible: visible.length, total: all.length };
   }
 
+  // Keep the list in place while saving so the next tap still hits the intended task.
+  const todayQueue = new Map();
+
+  async function saveTodayQueue() {
+    app.beginTaskSave();
+    try {
+      app.updateFileStatus();
+      for (const [id, entry] of todayQueue) {
+        try {
+          if (!trackerMerge.equal(app.readTask(id), entry.snapshot)) {
+            throw new Error("Die Aufgabe wurde inzwischen geändert. Bitte erneut einplanen.");
+          }
+          await app.persistPlannedDate(id, entry.snapshot, entry.date);
+        } catch (error) {
+          app.showFileError(new Error("„" + entry.title + "“ konnte nicht für heute eingeplant werden. " + error.message));
+        }
+        todayQueue.delete(id);
+      }
+    } finally {
+      todayQueue.clear();
+      app.endTaskSave();
+      app.refreshTasks();
+      app.updateFileStatus();
+    }
+  }
+
+  function createPlanTodayButton(task) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button plan-today";
+    button.dataset.taskId = task.id;
+    const planned = task.plannedDate === app.localDateKey(new Date());
+    button.textContent = "Heute";
+    button.title = planned ? "„" + task.title + "“ ist für heute geplant" : "„" + task.title + "“ für heute planen";
+    button.setAttribute("aria-label", button.title);
+    button.disabled = planned;
+    if (planned) button.classList.add("is-planned");
+    if (todayQueue.has(task.id)) markPlanning(button);
+    button.addEventListener("click", () => {
+      if (todayQueue.has(task.id)) return;
+      if ((!app.canChangeFile() && !todayQueue.size) || app.hasPendingDraft() || app.savingSubtasks) {
+        app.showFileError(new Error("Bitte zuerst die laufende Bearbeitung abschließen."));
+        return;
+      }
+      const raw = app.readTask(task.id);
+      if (!raw || raw.deletedAt || task.completed) return;
+      todayQueue.set(task.id, { title: task.title, snapshot: structuredClone(raw), date: app.localDateKey(new Date()) });
+      markPlanning(button);
+      if (todayQueue.size === 1) saveTodayQueue();
+    });
+    return button;
+  }
+
+  function markPlanning(button) {
+    button.disabled = true;
+    button.classList.add("is-planning");
+    button.setAttribute("aria-busy", "true");
+    button.setAttribute("aria-label", "Für heute ausgewählt, wird gespeichert");
+  }
+
+  function createTaskActions(task) {
+    const actions = document.createElement("div");
+    actions.className = "task-actions";
+    const timeButton = views.timer.createTaskButton(task);
+    timeButton.title = timeButton.getAttribute("aria-label");
+    timeButton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6M12 2v3M18.5 6.5 20 5"/></svg>';
+    actions.append(createPlanTodayButton(task), timeButton);
+    return actions;
+  }
+
   function renderHomeTasks(items, now = new Date()) {
     const allGroups = groupHomeTasks(items, now);
     const filters = getFilters();
@@ -1889,13 +2195,15 @@ function createHomeView(app, views) {
         const summary = document.createElement("div"); summary.className = "task-summary";
         const heading = document.createElement("div"); heading.className = "task-completion-heading";
         heading.append(createCompletionCheckbox(task), title);
-        summary.append(heading, dates);
+        summary.append(heading);
+        const plannedToday = task.plannedDate === app.localDateKey(now);
+        if (plannedToday) summary.append(dates);
+        else if (dates.childElementCount) row.classList.add("has-dates");
         row.classList.add('task-card');
         row.classList.toggle('is-overdue', views.week.isTaskOverdue(task, app.localDateKey(now)));
-        const timeButton = views.timer.createTaskButton(task);
-        timeButton.title = timeButton.getAttribute("aria-label");
-        timeButton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6M12 2v3M18.5 6.5 20 5"/></svg>';
-        row.append(summary, timeButton, createTaskCardExtras(task));
+        row.append(summary);
+        if (!plannedToday && dates.childElementCount) row.append(dates);
+        row.append(createTaskActions(task), createTaskCardExtras(task));
         views.editor.bindTaskRow(row, task);
         return row;
       };
@@ -2043,7 +2351,9 @@ function createHomeView(app, views) {
         app.saveQuickSubtask(task.id, item.id, checkbox.checked, expected, sourceRevision);
       });
       const text = document.createElement("span"); text.textContent = item.text;
-      label.append(checkbox, text); row.append(label); list.append(row);
+      label.append(checkbox, text);
+      if (item.subtaskTimeMs) label.append(subtaskDuration(item));
+      row.append(label); list.append(row);
     }
     const edit = document.createElement("button"); edit.type = "button"; edit.className = "quick-subtask-edit";
     edit.textContent = "Bearbeiten / hinzufügen";
@@ -2124,11 +2434,16 @@ function createHomeView(app, views) {
       updateFilterInteractivity();
     });
 
+    function showPreviewCount() {
+      document.querySelector('#preview-value').textContent = homePreviewSelect.selectedOptions[0].textContent;
+    }
     homePreviewSelect.value = String(homeProjectPreview);
+    showPreviewCount();
     homePreviewSelect.addEventListener("change", () => {
       const value = Number(homePreviewSelect.value);
       if (!homePreviewOptions.includes(value)) return;
       homeProjectPreview = value;
+      showPreviewCount();
       let message = "Auswahl gespeichert.";
       try { localStorage.setItem(homeProjectPreviewKey, String(value)); }
       catch { message = "Auswahl gilt für diese Sitzung; dauerhaftes Speichern ist nicht möglich."; }
@@ -2159,7 +2474,7 @@ function createHomeView(app, views) {
     getFilters, resetFilters, updateProjectSelection, clearProjectFilter: () => { selectedProjectKey = ""; },
     showCompletedOnStart: () => { viewStatusFilters.home = "done"; },
     projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, reorderProject,
-    groupHomeTasks, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, bindProjectMenu, createTaskProgress,
+    groupHomeTasks, createTaskActions, createPlanTodayButton, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, bindProjectMenu, createTaskProgress,
     expandChecklist: id => quickSubtaskExpansion.add(checklistKey(id)),
     checklistRefreshDelay: () => Math.max(0, quickSubtaskTouchUntil - Date.now()),
     isProjectDragging: () => !!document.querySelector(".project-menu-row.is-dragging")
@@ -2467,6 +2782,7 @@ function createTodayView(app, views) {
     title.append(element("span", "day-row-project", detail));
     row.append(views.home.createCompletionCheckbox(task), title);
     if (task.estimate) row.append(element("span", "day-row-time", task.estimate + " min"));
+    if (group === "overdue") row.append(views.home.createPlanTodayButton(task));
     if (!task.completed) row.append(timerButton(task, false));
     if (group === "more") bindOrder(row, task, title);
     return row;
@@ -2479,7 +2795,7 @@ function createTodayView(app, views) {
     get("content").hidden = !app.loaded;
     if (!app.loaded) return;
     endDrag();
-    const key = "tasktracker-v2-day:" + JSON.stringify(app.editorDraftScope());
+    const key = "tasktracker-sb-v1-day:" + JSON.stringify(app.editorDraftScope());
     if (scope !== key || date !== get("date").dateTime) {
       if (scope !== key) {
         query.value = project.value = kind.value = "";
@@ -2493,7 +2809,8 @@ function createTodayView(app, views) {
       } catch { /* Optional display preference. */ }
     }
     const selected = project.value;
-    project.replaceChildren(new Option("Alle Projekte", ""), ...views.home.projectMenuEntries().map(([id, name]) => new Option(name, id)));
+    const entries = app.taskScope.active() ? [...app.taskScope.labels].map(([key,title]) => ['id:' + key,title]) : views.home.projectMenuEntries();
+    project.replaceChildren(new Option("Alle Projekte", ""), ...entries.map(([id, name]) => new Option(name, id)));
     if ([...project.options].some(option => option.value === selected)) project.value = selected;
     const search = query.value.trim().toLocaleLowerCase("de");
     const filtering = !!(search || project.value || kind.value);
@@ -2529,11 +2846,16 @@ function createTodayView(app, views) {
     }
     focusCard(open[0], open, now);
     totals(all, now);
+    const lateToday = open.some(task => task.dueDate && task.dueDate < date);
     for (const [name, items] of [["more", open.slice(1)], ["overdue", groups.overdue.filter(matches)], ["done", finished]]) {
       const section = get(name);
       section.hidden = !items.length;
       const label = section.querySelector("span");
-      label.textContent = items.length + (name !== "overdue" ? "" : items.length === 1 ? " überfällige Aufgabe" : " überfällige Aufgaben");
+      label.textContent = String(items.length);
+      if (name === "overdue") {
+        const noun = items.length === 1 ? "überfällige Aufgabe" : "überfällige Aufgaben";
+        label.textContent += (lateToday ? " weitere " : " ") + noun;
+      }
       section.querySelector("ul").replaceChildren(...items.map(task => listRow(task, name)));
     }
     get("empty").hidden = !!open.length;
@@ -2551,7 +2873,7 @@ document.querySelector("#github-hosting-note").hidden = !githubPagesHosting;
 
 // Appearance is a browser preference, separate from tracker documents and tasks.
 const colorThemeNames = { blue: "Blau", green: "Grün", purple: "Violett", sand: "Sand", dark: "Dunkel", system: "Systemeinstellung" };
-const colorThemeKey = "tasktracker-v2-color-theme";
+const colorThemeKey = "tasktracker-sb-v1-color-theme";
 const themeLogoSources = {"blue":"data:image/png;base64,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","green":"data:image/png;base64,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","purple":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAALrUlEQVR4Aexde4wVVxn/zmV5g0AfCAVJS2yNRYlFi1rE7NKwVdldUq1ZTDXGaptStTR279qagI1NLO76KG0ErJpY9Q82VSu7S1ohwrZImwpuYyOYNIZWBMRqebR0hXL3Tr/fdGb37s69e+Y9c+d+N3M4M+ec7/X7fjt3Ht8uOZJPTSMgBKjp9BMJAYQANY5AjYcvZwAhQI0jUOPhyxlACFDjCNRo+HbYiZ0B7qp/fGZbw/ZV7Q296/MNPdvyK3r+zP3R9hU9b3Bf5GZkrBWt2I5asW5r59jbGANgYSck7j5WAtxT/8Tl7Q09+Xx9z9PjVd0pRbleg4zvEFErGXQt9/MMg6Zwr7hlbVNWbPOsWFsRu2IMgAUwATbAiGL8xEIAsDzf0LN9UBVeMog6SNHyGGOsDlOMCbABRsCqjc8McTgeKQEQBJitmOVE1MJNNncItCjGDNgBQ4rwEwkBcBrL8/e64iDkp538f/isoBhDYAlMKYJP6ATI13d/pZgrHGRfW7nJFg4CrcAU2IajblhLqATI1/dsIaV+al3sDFuRvcAImJgytibGgbUNKwiFAHfxLR2fpv5Aim4fVi17kSDAGANrYO5H/2iZwATI1++YMz5Xt5MVN3KTLR4EGoE5sA9qLhABTBbmit3WfW1QX0TeCwJ4bsLYmznwIjdqbSAC8AOMLkn+KETjPGQSmDkIYNM3AayLETntBwA/JNFGKxe+1PkiQJ5v9eSCzxfe0QjhwhA58aHdMwHwQELl1CYftkQkQgSQE+TGqwnPBOBn1RvNe1KvlmR9pAggJ8iNVyOeCND29gsKecLnFeX41rdaOXJYrDTgiQDKyH2zkiIZTwcCXnPkmgAms/jlRDrCFC8qIsA5MnNVccHICdcEUJS7jeRTFQgoD7lyRQDr6lLe51PVfFqsnGkddkWAoip8VqtJFqQKAbc5c0UAvsVoTlV04owWAbc50xLAfNnAFxZai7IgXQhwzszcabzSEqBO5ZZpdMh0ShFA7nSuaQmQo3FLdErinJ+9YBpNmT4+TpNVa8tN7rQEMMhYlBYEbrjlPdT2i3ra8LtG+tinr0iLW6n1w03utATgt34L0xDhNdfPo+s/f6XpSm6coqY7rqY5C6ebx/JPBQQUaXOnJ4BBl1VQH9vw3IXvoJvaFo+wl8spev/yuSPG5GAUAi5ypyWAUjRrlNpYDydNraMvffdaGj9xnMPugSf/5RiTgWEE3OROSwC+n5w8rDLePaUUfeG+D9HM2U4X9v72JTr1n//H61CVWXOTOy0BOObEflETF31XfvASdmHkdviFk7Rjy6GRg3JUDgFt7twQoJxi32PTZk40v89vunsxTZ0xoaKeRcvm0Iqb3+2YP/Pfc/Srbx+gYtFwzJUbuHHd++j+3k9Qx+6mVDT4Ap/K+RrmmFtdsRIAF25fffg6WvqpBbR01QJa95PldNFc/Db4SHcvfdc0+ty3PjBykI+KgwY9un4/vXHmTT7SbwD6o6svp4lT6vSLY1oBX+ATfIvJ5JhmYiUAkn7xvKlDDuG7fe2m62jWOycPjU2YXEe3PLCU0A8NWju/+cELdPTFM9aRvluycr5+UUIr0uJbrAQoh/WMSybRHQ8vGyLBzeuX0MWXOc8Kz+04QnLVXw7BYGOxEmD/E0fo1eMDDo9NEjy0jD7zjcX03o/Mdswf+ftp+v2mvznGdQP9u47qliQ2nxbfYiXAYMGgR+5+ls7875wD+BmXTqIPNy1wjJ89fZ5+ueEADRaKjjndwONMmme3v0znBwq6pbHNwxf4BN9iMzqGoVgJAD9w7775zmfKkgDzpc3gG9lf3/cXeu1VJ2FK1421D6DXNz1J7St6U9HgC3way+c452InAII7dWKANn99n5YEPZsPEe75ISMtGgQSIQBCwZlgy7pnKv50P//HY/QnftqHtdLcI+B1ZWIEgKMn/z1AP/6a80xw4vDr9FjHX7FEWsQIJEoAxIYzAb4OXjlyFof0yj/P0s/vfY4KF7xf9JkK5B9PCCROAHgLEvzwy0/Rg7c9TT+69SnC416MS4segVQQAGHiMe/xf7zGt3vunvFDRlpwBFJDgOChiAY/CAgB/KCWIRkhQIaS6ScUIYAf1FIo49elxAmwZOU8WvnFq7QN6/wGKXKVEUiMANMvmkh3bl1Oa+69Rpt8EATrsB5ylcORGa8IJEaAprVX0/yrZnjyF+sh50lIFo+JQGIEQM2f7dmuR18kXbPXlsrZY9L7RyAxAkyYNFznr0s+5u0QS+XsMen9I5AYAfy77E0SxZeoxJWq4PK4ZZoASD4qcFGJWz78+EfhC3yCb/Fbd1rMNAHSUnnrhJ0oLN/K6fYylmkCeAGiVtdmmgBpqbwtR660+JZpAqD4EhW4qMQtl4QkxuALfIJvSdgfbTPTBECwABqVuFIVDDScLTECvHlucMgbPOrVNXtxqZw9Jr1/BBIjwMF9J4a81iUf8/biUjl7THr/CCRGgN4thzz9oidCxC+GQg770sJBIDECvH7yPD10+17a9sDz2vcAeBSMdVgPuXBCr24tYXmfGAHsAPp3HXNFAKyzZaQPD4HECRBeKKLJDwJCAD+oZUhGCJChZPoJRQjgB7UMyQgBMpRMP6EkTgBU++JBj65hnZ8ARWZsBBIjAKp7UeWLal9d8jGPdVgPubFDyvZs2NElRgBU96LK10tAWA85LzKydmwEEiNAaXUvnvTpmh1GqZw9Jr1/BBIjQGl1ry75mLdDLJWzx6T3j0BiBPDvsjdJFF9GWRUM3bDhzav0rM40AZAYVOCiEjcqyKEbNmArKhtR6s00AeKsvI3TVpiEyDQBwgQqq7oyTYD+GP9WcNS2oiJgpgmAglBU4KISNyoAoRs2YCsqG1HqzTQBABwSE2VVMHTDBmxVY3NDgEj+bltpdS8e9eqaDW6pnD0mfUUEtLnTEkApiuS/5iqt7tUlH/N2iKVy9pj05RFwkzstAQyDTpVXH2wU1b2o8vWiBesh50Wmlte6yZ2WAKToeBQgoroXVb6o9sWjXl3DOqyHXBT+ZFKni9zpCWDQ4SjB6Zeq4OjgdZE7LQEUqYPReSiadQgEmXeTOy0BijTYH8QJkU0OATe50xKgYBT3JReCWA6CgJvcaQnwYN+Np8mgvUEcEdkEEOCcmbnTmNYSAPJ8P9mDXlr1IOA2Z64IkDPqHque0MVTIOA2Z64IsLHvky+z0m5uslUHAt1WzrTeuiIAtBhUfAS9tPQj4CVXrgnw/T2rdxBfWKQ//Gx46DsKzpGZK5cKXBMA+gxV/B56aelFwGuOPBHAYlZXesOvec+6rBy5BsITAaB1nFF3D99iDGBfWnoQQE6QG68eeSYAri6NorHOqyFZHy0CyAly49WKZwLAQGdfy8/4gnAr9qWlAAGDtpo58eGKLwLATmdf81rud3KTLVkEdlq58OWFbwLA2gWj0EqK9mNfWgIIMPZmDgKYDkQA82VDMdciJAiQgVGirg85+cTYmzlwLeRcGIgAUNfZt+rEhWKhkffl64BBiGnbCcyBfVB7gQkAB8DCzj3NN8iFIdCIuOGCj7EG5mFYCoUAtiPmxYhh3Ip7UntM+nAQMDFlbE2Mw1FpagmVANCI25FcsW4R78sTQwYhpK0LmALbkPQNqQmdANC8kV8f81fCGn4r1cRfC1JNBFD8NH6xAwyBJTD1o0InEwkBbKN4Ls2nrI8jCB6TegIGweXWDcyAHTB0KeNrWaQEsD1CEMzi1fys+gpF1C5nBRuZkp5/2oENMAJWwKxkNrLdWAhge4/TWMee5k4wmx9gzALLFakNPN9lPUs4Zl7sEFOEBzO2GVZsx6xYuxA7MAAWwATYAKM4446VAKWB4TYGLO/Y03Q/M35N5+7mpdzP79jdPJX7HDeVsZazYptvxboGsQMDYFGKTZz7iREgziDFVmUEhACVsamJGSFATaS5cpBCgMrY1MSMEKAm0lw5SCFAZWxqYkYIkHCakzb/FgAAAP//OQr+UQAAAAZJREFUAwDRpRVbPDVEcQAAAABJRU5ErkJggg==","sand":"data:image/png;base64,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","dark":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAALqklEQVR4AexdDWxW1Rl+b1sglggFRRHYhvtJlpEs6tbNYWq2zMBGO4xuo2xuWeoKlEWZG9NBiI5JHOgGi8GEAg0/y6aiGQRsmTSQERubzS7TLLq4xP0ZIHQM2+EoUkqv7/P53fr1u9/Xc879772vuW/vvee85/153uc7Pd+9p1hB8l+mERACZLr8REIAIUDGEch4+jIDCAEyjkDG05cZQAiQcQQymr6TdmwzwO4Dds32drt+Z7v94M4O+2mWl/j6BMt5lmEWO2WCnJDbiVyuyJlzBwbAwilI1OdICbD7d/ZcTv5+LuwLQxOoj523c8IPk02NLLV8PZulmsViSduBnJDb7FyuyJnoYWAALIAJsAFGUSbO/sN3B5bvaLcPDl2mf5JNj7HHOhY5RiNQB2yAEbACZqO7w7kLlQBIAsxmJ+1M/8XhpJA+q8AKmAE7YBhmhuwnePOYxng6e5qNY4qXT7t3iOuAIbAEpt7NlB/J9st3eulp67CbeRp7jaezRi/jZUwJBHi9AEyBbYleX02BEoCZus22aSdHhMUOn+QIEIFqYAuMA7QZzMsgfI1hdh7hT31LkMGJrRII2NQCrIF5iV5lU7GC7xlgd4c9c2gidTI7FxQbl/twEADWwBzY+/XgiwBg4RDRIf7k4zu831hkvAkCNtUCe9TAZFixri8CXJ5I+6T4xZBGeM8kyNXAh0vPBMBiBFORD98yNAAEUAPUwqspTwTgRUgzf/JlwecV9aDHvbcwbPZi1pgAeCDBrHvcizMZEx4CqAlqY+rBmABDw7SJncj3fAYhYUd1vjZGYRkRIPdcmp9KGXkQ5egQ4NrkalTCY7kmIwKw8o/LGZL2ZCBgWiPW1ws8zyx5saMHV5xadflaacWgTQB+Rblcy6IoxY6ASa20CIDVJRuV9/mxl1YvANQKNdPR1iIAry6/rmNMdJKDgG7NtAjAD32+kpzUJBItBGzSqpmSAPmXDbL400I9UUp1+dqNGZSSAIMT6JYxLUhnYhFA7VTBKQnACjepjETZf6b33zRw/lyULsetL53asY4iP4vmKTQi6+5s30FbNnyDHllbT93Hn43M77h1pFE7NQGIPpwEAF7p6aTfP78nF8rw8GXq2P849Z76e+5efpRFQFk7NQFsmlXWfEQdp0+9Qb99cuMob8PDw/TqK8dHtclNEQIatVMTgGhakdlIb9+58H/au+1+Grp00eX3ppvrXW3SMAoBZe10CHDFKJMR3tj2MP2mbR319/W6vN7yhUaaNn2mq10aRiGgrJ0OAfjJ4iijkd10tu+kN/7W4/J3/UdvoEV33OtqlwYXAsra6RDAZdVPw/m3+3K/z/c/uYm/zvWXNfXXv3TR8SN7Xf1Ta66hby37GVVU6IV+8Jlf0PrVt9Hae+YnQhALYnIlFnCDrjk9FHWtKfSwcNu2eQX9qfs56uk+RFs3NlHf2VOuUWd636R9e9a72isqKunbyzdR9eQaV1+pBgD9hxf208WLA6W6Y2lDLIgJscUSQJHTSAmAop/974mREPr7e6n1lyup763TI22DgxdoT+tqwnmkMX9x5zfX0OwPfjx/pz69/Mfn1UoxaSQltkgJUArrc/1nqHXLihESPLXrQXrrzEmXau38xfQpWfW7cPHbECkBPv25Bpo+Y7YrZpBg+5YWOvDUo/T6q92u/g/MnUeLG1e72lUNN372SyqV2PqTElukBKisrKLme7fSlJoZLuD/1/8feunFg672yVdO40XfRqqqnODqUzXcvuRHdPOtd9KkSdUq1cj6EQtiQmyROR3DUaQEQBz47r7yB60lSYD+QrGsCrrru4/QlKlXFzYbXQPo9ZuP0sYnuhMhiAUxGSURonLkBEAuNVddRy0/3K4kQcNXVxG+82OMSDgIxEIApIKZYMV928p+um+oXUDzP78EqiIGCJiqxkYABDr96lnUsnqHaya4dtZH6Gt3rYOKSMgIxEoA5IaZAL8OZlz7IdzSNTPnUtP3NlNllfmiL2dAfhghEDsBEC1IcN+6X9OqNXtp1dpf0VR+3It2kfARSAQBkCYe814352NUyV8VcS8SDQKJIUA06YqXYgSEAMWIZOxeCJCxghenKwQoRmSc3nsNO3YCvNxzhI4eblMK9LwmKePKIxAbAd4+d5aeeOxuembvT+nY4V1KgR70Ma58OtJjikBsBDh8YCudfPN1o3ihj3FGg0R5TARiIwD2/DmRfXHR3aQSR7dwnNMmZ+8IxEaAwYsXRqK+bVEzqcRRLhzntMnZOwKxEcB7yGYjsfkSO3FlV3Bp3FJNABQfO3CxE7d0+tG3IhbEhNii9+72mGoCJGXnrRt2oqBiK2XbpC3VBDABIqu6qSZAUnbeliJXUmJLNQGw+RI7cLETt1QR4mhDLIgJscXhv9hnqgmAZAE0duLKrmCg4ZbYCDBx0hUj0RzVeBfgKBeOc9rk7B2B2AjwiU++/y/PHdN4F+CkWDjOaZOzdwRiIwD+vt/kDz2RIvQxDtciwSAQGwGunHIV3fPALlrynZ8o3wPgPQH0oI9xwaQ+vq0EFX1sBHASuLF2ofI9AN4TQM8ZI+fgEIidAMGlIpa8ICAE8IJaisYIAVJUTC+pCAG8oJaiMUKAFBXTSyqxEwC7fY9qPAmEnpcEZczYCMRGAOzuxS5f7PY9pvEkEHrQx7ixU0p3b9DZxUYA7O7FLl+ThKCPcSZjRHdsBGIjQOHuXjzpU4mTRuE4p03O3hGIjQCFu3vxpE8lToqF45w2OXtHIDYCeA/ZbCQ2X4a5Kxi24cMsquRop5oAKAx24GInbliQwzZ8wFdYPsK0m2oCRLnzNkpfQRIi1QQIEqi02ko1AaLceRu2r7AImGoCYEModuBOCvHfCoZt+ICvsIoUpt1UEwDAoTBh7gqGbfiAr/EoOgSww0hsouwKDgPWYpvK2ukQ4P2/4y427+O+cHevzrsAx1XhOKdNzmURUNZOhwB9Zc376MDuXuzyNTEBfYwzGZNxXWXt1ASwyP1/dQoAVezuxS5f7PZVvQdAP/Sgj3EBuM+GCY3aqQlA9I8w0cJuX9V7APRDL8w4UmpbWTs1AWx6LaXgjIu0fAWpUTslAYaJ/uwrCBkcGwI6tVMSYOIlejG2DMSxLwR0aqckQNMdVj9H0cUix/hCoCtfuzGjVhIgN9qi53Jn+TF+ENCsmRYBqiro2fGTuUQKBHRrpkWApi9b/+JniodgWCT5CKBWqJlOpFoEgCE2ugNnkeQjYFIrbQKsaLA6OHVZDDIIURw+fHTla6VlQpsAsMbfKx/FWSS5CJjWyIgAOWZZtC+56Wc8Mq5NrkYGMBgRAHZ5dbmGzwMsciQLgYF8bYyiMiYAVpeWRd838iLKoSOAmqA2po6MCQAHzfVWG1nUimuRBCDAtcjVxEMonggAP8vqrZXMuk5ci8SHAGqAWniNwDMB4LBykBp5JujBtUgMCFjUk6uBD9e+CICXDVVEi4UEPipQNFT7losP7FED7TElFH0RAPaa6q3TVYO0AFMR7kXCRwBYA3Ng79ebbwIgALCQFyELeSaQhSEACVPeW/AtBOZBuAmEAE4gWIwwO5fxvTwnYBACPgaALTAO0m6gBEBgPBO0VVXSPJ4N5IkhAAlC+AkfMAW2QZgrtBE4AWAcDySYqUv5uXQD38sLJAbB49EFDIElMPVoY8xhoRDA8Yjn0ssarFuRBL+ilP0EDjCKM7ACZsAOGCrUfXWHSgAnMiSxvMG6naex6/lXwwPcLrMCg1B0dAEbYASsgFlRfyi3kRDAiRzTGE9nPwezqy7RNLCc+x7ixPex4IHSSb7HApI/BHyVrgM5IbeTuVz59zqn9xAwABbABNgAI26P7IiUAIVZ4WsMWM6Jb+DEl7J8hq/nsExmqWCxUibICbnNyeVaby3l/DYAA2BRiE2U17ERIMokxVd5BIQA5bHJRI8QIBNlLp+kEKA8NpnoEQJkoszlkxQClMcmEz1CgJjLHLf7dwEAAP//qWG1GQAAAAZJREFUAwBGC9NM0TcYCQAAAABJRU5ErkJggg=="};
 const systemColorScheme = window.matchMedia("(prefers-color-scheme: dark)");
 function applyColorTheme(value, persist = false) {
@@ -2561,6 +2883,7 @@ function applyColorTheme(value, persist = false) {
   document.documentElement.dataset.colorTheme = effective;
   updateThemeLogo();
   document.querySelectorAll('input[name="color-theme"]').forEach(input => { input.checked = input.value === theme; });
+  document.querySelector('#theme-value').textContent = theme === 'system' ? 'System' : colorThemeNames[theme];
   let message = "Aktives Theme: " + colorThemeNames[theme] + (theme === "system" ? " (" + (effective === "dark" ? "Dunkel" : "Hell") + ")" : "");
   if (persist) {
     try { localStorage.setItem(colorThemeKey, theme); }
@@ -2587,7 +2910,7 @@ document.querySelectorAll('input[name="color-theme"]').forEach(input => {
   input.addEventListener("change", () => { if (input.checked) applyColorTheme(input.value, true); });
 });
 
-const menuDurationKey = "tasktracker-v2-menu-duration";
+const menuDurationKey = "tasktracker-sb-v1-menu-duration";
 const menuDurationInput = document.querySelector("#menu-animation-duration");
 const menuDurationValue = document.querySelector("#menu-animation-value");
 const menuDurationStatus = document.querySelector("#menu-animation-status");
@@ -2598,6 +2921,7 @@ function applyMenuDuration(persist = false) {
   root.style.setProperty("--menu-duration", duration + "ms");
   root.toggleAttribute("data-fast-menu-motion", duration > 0 && duration <= 220);
   menuDurationValue.value = duration ? duration + " ms" : "Aus";
+  document.querySelector('#animation-value').textContent = menuDurationValue.value;
   menuDurationInput.setAttribute("aria-valuetext", duration ? duration + " Millisekunden" : "Aus");
   if (persist) {
     menuDurationStatus.hidden = true;
@@ -2730,8 +3054,13 @@ let recentTracker = null;
 let piRevision = null;
 let piConnection = null;
 let piConnectionMessage = "";
-let driveLink = null, driveReady = false, driveBusy = false, driveSyncBusy = false;
-let driveConflict = false, driveMessage = '', driveNextSync = 0;
+let cloudSpaces = null;
+let invitationTarget = null;
+let peopleSearchVersion = 0, membershipVersion = 0;
+let selectedShareProject = '';
+const cloudElement = id => document.getElementById('cloud-' + id);
+let cloudLink = null, cloudReady = false, cloudBusy = false, cloudSyncBusy = false;
+let cloudConflict = false, cloudMessage = '', cloudNextSync = 0;
 let piBaseDocument = null;
 let piSaveTimer = null;
 let piSaveBlockedRevision = null;
@@ -2742,6 +3071,7 @@ let completionUndo = null;
 function routeView() {
   switch (location.hash) {
     case "#papierkorb": return "trash";
+    case "#nutzer": return "users";
     case "#einstellungen": return "settings";
     case "#statistik": return "stats";
     case "#zeiterfassung": return "time";
@@ -2759,29 +3089,332 @@ function documentRevision() {
   return documentRevisions.get(fileDocument);
 }
 
+function displayTaskRecord(id) {
+  const other = taskScope.remote(id);
+  return other ? other.space.doc.tasks.find(t => t.id === other.rawId) : readTask(id);
+}
 function readTask(id) {
   return (fileDocument ? fileDocument.tasks : tasks).find(task => task.id === id);
 }
 
+// Cross-tracker view: presentation keys never enter a tracker document or export.
+// The active tracker keeps its normal offline and merge path. Other trackers use
+// their own revision-checked writes, without replacing the open working copy.
+function createTaskScope() {
+  const notice = document.getElementById('scope-notice');
+  const target = document.getElementById('task-destination');
+  const records = new Map();
+  const allToggle = document.getElementById('scope-all');
+  allToggle.addEventListener('click', () => { toggle(true); closeMobileMenu(); });
+  let context = '', enabled = false, generation = 0, pending = false;
+  let previousTasks, projected = [], labels = new Map(), origins = new Map(), signature = '';
+  let nextPoll = 0, loaded = false, issues = 0;
+  let accountKey = '';
+  const sessionKey = () => trackerCloud.session && cloudLink && cloudLink.accountId === trackerCloud.session.accountId &&
+    trackerCloud.config?.clientId === cloudLink.clientId ? JSON.stringify([cloudLink.clientId,cloudLink.accountId]) : '';
+  const active = () => enabled && !!accountKey && accountKey === sessionKey();
+  function preference(value) {
+    try { localStorage.setItem('tracker-scope-v1:' + accountKey, value ? 'all' : 'single'); } catch {}
+  }
+  function invalidate() { previousTasks = null; }
+  function reset() {
+    generation++; pending = loaded = false; nextPoll = issues = 0;
+    records.clear(); origins.clear(); projected = []; labels.clear(); signature = ''; invalidate();
+    notice.hidden = true;
+  }
+  function controls() {
+    const key = sessionKey();
+    if (key !== accountKey) {
+      reset();
+      accountKey = key;
+      enabled = !!key;
+      try { if (key) enabled = localStorage.getItem('tracker-scope-v1:' + key) !== 'single'; } catch {}
+    }
+    const spaces = key ? cloudSpaces || [] : [];
+    const available = spaces.length > 1 && spaces.some(space => space.id === cloudLink.fileId);
+    if (!available && enabled && cloudSpaces) { enabled = false; reset(); }
+    const id = key ? cloudLink.fileId : '';
+    if (context !== id) {
+      // A late response from the previous space must never become a write target.
+      reset(); context = id;
+    }
+    allToggle.hidden = !available;
+    allToggle.setAttribute('aria-pressed',String(active()));
+    allToggle.disabled = !canChangeFile() || trackerDraftPending();
+    const options = JSON.stringify(spaces.map(space => [space.id,space.title,space.owner_id,space.personal]));
+    if (signature !== options) {
+      signature = options;
+      invalidate(); nextPoll = 0;
+    }
+    document.body.classList.toggle('all-trackers', active());
+
+    if (active() && !pending && !loaded && tasksLoaded && Date.now() >= nextPoll) queueMicrotask(refresh);
+    if (active()) status();
+    if (!active()) notice.hidden = true;
+    document.getElementById('scope-retry').hidden = !active() || !issues;
+  }
+  function toggle(value, switched = false) {
+    if (!sessionKey() || (!switched && (!canChangeFile() || trackerDraftPending() || views.editor.isOpen()))) return;
+    if (value && !cloudSpaces?.some(s => s.id !== cloudLink.fileId)) return;
+    enabled = value; preference(enabled); reset();
+    views.home.clearProjectFilter();
+    document.getElementById('day-project').value = '';
+    controls(); updateProjectOptions(); refreshHomeTasks(); updateFileStatus();
+  }
+  function chooseOne(switched = false) { if (active()) toggle(false,switched); }
+  function status() {
+    notice.hidden = !active() || (!issues && loaded);
+    document.getElementById('scope-retry').hidden = !issues;
+    notice.textContent = issues ? 'Unvollständige Ansicht · ' + issues + ' Tracker nicht verfügbar. ' :
+      'Aufgaben aus allen Trackern werden geladen …';
+  }
+
+  async function refresh() {
+    if (!active() || pending || !canChangeFile() || cloudBusy || views.editor.isOpen() || document.hidden ||
+        views.home.checklistRefreshDelay() || views.week.isDragging() || views.today.isDragging()) return;
+    const token = generation, actor = trackerCloud.session, opened = cloudLink.fileId;
+    const valid = () => token === generation && actor === trackerCloud.session && active() && cloudLink.fileId === opened;
+    pending = true;
+    nextPoll = Date.now() + 15000;
+    let changed = false;
+    try {
+      const spaces = loaded ? await trackerCloud.spaces() : cloudSpaces;
+      if (!valid()) return;
+      if (!spaces.some(space => space.id === opened)) {
+        records.clear(); invalidate(); cloudNextSync = 0; issues = 1; loaded = true;
+        installCloudSpaces(spaces); controls(); refreshHomeTasks(); return;
+      }
+      const next = new Map();
+      let missing = 0;
+      const queue = spaces.filter(space => space.id !== opened);
+      async function loadSpace() {
+        while (queue.length && valid()) {
+          const space = queue.shift();
+          const cached = records.get(space.id);
+          try {
+            if (cached && cached.etag === '"' + space.revision + '"') {
+              next.set(space.id,cached);
+              continue;
+            }
+            const result = await trackerCloud.get(space.id);
+            if (!valid()) return;
+            if (result.id !== space.id) throw Error('Tracker-Zuordnung hat sich geändert.');
+            next.set(space.id, { ...result, tasks: trackerFiles.toTasks(result.document) });
+          } catch { missing++; }
+        }
+      }
+      await Promise.all([loadSpace(),loadSpace(),loadSpace()]);
+      if (!valid()) return;
+      if (!canChangeFile() || views.editor.isOpen() || views.home.isProjectDragging() || views.week.isDragging() || views.today.isDragging() ||
+          views.home.checklistRefreshDelay()) { nextPoll = Date.now() + 1000; return; }
+      const listChanged = !trackerMerge.equal(spaces, cloudSpaces);
+      changed = !loaded || listChanged || records.size !== next.size || [...next].some(([id,item]) => records.get(id) !== item);
+      records.clear();
+      for (const [id,item] of next) records.set(id,item);
+      if (listChanged) installCloudSpaces(spaces);
+      issues = missing; loaded = true;
+    } catch {
+      if (!valid()) return;
+      records.clear(); changed = true; loaded = true; issues = Math.max(1,(cloudSpaces?.length || 1)-1);
+    } finally {
+      if (token === generation) {
+        pending = false;
+        if (changed) {
+          invalidate(); controls(); updateProjectOptions(); refreshHomeTasks(); updateFileStatus();
+        }
+        status();
+      }
+    }
+  }
+  function poll() {
+    if (active() && !document.hidden && Date.now() >= nextPoll) refresh();
+  }
+  function retry() { nextPoll = 0; poll(); }
+  setInterval(poll, 1500);
+  window.addEventListener('online',retry);
+  document.addEventListener('visibilitychange',retry);
+  document.getElementById('scope-retry').addEventListener('click',retry);
+  window.addEventListener('pageshow', event => { if (event.persisted) retry(); });
+  function uniqueLabel(space) {
+    return space.title + (cloudSpaces.filter(s => s.title === space.title).length > 1 ? ' · ' + space.id.slice(-6) : '');
+  }
+  function sources() {
+    if (!active()) return [];
+    return (cloudSpaces || []).flatMap(space => {
+      const current = space.id === cloudLink.fileId;
+      const cached = records.get(space.id);
+      if (!current && !cached) return [];
+      const doc = current ? fileDocument : cached.document;
+      return [{ id: space.id, owner: space.owner_id, title: space.title, current, doc, etag: current ? cloudLink.etag : cached.etag,
+        tasks: current ? tasks : cached.tasks }];
+    });
+  }
+  function projectTasks() {
+    if (!active()) return tasks;
+    if (previousTasks === tasks) return projected;
+    const spaces = sources();
+    const skip = new Set();
+    // A linked project's own workspace mirrors the owner's original project.
+    // Never collapse coincident IDs from unrelated trackers or different owners.
+    for (const child of spaces) {
+      const key = child.doc.sharedProjectId;
+      if (!key) continue;
+      const parents = spaces.filter(parent => parent.owner === child.owner && !parent.doc.sharedProjectId &&
+        parent.doc.projects.some(p => p.id === key));
+      if (parents.length !== 1) continue;
+      const root = parents[0], preferred = child.current ? child : root, other = child.current ? root : child;
+      const ids = new Set(preferred.tasks.filter(t => t.projectId === key).map(t => t.id));
+      for (const t of other.tasks) if (t.projectId === key && ids.has(t.id)) skip.add(t);
+    }
+    const items = [], byId = new Map(), byProject = new Map();
+    const reserved = new Set(tasks.map(task => task.id));
+    for (const space of spaces) {
+      const name = uniqueLabel(space);
+      space.label = name;
+      for (const task of space.tasks) {
+        if (skip.has(task)) continue;
+        let id = task.id;
+        if (!space.current) {
+          id = 'tt:' + JSON.stringify([space.id,task.id]);
+          while (reserved.has(id)) id = ':' + id;
+          reserved.add(id);
+        }
+        const projectId = space.current && task.projectId ? task.projectId : JSON.stringify([space.id, task.projectId || '',task.project || '']);
+        const project = name + ' · ' + (task.project || 'Ohne Projekt');
+        byProject.set(projectId,project);
+        byId.set(id,{ space, rawId: task.id, task });
+        items.push({ ...task, id, projectId, project });
+      }
+      if (!space.current && space.doc.freeTimeTracking?.startedAt != null) {
+        let id = 'free:' + space.id;
+        while (reserved.has(id)) id = ':' + id;
+        reserved.add(id);
+        byId.set(id,{ space, rawId: '', task: { id, title: 'Ohne Aufgabe · ' + name, project: name, timeTracking: space.doc.freeTimeTracking } });
+      }
+    }
+    previousTasks = tasks; projected = items; labels = byProject; origins = byId;
+    return items;
+  }
+  function source(id) {
+    if (!active() || !id) return;
+    projectTasks();
+    return origins.get(id);
+  }
+  function remote(id) {
+    const ref = source(id);
+    return ref && !ref.space.current ? ref : null;
+  }
+  function targetSpace(id) {
+    if (!id || id === cloudLink?.fileId) return null;
+    const space = sources().find(space => space.id === id);
+    if (!space) throw Error('Dieser Tracker steht nicht mehr zur Verfügung.');
+    return space;
+  }
+  function projectOptions(id) {
+    const foreign = remote(id);
+    if (!foreign) return views.home.projectMenuEntries();
+    return [...trackerFiles.projectLabels(foreign.space.doc)].map(([key,title]) => ['id:' + key,title]);
+  }
+  function titleFor(id) {
+    return source(id)?.space.label || cloudLink?.title || '';
+  }
+  function freeTimers() { return sources().map(space => [uniqueLabel(space), space.doc.freeTimeTracking]); }
+  function timerTasks() {
+    const list = projectTasks().filter(t => !t.deletedAt);
+    if (active()) for (const entry of origins.values()) if (entry.rawId === '') list.push(entry.task);
+    return list;
+  }
+  function fillProjects() {
+    const destination = targetSpace(target.value);
+    const doc = destination?.doc || fileDocument;
+    const choices = [...trackerFiles.projectLabels(doc)].map(([key,label]) => new Option(label,'id:' + key));
+    const input = document.getElementById('task-project');
+    if (!doc.sharedProjectId) choices.unshift(new Option('Ohne Projekt',''));
+    if (!doc.sharedProjectId) choices.push(new Option('Neues Projekt …','new'));
+    input.replaceChildren(...choices);
+    input.value = doc.sharedProjectId ? 'id:' + doc.sharedProjectId : '';
+    input.dispatchEvent(new Event('change'));
+    document.getElementById('task-storage-note').textContent = 'Wird in „' + target.selectedOptions[0].textContent + '“ gespeichert.';
+  }
+  function prepareNewTask() {
+    target.parentElement.hidden = !active();
+    target.replaceChildren();
+    if (!active()) {
+      if (fileDocument) views.editor.updateProjectOptions(views.home.projectMenuEntries());
+      return;
+    }
+    projectTasks();
+    const list = sources();
+    const chosen = activeView === 'today' ? document.getElementById('day-project').value : '';
+    const preferred = projected.find(t => !t.deletedAt && 'id:' + t.projectId === chosen);
+    target.replaceChildren(...list.map(space => new Option(uniqueLabel(space),space.id)));
+    target.value = source(preferred?.id)?.space.id || cloudLink.fileId;
+    fillProjects();
+    if (preferred) {
+      const id = source(preferred.id)?.task.projectId;
+      if (id) document.getElementById('task-project').value = 'id:' + id;
+    }
+  }
+  target.addEventListener('change', fillProjects);
+
+  async function save(space, next) {
+    if (!active() || space.id === cloudLink.fileId || records.get(space.id)?.document !== space.doc) {
+      throw Error('Der Tracker hat sich geändert. Bitte die Ansicht aktualisieren.');
+    }
+    if (!navigator.onLine) throw Error('Offline. Bitte stelle die Verbindung wieder her oder öffne den Tracker einzeln.');
+    const actor = trackerCloud.session;
+    const existing = await taskStorage.loadCloudCache(cloudScope(space.id));
+    if (existing?.working && !trackerMerge.equal(existing.working,existing.base)) {
+      throw Error('„' + space.title + '“ hat lokale Änderungen. Bitte diesen Tracker zuerst synchronisieren.');
+    }
+    if (!active() || actor !== trackerCloud.session || records.get(space.id)?.document !== space.doc) throw Error('Bitte neu laden.');
+    trackerMerge.validate(next);
+    const nextTasks = trackerFiles.toTasks(next);
+    let response;
+    try {
+      response = await trackerCloud.put(space.id,next,space.etag);
+    } catch (error) {
+      nextPoll = 0;
+      if (error.conflict) throw Error('„' + space.title + '“ wurde inzwischen geändert. Bitte die Ansicht aktualisieren und erneut versuchen.');
+      throw error;
+    }
+    if (actor !== trackerCloud.session || !active() || response.id !== space.id) throw Error('Speicherstand für das bisherige Konto bitte prüfen.');
+    records.set(space.id,{ ...response, tasks: nextTasks });
+    if (completionUndo?.document === space.doc) completionUndo.document = response.document;
+    invalidate(); nextPoll = 0;
+    return response.document;
+  }
+  function find(id) { return source(id)?.task || tasks.find(task => task.id === id); }
+  return { active, controls, find, refresh, retry, chooseOne, toggle, source, remote, save, projectOptions, titleFor,
+    targetSpace, prepareNewTask, freeTimers, timerTasks, projectTasks, get labels() { projectTasks(); return labels; } };
+}
+
+const taskScope = createTaskScope();
+
 // Views own their UI state and use these readers and commands for shared tracker data.
 const viewApp = Object.freeze({
-  get tasks() { return tasks; },
+  get tasks() { return taskScope.projectTasks(); },
+  get localTasks() { return tasks; },
+  taskScope,
   get hasDocument() { return !!fileDocument; },
   projectOrder: () => fileDocument ? fileDocument.projectOrder || [] : browserProjectOrder,
+  trackerGroups, switchSidebarTracker,
+  get sharedProjectId() { return cloudLink && fileDocument?.sharedProjectId; },
   projectLabels: () => fileDocument ? trackerFiles.projectLabels(fileDocument) : new Map(),
-  documentRevision, readTask,
+  documentRevision, readTask: displayTaskRecord,
   get view() { return activeView; },
   get loaded() { return tasksLoaded; },
   get saving() { return savingTask; },
   get fileBusy() { return fileBusy; },
   get savingSubtasks() { return quickSubtaskSaving; },
   documentKey: () => fileDocument?.id || fileDocument?.name || "browser",
-  editorDraftScope: () => fileDocument ? ["file", fileDocument.id || fileName] : ["browser"],
+  editorDraftScope: () => cloudLink ? ["cloud", cloudLink.scope] : fileDocument ? ["file", fileDocument.id || fileName] : ["browser"],
   repeatSemester: () => fileDocument ? fileDocument.semester : currentSemester(),
   beginTaskSave: () => { savingTask = true; },
   endTaskSave: () => { savingTask = false; },
   canChangeFile, hasPendingDraft: trackerDraftPending, currentSemester, openSemesterDialog,
-  freeTimers: () => [["", fileDocument ? fileDocument.freeTimeTracking : browserFreeTime]],
+  freeTimers: () => taskScope.active() ? taskScope.freeTimers() :
+    [["", fileDocument ? fileDocument.freeTimeTracking : browserFreeTime]],
   editingStorageMessage, localDateKey, timeTargets, changeTime,
   refreshTasks: refreshHomeTasks, closeMobileMenu, updateView, updateFileStatus, showFileError,
   updateProjectOptions, persistNewTask, persistTaskDetails, trashTask: trashTaskFromEditor,
@@ -3212,7 +3845,7 @@ views.today = createTodayView(viewApp, views);
 views.stats = createStatisticsView(viewApp, views);
 Object.freeze(views);
 views.week.init();
-const semesterKey = "tasktracker-v2-semester";
+const semesterKey = "tasktracker-sb-v1-semester";
 let localSemester = null;
 try {
   const saved = JSON.parse(localStorage.getItem(semesterKey));
@@ -3225,12 +3858,12 @@ function localDateKey(date) {
 function renderTrashTasks() {
   const { search, project } = views.home.getFilters();
   const query = search.trim().toLocaleLowerCase("de");
-  const all = tasks.filter(task => task.deletedAt);
+  const all = taskScope.projectTasks().filter(task => task.deletedAt);
   const visible = all.filter(task => (!project || views.home.projectKey(task) === project) &&
     [task.title, task.description, ...(task.checklist || []).map(item => item?.text)].some(value => typeof value === "string" && value.toLocaleLowerCase("de").includes(query)));
   visible.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || a.title.localeCompare(b.title, "de"));
   document.querySelector("#trash-list").replaceChildren(...visible.map(task => {
-    const original = fileDocument ? fileDocument.tasks.find(item => item.id === task.id) : task;
+    const original = fileDocument ? displayTaskRecord(task.id) : task;
     const expected = JSON.stringify(original);
     const row = document.createElement("li"); row.className = "trash-row";
     const title = document.createElement("h3"); title.textContent = task.title;
@@ -3271,12 +3904,15 @@ function renderTrashTasks() {
 
 async function changeTrashTask(id, expected, action) {
   if (!canChangeFile() || trackerDraftPending() || !tasksLoaded) return;
-  const task = tasks.find(item => item.id === id);
+  const task = taskScope.find(id);
   if (!task?.deletedAt) return;
   if (action === "purge" && !window.confirm(`„${task.title}“ endgültig löschen? Anmerkungen, Unteraufgaben und erfasste Zeiten werden ebenfalls entfernt. Diese Aktion kann im Tracker nicht rückgängig gemacht werden.`)) return;
   savingTask = true; updateFileStatus();
   try {
-    if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) {
+      await taskScope.save(other.space, trackerFiles.deleteTask(other.space.doc, other.rawId, expected, action));
+    } else if (fileDocument) {
       const next = trackerFiles.deleteTask(fileDocument, id, expected, action);
       await saveWorkingDraft(next);
       fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
@@ -3299,6 +3935,7 @@ let quickSubtaskSaving = false;
 // Refresh date groups after midnight, including when returning from standby.
 let homeRefreshTimer;
 function refreshHomeTasks() {
+  taskScope.controls();
   clearTimeout(homeRefreshTimer);
   const delay = views.home.checklistRefreshDelay();
   if (delay) {
@@ -3328,6 +3965,15 @@ async function loadTasks() {
     browserProjectStyles = await taskStorage.loadProjectStyles();
     if (!fileDocument) [tasks, browserFreeTime] = await Promise.all([taskStorage.load(), taskStorage.loadFreeTime()]);
     tasksLoaded = true;
+    if (location.hash.startsWith('#einladung=')) {
+      history.replaceState(null, '', '#einstellungen');
+      updateView();
+      if (!trackerCloud.session) registrationMode(true);
+    }
+    if (trackerCloud.hosted && !location.hash && !fileDocument && !pendingFileDraft && !tasks.length) {
+      history.replaceState(null, '', '#einstellungen');
+      updateView();
+    }
     updateProjectOptions();
     refreshHomeTasks();
   } catch (error) {
@@ -3342,12 +3988,14 @@ async function loadTasks() {
     }
   } finally {
     setFileBusy(false);
-    if (driveLink && trackerDrive.session) { driveNextSync = 0; syncDriveTracker(); }
+    if (cloudLink && trackerCloud.session) { cloudNextSync = 0; syncCloudTracker(); }
   }
 }
 
 async function persistPlannedDate(id, snapshot, plannedDate) {
   if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) return taskScope.save(other.space,trackerFiles.updatePlannedDate(other.space.doc,other.rawId,snapshot,plannedDate));
     const next = trackerFiles.updatePlannedDate(fileDocument, id, snapshot, plannedDate);
     await saveWorkingDraft(next);
     fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = '';
@@ -3383,6 +4031,9 @@ function updateView() {
   }
   const previous = activeView;
   activeView = routeView();
+  if (activeView === "users" && previous !== "users") {
+    selectedShareProject = previous === "today" ? views.today.project() : views.home.getFilters().project;
+  }
   if (previous !== activeView) document.querySelector(".page").scrollTop = 0;
   document.body.classList.toggle("is-today", activeView === "today");
   views.today.updateView();
@@ -3397,9 +4048,25 @@ function updateView() {
   document.querySelector("#time-view").hidden = activeView !== "time";
   document.querySelector("#stats-view").hidden = activeView !== "stats";
   if (previous === "stats" && previous !== activeView) views.stats.leave();
-  document.querySelector("#settings-view").hidden = activeView !== "settings";
-  document.querySelector("#new-task").hidden = ["stats", "time", "settings", "trash"].includes(activeView);
-  const title = activeView === "stats" ? "Statistik" : activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
+  const settings = document.querySelector("#settings-view");
+  const users = activeView === "users";
+  settings.hidden = !users && activeView !== "settings";
+  settings.classList.toggle("users-view", users);
+  settings.setAttribute("aria-label", users ? "Nutzer" : "Einstellungen");
+  if (users || previous === "users") {
+    if (previous !== activeView) {
+      cloudElement('sharing').open = false;
+      cloudElement('person').value = '';
+    }
+    showProjectControls();
+  }
+  if (!settings.hidden && previous !== activeView) refreshInbox();
+  if (previous === "settings" && activeView !== "settings") {
+    cloudElement('password').value = '';
+    if (registering) registrationMode(false);
+  }
+  document.querySelector("#new-task").hidden = ["stats", "time", "settings", "users", "trash"].includes(activeView);
+  const title = activeView === "stats" ? "Statistik" : activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "users" ? "Nutzer" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
   document.querySelector("#welcome-title").textContent = title;
   document.title = `${title} · tasktracker`;
   document.querySelectorAll("[data-view], [data-tab]").forEach(link => {
@@ -3511,7 +4178,7 @@ document.querySelector("#semester-form").addEventListener("submit", async event 
 updateView();
 
 function saveWorkingDraft(document) {
-  if (driveLink) return persistDriveCache(document);
+  if (cloudLink) return persistCloudCache(document);
   return taskStorage.saveDraft({ name: fileName, document, piRevision, piBaseDocument,
     resumeApproved: resumeApprovedDraft, savedBaseline: fileBaseline });
 }
@@ -3526,6 +4193,13 @@ function currentTrackerDocument() {
 }
 
 async function persistNewTask(task) {
+  if (taskScope.active()) {
+    const destination = taskScope.targetSpace(document.getElementById('task-destination').value);
+    if (destination) {
+      await taskScope.save(destination, trackerFiles.append(destination.doc,task));
+      return;
+    }
+  }
   if (fileDocument) {
     const next = trackerFiles.append(fileDocument, task);
     await saveWorkingDraft(next);
@@ -3543,6 +4217,8 @@ async function persistNewTask(task) {
 
 async function persistTaskDetails(id, expected, details) {
   if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) return taskScope.save(other.space, trackerFiles.updateDetails(other.space.doc,other.rawId,expected,details));
     const next = trackerFiles.updateDetails(fileDocument, id, expected, details);
     await saveWorkingDraft(next);
     if (completionUndo?.document === fileDocument) completionUndo.document = next;
@@ -3555,6 +4231,8 @@ async function persistTaskDetails(id, expected, details) {
 
 async function trashTaskFromEditor(id, snapshot) {
   if (fileDocument) {
+    const other = taskScope.remote(id);
+    if (other) return taskScope.save(other.space, trackerFiles.deleteTask(other.space.doc,other.rawId,snapshot));
     const next = trackerFiles.deleteTask(fileDocument, id, snapshot);
     await saveWorkingDraft(next);
     if (completionUndo?.document === fileDocument) completionUndo.document = next;
@@ -3573,7 +4251,7 @@ async function trashTaskFromEditor(id, snapshot) {
 }
 
 function editingStorageMessage() {
-  if (driveLink) return 'Wird auf diesem Gerät gesichert und automatisch mit Google Drive abgeglichen.';
+  if (cloudLink) return 'Wird auf diesem Gerät gesichert und automatisch mit Supabase abgeglichen.';
   if (piRevision) return "Wird automatisch mit dem Pi synchronisiert.";
   if (!fileDocument) return "Wird automatisch auf diesem Gerät gespeichert.";
   if (fileHandle && !fileAutoSaveBlocked) return "Wird automatisch auf diesem Gerät und in der Trackerdatei gespeichert.";
@@ -3583,20 +4261,20 @@ function editingStorageMessage() {
 function updateStorageGuidance() {
   const directFiles = typeof window.showSaveFilePicker === "function";
   document.querySelector("#tracker-folder-controls").hidden = !trackerFolder && typeof window.showDirectoryPicker !== "function";
-  document.querySelector("#storage-explanation").textContent = driveLink
-    ? 'Du bearbeitest „' + driveLink.title + '“ in Google Drive. Ein JSON-Export erstellt eine zusätzliche lokale Sicherung.' : githubPagesHosting
+  document.querySelector("#storage-explanation").textContent = cloudLink
+    ? 'Du bearbeitest „' + cloudLink.title + '“ in Supabase. Ein JSON-Export erstellt eine zusätzliche lokale Sicherung.' : githubPagesHosting
     ? "Deine Änderungen werden automatisch in diesem Browser gespeichert und beim nächsten Öffnen wieder geladen. Über „Trackerdatei importieren“ übernimmst du deinen bisherigen Tracker."
     : "Öffne eine Trackerdatei, speichere deine Änderungen oder erstelle eine Kopie.";
-  document.querySelector("#storage-capabilities").textContent = driveLink
+  document.querySelector("#storage-capabilities").textContent = cloudLink
     ? 'Dein Arbeitsstand bleibt auch bei Verbindungsproblemen auf diesem Gerät gesichert.' : githubPagesHosting
     ? "Aufgaben bleiben auf diesem Gerät. Erstelle regelmäßig einen JSON-Export; das Löschen der Website-Daten entfernt auch den gespeicherten Arbeitsstand."
     : "";
-  document.querySelector("#file-save-hint").textContent = driveLink
-    ? 'Ein JSON-Export verändert die Drive-Verbindung nicht. Auf anderen Geräten dieselbe Drive-Datei auswählen.' : directFiles
+  document.querySelector("#file-save-hint").textContent = cloudLink
+    ? 'Ein JSON-Export verändert die Cloud-Verbindung nicht. Auf anderen Geräten denselben Tracker öffnen.' : directFiles
     ? "Eine verbundene Datei kann zusätzlich automatisch gespeichert werden. Browseraufgaben und importierte Tracker bleiben getrennt."
     : "Dieser Browser unterstützt Import und Download. Eine Datei in „Dateien“ wird dadurch nicht automatisch überschrieben; exportiere deinen aktuellen Stand zur Sicherung oder Übertragung.";
-  document.querySelector("#semester-storage-note").textContent = driveLink
-    ? 'Semesterstart, Dauer und Pausen werden mit der Drive-Datei auf deine Geräte übertragen.' : piRevision
+  document.querySelector("#semester-storage-note").textContent = cloudLink
+    ? 'Semesterstart, Dauer und Pausen werden mit der Cloud-Kopie auf deine Geräte übertragen.' : piRevision
     ? "Semesterstart, Dauer und Pausen werden automatisch mit dem Pi synchronisiert."
     : "Semesterstart, Dauer und Pausen werden auf diesem Gerät gespeichert und beim JSON-Export mitgesichert.";
 }
@@ -3623,8 +4301,9 @@ function trackerDraftPending() {
 }
 
 function updateFileStatus() {
-  document.querySelector("#settings-storage-status").textContent = driveLink
-    ? driveLink.title + (fileDirty ? ' · Änderungen lokal gesichert, Übertragung ausstehend' : ' · Google Drive') : fileDocument
+  taskScope.controls();
+  document.querySelector("#settings-storage-status").textContent = cloudLink
+    ? cloudLink.title + (fileDirty ? ' · Änderungen lokal gesichert, Übertragung ausstehend' : ' · Supabase') : fileDocument
     ? `${fileName} · ${fileDirty ? (piRevision ? "Änderungen noch nicht auf Pi gespeichert" : "Änderungen noch nicht in Datei gespeichert") : fileMessage || "Datei geöffnet"}`
     : fileMessage || "Browseraufgaben · lokal gespeichert";
   document.querySelector("#browser-tasks").hidden = !fileDocument;
@@ -3634,19 +4313,19 @@ function updateFileStatus() {
   document.querySelector("#tracker-draft-notice").hidden = !draftPending;
   document.querySelector("#notice-restore-draft").disabled = fileBusy || savingTask;
   const enableAutoSave = document.querySelector("#enable-file-autosave");
-  enableAutoSave.hidden = !!driveLink || !fileDocument || !!piRevision || (!fileHandle && typeof window.showSaveFilePicker !== "function") || (!!fileHandle && !fileAutoSaveBlocked);
+  enableAutoSave.hidden = !!cloudLink || !fileDocument || !!piRevision || (!fileHandle && typeof window.showSaveFilePicker !== "function") || (!!fileHandle && !fileAutoSaveBlocked);
   enableAutoSave.disabled = fileBusy || savingTask || draftPending;
   document.querySelectorAll(".project-drag-handle, .week-task-drag-handle").forEach(button => { button.disabled = fileBusy || savingTask || draftPending; });
-  reopen.hidden = !!driveLink || !recentTracker || !!piRevision || (!!fileDocument && !draftPending);
+  reopen.hidden = !!cloudLink || !recentTracker || !!piRevision || (!!fileDocument && !draftPending);
   reopen.textContent = draftPending ? "Gespeicherte Datei weiterverwenden" :
     recentTracker ? "Zuletzt geöffnet: " + recentTracker.name : "Letzte Trackerdatei öffnen";
-  document.querySelector(".sync-status").classList.toggle("has-warning", driveLink
-    ? !!(driveConflict || !trackerDrive.session || fileDirty) : !!(piRevision && (piSaveBlockedRevision === piRevision || piConnectionMessage)));
-  document.querySelector("#sync-status-text").textContent = driveLink ? (driveConflict ? 'Drive-Konflikt · Einstellungen' : !trackerDrive.session ? 'Google-Verbindung erneuern' : fileDirty ? 'Drive-Übertragung ausstehend' : 'Google Drive') : !piRevision ? (githubPagesHosting ? "Auf diesem Gerät" : "Lokaler Tracker") :
+  document.querySelector(".sync-status").classList.toggle("has-warning", cloudLink
+    ? !!(cloudConflict || !trackerCloud.session || fileDirty) : !!(piRevision && (piSaveBlockedRevision === piRevision || piConnectionMessage)));
+  document.querySelector("#sync-status-text").textContent = cloudLink ? (cloudConflict ? 'Cloud-Konflikt · Einstellungen' : !trackerCloud.session ? 'Supabase-Anmeldung prüfen' : fileDirty ? 'Übertragung ausstehend' : cloudLink.personal ? 'Supabase · Privat' : 'Geteilt · ' + cloudLink.title) : !piRevision ? (githubPagesHosting ? "Auf diesem Gerät" : "Lokaler Tracker") :
     piSaveBlockedRevision === piRevision ? "Pi-Synchronisierung angehalten" : piConnectionMessage ? "Pi-Verbindung unterbrochen" : "Pi-Tracker geöffnet";
-  document.querySelector("#save-tracker").textContent = driveLink ? 'JSON-Sicherung exportieren' : piRevision ? "Auf Pi speichern" : githubPagesHosting && !fileHandle ? "Trackerdatei exportieren" : "Datei speichern";
+  document.querySelector("#save-tracker").textContent = cloudLink ? 'JSON-Sicherung exportieren' : piRevision ? "Auf Pi speichern" : githubPagesHosting && !fileHandle ? "Trackerdatei exportieren" : "Datei speichern";
   document.querySelector("#open-tracker").textContent = githubPagesHosting ? "Trackerdatei importieren" : "Trackerdatei öffnen";
-  document.querySelector("#copy-tracker").hidden = !!driveLink || (githubPagesHosting && !fileDocument);
+  document.querySelector("#copy-tracker").hidden = !!cloudLink || (githubPagesHosting && !fileDocument);
   updateStorageGuidance();
   document.querySelector("#pi-open").disabled = !canChangeFile() || location.protocol !== "https:";
   document.querySelector("#pi-initialize").disabled = !canChangeFile() || !tasksLoaded || !!pendingFileDraft || !!piRevision || location.protocol !== "https:";
@@ -3682,7 +4361,7 @@ function updateFileStatus() {
     input.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
   });
   document.querySelectorAll(".quick-subtask-check").forEach(input => {
-    const task = tasks.find(item => item.id === input.dataset.taskId);
+    const task = taskScope.find(input.dataset.taskId);
     input.disabled = fileBusy || (savingTask && !quickSubtaskSaving) || !tasksLoaded || draftPending || !task || !!task.completed || !!task.deletedAt;
   });
   document.querySelectorAll(".quick-subtask-edit").forEach(button => {
@@ -3694,7 +4373,7 @@ function updateFileStatus() {
   document.querySelectorAll(".trash-action").forEach(button => { button.disabled = !canChangeFile() || trackerDraftPending(); });
   schedulePiSave();
   scheduleFileSave();
-  updateDriveUI();
+  updateCloudUI();
 }
 
 function scheduleFileSave() {
@@ -3707,14 +4386,16 @@ function scheduleFileSave() {
 }
 
 async function completeTaskFromCard(id, checkbox, undo = false) {
-  const task = tasks.find(task => task.id === id);
+  const task = taskScope.find(id);
+  const other = taskScope.remote(id);
+  const ownerDocument = other?.space.doc || fileDocument;
   if (savingTask || fileBusy || trackerDraftPending()) { if (checkbox) checkbox.checked = !!task?.completed; return; }
-  if (!task || task.deletedAt || (undo && (!completionUndo || completionUndo.id !== id || completionUndo.document !== fileDocument))) return;
+  if (!task || task.deletedAt || (undo && (!completionUndo || completionUndo.id !== id || completionUndo.document !== ownerDocument))) return;
   const completed = undo ? completionUndo.completed : checkbox.checked;
-  const original = fileDocument?.tasks.find(task => task.id === id);
+  const original = displayTaskRecord(id);
   const previous = original ? { status: original.status, progress: original.progress, completedAt: original.completedAt } : { completedAt: task.completedAt };
   const restoreState = undo ? completionUndo.previous : completed ? null
-    : completionUndo?.id === id && completionUndo.document === fileDocument && !completionUndo.completed
+    : completionUndo?.id === id && completionUndo.document === ownerDocument && !completionUndo.completed
       ? completionUndo.previous : { status: "open", progress: 0 };
   let succeeded = false;
   savingTask = true;
@@ -3723,7 +4404,11 @@ async function completeTaskFromCard(id, checkbox, undo = false) {
   document.querySelector("#undo-completion").disabled = true;
   document.querySelector("#file-error").hidden = true;
   try {
-    if (fileDocument) {
+    let savedDocument;
+    if (other) {
+      const next = trackerFiles.completeTask(other.space.doc, other.rawId, restoreState);
+      savedDocument = await taskScope.save(other.space,next);
+    } else if (fileDocument) {
       const next = trackerFiles.completeTask(fileDocument, id, restoreState);
       await saveWorkingDraft(next);
       fileDocument = next;
@@ -3734,7 +4419,7 @@ async function completeTaskFromCard(id, checkbox, undo = false) {
       await taskStorage.setCompleted(id, completed, task.completed, undo ? completionUndo.previous : null, currentSemester());
       tasks = await taskStorage.load();
     }
-    completionUndo = undo ? null : { id, previous, completed: task.completed, document: fileDocument };
+    completionUndo = undo ? null : { id, previous, completed: task.completed, document: savedDocument || fileDocument };
     succeeded = true;
     document.querySelector("#completion-feedback").hidden = false;
     document.querySelector("#completion-message").textContent = undo
@@ -3781,6 +4466,7 @@ function canChangeFile() {
 }
 
 async function confirmDataSwitch() {
+  if (cloudLink && fileDirty) { showFileError(new Error("Bitte vor dem Wechsel synchronisieren oder deine Änderungen als JSON sichern und abmelden.")); return false; }
   if (!fileDirty && !pendingFileDraft) return true;
   const dialog = document.querySelector("#switch-data-dialog");
   dialog.returnValue = "cancel";
@@ -3826,7 +4512,7 @@ async function readTrackerFile(file, handle = null, { startup = false, cached = 
   }
   const nextTasks = trackerFiles.toTasks(doc);
   if (!startup && !await confirmDataSwitch()) return;
-  if (driveLink) await leaveDriveTracker();
+  if (cloudLink) await leaveCloudTracker();
   completionUndo = null;
   document.querySelector("#completion-feedback").hidden = true;
   // All validation finishes before replacing the visible document.
@@ -3882,7 +4568,7 @@ document.querySelector("#tracker-file-input").addEventListener("change", async e
 });
 
 async function saveTracker(copy = false, automatic = false) {
-  if (driveLink) copy = true;
+  if (cloudLink) copy = true;
   if (piRevision && !copy) return savePiTracker();
   if (fileBusy || savingTask || !tasksLoaded || trackerDraftPending()) return;
   setFileBusy(true);
@@ -3908,8 +4594,8 @@ async function saveTracker(copy = false, automatic = false) {
       const writer = await handle.createWritable();
       try { await writer.write(snapshot); await writer.close(); }
       catch (error) { try { await writer.abort(); } catch {} throw error; }
-      if (driveLink) {
-        fileMessage = 'Drive-Tracker als lokale Kopie gespeichert';
+      if (cloudLink) {
+        fileMessage = 'Cloud-Tracker als lokale Kopie gespeichert';
       } else if (piRevision) {
         fileMessage = "Lokale Kopie gespeichert";
       } else if (fileDocument) {
@@ -3937,8 +4623,8 @@ async function saveTracker(copy = false, automatic = false) {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      if (driveLink) {
-        fileMessage = 'Drive-Tracker zum Download bereitgestellt';
+      if (cloudLink) {
+        fileMessage = 'Cloud-Tracker zum Download bereitgestellt';
       } else if (piRevision) {
         fileMessage = "Lokale Kopie zum Download bereitgestellt";
       } else if (fileDocument) {
@@ -3965,7 +4651,7 @@ document.querySelector("#browser-tasks").addEventListener("click", async () => {
   try {
     const [browserTasks, freeTime] = await Promise.all([taskStorage.load(), taskStorage.loadFreeTime()]);
     if (!await confirmDataSwitch()) return;
-    if (driveLink) await leaveDriveTracker();
+    if (cloudLink) await leaveCloudTracker();
     completionUndo = null;
     document.querySelector("#completion-feedback").hidden = true;
     fileDocument = null; piBaseDocument = null; piRevision = null; fileHandle = null; fileBaseline = null; fileName = ""; fileMessage = "";
@@ -4107,7 +4793,7 @@ document.querySelector("#refresh-tracker-folder").addEventListener("click", asyn
 });
 
 async function restoreTrackerSession() {
-  if (await restoreDriveTracker()) return;
+  if (await restoreCloudTracker()) return;
   const [draft, folder, recent] = await Promise.allSettled([
     taskStorage.loadDraft(), taskStorage.loadTrackerFolder(), taskStorage.loadRecentTracker()
   ]);
@@ -4146,49 +4832,83 @@ async function restoreTrackerSession() {
 }
 
 function timeTargets() {
-  return [{ id: "", title: "Ohne Aufgabe", timeTracking: fileDocument ? fileDocument.freeTimeTracking : browserFreeTime }, ...tasks.filter(t => !t.deletedAt)];
+  return [{ id: "", title: "Ohne Aufgabe", timeTracking: fileDocument ? fileDocument.freeTimeTracking : browserFreeTime }, ...taskScope.timerTasks()];
+}
+
+async function saveTimerChanges(other, changes, timestamp) {
+  if (!other && !fileDocument) {
+    const saved = await taskStorage.updateTimes(changes);
+    const free = changes.find(change => change.id === "");
+    if (free) browserFreeTime = free.next;
+    tasks = tasks.map(t => saved.get(t.id) || t);
+    return;
+  }
+  const doc = other ? other.space.doc : fileDocument;
+  const next = structuredClone(doc);
+  for (const change of changes) {
+    if (change.id === "") next.freeTimeTracking = change.next;
+    else next.tasks.find(t => t.id === change.id).timeTracking = change.next;
+  }
+  next.updatedAt = new Date(timestamp).toISOString();
+  if (other) return taskScope.save(other.space, next);
+  trackerFiles.validate(next);
+  await saveWorkingDraft(next);
+  if (completionUndo?.document === fileDocument) completionUndo.document = next;
+  fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
+}
+
+function timerChange(task, action, timestamp, mode, configuration) {
+  const other = taskScope.remote(task.id);
+  const expected = task.timeTracking;
+  const next = taskTime.transition(expected, action, timestamp, mode, configuration);
+  return { other, id: other ? other.rawId : task.id, expected, next };
 }
 
 async function changeTime(action, id, mode, configuration) {
   if (!canChangeFile() || !tasksLoaded || trackerDraftPending()) return false;
-  const task = timeTargets().find(t => t.id === id);
+  const targets = timeTargets();
+  const task = targets.find(t => t.id === id);
   if (!task || task.completed) return false;
   savingTask = true;
   updateFileStatus();
   try {
-    if (action === "start") {
-      if (timeTargets().some(t => !t.completed && t.id !== id && t.timeTracking?.startedAt != null)) throw new Error("Bitte den laufenden Timer zuerst unterbrechen oder beenden.");
+    const switching = action === "switch";
+    const active = targets.filter(t => !t.completed && t.id !== id && t.timeTracking?.startedAt != null);
+    if ((action === "start" && active.length) || (switching && active.length > 1)) {
+      throw new Error("Bitte den laufenden Timer zuerst unterbrechen oder beenden.");
     }
     const state = task.timeTracking;
     const timestamp = action === "finish" && piRevision
       ? state.startedAt + taskTime.limit(state) - state.elapsedMs : Date.now();
-    const nextState = taskTime.transition(state, action, timestamp, mode, configuration);
-    if (fileDocument) {
-      const next = structuredClone(fileDocument);
-      if (id === "") next.freeTimeTracking = nextState;
-      else next.tasks.find(t => t.id === id).timeTracking = nextState;
-      next.updatedAt = new Date(timestamp).toISOString();
-      trackerFiles.validate(next);
-      await saveWorkingDraft(next);
-      if (completionUndo?.document === fileDocument) completionUndo.document = next;
-      fileDocument = next; tasks = trackerFiles.toTasks(next); fileDirty = true; fileMessage = "";
-    } else if (id === "") {
-      browserFreeTime = await taskStorage.updateFreeTime(browserFreeTime, nextState);
+    const target = timerChange(task, switching ? "start" : action, timestamp, mode, configuration);
+    if (!switching || !active.length) {
+      await saveTimerChanges(target.other, [target], timestamp);
     } else {
-      const saved = await taskStorage.updateTime(id, task.timeTracking, nextState);
-      tasks = tasks.map(t => t.id === id ? saved : t);
+      const previous = timerChange(active[0], "pause", timestamp);
+      if (previous.other?.space.id === target.other?.space.id) {
+        await saveTimerChanges(target.other, [previous, target], timestamp);
+      } else {
+        // Separate trackers use independent revisions. Confirm the pause before starting another timer.
+        await saveTimerChanges(previous.other, [previous], timestamp);
+        try {
+          await saveTimerChanges(target.other, [target], timestamp);
+        } catch (error) {
+          throw new Error("Der bisherige Timer wurde pausiert. Der neue Timer konnte nicht gestartet werden. " + error.message);
+        }
+      }
     }
     return true;
   } finally {
     savingTask = false;
     updateFileStatus();
-    if (activeView === "today" || activeView === "stats") refreshHomeTasks();
+    if (activeView === "today" || activeView === "stats" || taskScope.active()) refreshHomeTasks();
   }
 }
 views.timer.init();
 async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
   if (!tasksLoaded || (savingTask && !quickSubtaskSaving) || fileBusy || trackerDraftPending()) { refreshHomeTasks(); return; }
-  quickSubtaskQueue.push({ id, subtaskId, done, expected, sourceRevision, day: localDateKey(new Date()) });
+  const position = done ? checklistWorkPosition(displayTaskRecord(id)?.timeTracking) : null;
+  quickSubtaskQueue.push({ id, subtaskId, done, expected, sourceRevision, position, day: localDateKey(new Date()) });
   if (quickSubtaskSaving) return;
   quickSubtaskSaving = true;
   savingTask = true; updateFileStatus();
@@ -4205,8 +4925,11 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
     const details = taskDetails.values(expected);
     const item = details.checklist.find(item => item.id === subtaskId);
     if (!item) throw new Error("Die Unteraufgabe wurde inzwischen geändert.");
-    setChecklistDone(item, done, change.day);
-    if (fileDocument) {
+    setChecklistDone(details.checklist, item, done, change.position, change.day);
+    const other = taskScope.remote(id);
+    if (other) {
+      await taskScope.save(other.space, trackerFiles.updateDetails(other.space.doc,other.rawId,expected,details));
+    } else if (fileDocument) {
       const next = trackerFiles.updateDetails(fileDocument, id, expected, details);
       await saveWorkingDraft(next);
       if (completionUndo?.document === fileDocument) completionUndo.document = next;
@@ -4215,7 +4938,7 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
       await taskStorage.updateDetails(id, expected, details, currentSemester());
       tasks = await taskStorage.load();
     }
-    const raw = fileDocument ? fileDocument.tasks.find(item => item.id === id) : tasks.find(item => item.id === id);
+    const raw = displayTaskRecord(id);
     quickSubtaskRevisions.set(change.expected, { sourceRevision: documentRevision(), expected: { ...expected, ...taskDetails.values(raw) } });
     }
   } catch (error) { quickSubtaskQueue.length = 0; showFileError(error); }
@@ -4227,9 +4950,9 @@ async function saveQuickSubtask(id, subtaskId, done, expected, sourceRevision) {
 
 const piKeyInput = document.querySelector("#pi-key");
 const piAddressInput = document.querySelector("#pi-address");
-try { piKeyInput.value = localStorage.getItem("tasktracker2-pi-key") || ""; } catch {}
+try { piKeyInput.value = localStorage.getItem("tasktracker-sb-pi-key") || ""; } catch {}
 try {
-  const savedEndpoint = localStorage.getItem("tasktracker2-pi-endpoint");
+  const savedEndpoint = localStorage.getItem("tasktracker-sb-pi-endpoint");
   piAddressInput.value = savedEndpoint ? new URL(savedEndpoint).origin : (githubPagesHosting ? "https://homeserver.fritz.box" : location.protocol === "https:" ? location.origin : "https://homeserver.fritz.box");
 } catch {}
 
@@ -4261,12 +4984,12 @@ function rememberPi(enabled) {
   try {
     if (enabled) {
       if (!piConnection) return;
-      localStorage.setItem("tasktracker2-pi-key", piConnection.key);
-      localStorage.setItem("tasktracker2-pi-endpoint", piConnection.endpoint);
-      localStorage.setItem('tasktracker-v2-sync-provider', 'pi');
-      localStorage.setItem("tasktracker2-pi-enabled", "1");
+      localStorage.setItem("tasktracker-sb-pi-key", piConnection.key);
+      localStorage.setItem("tasktracker-sb-pi-endpoint", piConnection.endpoint);
+      localStorage.setItem('tasktracker-sb-v1-sync-provider', 'pi');
+      localStorage.setItem("tasktracker-sb-pi-enabled", "1");
     } else {
-      localStorage.removeItem("tasktracker2-pi-enabled");
+      localStorage.removeItem("tasktracker-sb-pi-enabled");
     }
   } catch {}
 }
@@ -4350,9 +5073,9 @@ async function openPiTracker(startup = false) {
 
 async function restorePiTracker() {
   try {
-    if (location.protocol === "https:" && localStorage.getItem("tasktracker2-pi-enabled") === "1") {
-      if (githubPagesHosting && localStorage.getItem('tasktracker-v2-sync-provider') !== 'pi') return false;
-      if (githubPagesHosting && !localStorage.getItem("tasktracker2-pi-endpoint")) return false;
+    if (location.protocol === "https:" && localStorage.getItem("tasktracker-sb-pi-enabled") === "1") {
+      if (githubPagesHosting && localStorage.getItem('tasktracker-sb-v1-sync-provider') !== 'pi') return false;
+      if (githubPagesHosting && !localStorage.getItem("tasktracker-sb-pi-endpoint")) return false;
       piConnection = piConnectionFromInputs();
       return await openPiTracker(true);
     }
@@ -4414,7 +5137,7 @@ function choosePiConflicts(base, local, remote, wholeDocument = false) {
       const label = document.createElement("label"); label.className = "sync-conflict-choice";
       const input = document.createElement("input");
       input.type = "radio"; input.name = "conflict-" + index; input.value = side; input.required = true;
-      const title = document.createElement("strong"); title.textContent = side === "local" ? "Dieses Gerät" : driveLink ? 'Google Drive / anderes Gerät' : "Pi / anderes Gerät";
+      const title = document.createElement("strong"); title.textContent = side === "local" ? "Dieses Gerät" : cloudLink ? 'Supabase / anderes Gerät' : "Pi / anderes Gerät";
       const content = document.createElement("pre");
       content.textContent = syncConflictValue(conflict[side], conflict.path, side === "local" ? local : remote);
       label.append(input, title, content); choices.append(label);
@@ -4523,7 +5246,7 @@ async function connectPi(initialize = false) {
   if (!canChangeFile()) return;
   const previous = piConnection;
   try {
-    if (initialize && driveLink) throw new Error('Bitte zuerst zu Browseraufgaben oder einer lokalen Trackerdatei wechseln, bevor du eine Erstkopie auf dem Pi anlegst.');
+    if (initialize && cloudLink) throw new Error('Bitte zuerst zu Browseraufgaben oder einer lokalen Trackerdatei wechseln, bevor du eine Erstkopie auf dem Pi anlegst.');
     const next = piConnectionFromInputs();
     if (piRevision && previous && (previous.endpoint !== next.endpoint || previous.key !== next.key)) {
       throw new Error("Bitte zuerst zu den Browseraufgaben oder einer lokalen Trackerdatei wechseln, bevor du einen anderen Pi verbindest. Der aktuelle Tracker bleibt unverändert.");
@@ -4543,251 +5266,659 @@ document.querySelector("#pi-save").addEventListener("click", () => savePiTracker
 setInterval(pollPiChanges, 500);
 document.addEventListener("visibilitychange", pollPiChanges);
 // Editor drafts are local input snapshots, never replacements for tracker documents.
-function driveScope(fileId, accountId = trackerDrive.session?.accountId) {
-  if (!trackerDrive.config || !accountId) throw new Error('Bitte zuerst mit Google verbinden.');
-  return trackerDrive.config.clientId + '|' + accountId + '|' + fileId;
+// The menu uses the active working copy, plus project metadata from other accessible trackers.
+function spaceProjects(space) {
+  const active = cloudLink?.fileId === space.id;
+  const rows = active ? fileDocument?.projects : space.project_rows;
+  return Array.isArray(rows) ? rows.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string') : [];
 }
-function driveCache(document, link = driveLink) { return { ...structuredClone(link), working: structuredClone(document), enabled: true }; }
-async function persistDriveCache(document) {
+
+function trackerGroups() {
+  const groups = trackerCloud.session && cloudSpaces ? [...cloudSpaces] : [];
+  if (cloudLink && !groups.some(item => item.id === cloudLink.fileId)) {
+    groups.unshift({ id: cloudLink.fileId, title: cloudLink.title, personal: cloudLink.personal, owner_id: cloudLink.owner });
+  }
+  if (!cloudLink) groups.unshift({ id: '', title: fileName || (fileDocument?.name ?? 'Browseraufgaben'), local: true });
+  const account = trackerCloud.session?.accountId;
+  return groups.map(space => ({
+    id: space.id, active: space.id === (cloudLink?.fileId || ''),
+    scope: space.local ? 'local:' + (fileDocument?.id || fileName || 'browser') : 'cloud:' + JSON.stringify([trackerCloud.config?.clientId, account, space.id]),
+    title: space.title,
+    label: space.local ? 'Lokal' : space.personal ? 'Privat' : space.owner_id === account ? 'Eigenes Projekt' : 'Freigegeben',
+    projects: spaceProjects(space)
+  })).sort((a,b) => Number(!a.local && a.label !== 'Privat') - Number(!b.local && b.label !== 'Privat'));
+}
+
+// Store only disclosure preferences, never task content or user names.
+const foldedGroups = new Map();
+function disclosure(scope, key, label, content, initiallyClosed = false) {
+  const storageKey = 'tasktracker-nav-v1:' + JSON.stringify([scope,key]);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'tree-toggle';
+  button.setAttribute('aria-controls', content.id);
+  button.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>';
+  function paint() {
+    button.setAttribute('aria-expanded', String(!content.hidden));
+    button.setAttribute('aria-label', label + (content.hidden ? ' ausklappen' : ' einklappen'));
+    button.title = button.getAttribute('aria-label');
+  }
+  let saved = foldedGroups.get(storageKey);
+  try { saved ??= localStorage.getItem(storageKey); } catch {}
+  content.hidden = saved == null ? initiallyClosed : saved === 'closed';
+  button.addEventListener('click', () => {
+    content.hidden = !content.hidden;
+    const value = content.hidden ? 'closed' : 'open';
+    foldedGroups.set(storageKey,value);
+    try { localStorage.setItem(storageKey,value); } catch {}
+    paint();
+  });
+  paint();
+  return button;
+}
+
+async function switchSidebarTracker(space, key, select) {
+  if (cloudBusy || cloudSyncBusy || !canChangeFile()) {
+    await closeMobileMenu();
+    showFileError(Error('Abgleich läuft. Bitte gleich erneut versuchen.'));
+    return;
+  }
+  await cloudAction(async () => {
+    try { await openCloudSpace(space.id); }
+    catch (error) { await closeMobileMenu(); showFileError(error); return; }
+    if (cloudLink?.fileId !== space.id) return;
+    taskScope.chooseOne(true);
+    select(key);
+  });
+}
+
+function cloudScope(fileId, accountId = trackerCloud.session?.accountId) {
+  if (!trackerCloud.config || !accountId) throw new Error('Bitte zuerst bei Supabase anmelden.');
+  return trackerCloud.config.clientId + '|' + accountId + '|' + fileId;
+}
+function cloudCache(document, link = cloudLink) { return { ...structuredClone(link), working: structuredClone(document), enabled: true }; }
+async function persistCloudCache(document) {
   trackerMerge.validate(document);
-  const saved = await taskStorage.saveDriveCache(driveCache(document), driveLink.cacheVersion);
-  driveLink.cacheVersion = saved.cacheVersion; driveNextSync = 0;
+  const saved = await taskStorage.saveCloudCache(cloudCache(document), cloudLink.cacheVersion);
+  cloudLink.cacheVersion = saved.cacheVersion; cloudNextSync = 0;
 }
-function driveError(error) {
-  const output = document.querySelector('#drive-error');
-  output.textContent = error?.message || 'Die Drive-Verbindung konnte nicht hergestellt werden. Dein Arbeitsstand bleibt auf diesem Gerät.';
+function cloudError(error) {
+  const output = document.querySelector('#cloud-error');
+  output.textContent = error?.message || 'Die Cloud-Verbindung konnte nicht hergestellt werden. Dein Arbeitsstand bleibt auf diesem Gerät.';
   output.hidden = false;
 }
-function updateDriveUI() {
-  const configured = !!trackerDrive.config, signedIn = !!trackerDrive.session;
-  const busy = driveBusy || fileBusy || savingTask;
-  document.querySelector('#drive-login').hidden = !configured;
-  document.querySelector('#drive-login').textContent = !trackerDrive.ready ? 'Google-Anmeldung laden' : signedIn ? 'Google-Verbindung erneuern' : 'Mit Google verbinden';
-  document.querySelector('#drive-disconnect').hidden = !signedIn && !driveLink;
-  document.querySelector('#drive-files').hidden = !signedIn;
-  document.querySelector('#drive-sync').hidden = !driveLink;
-  document.querySelector('#drive-sync').textContent = driveConflict ? 'Konflikte klären' : 'Jetzt synchronisieren';
-  for (const control of document.querySelectorAll('#drive-config-form input, #drive-config-form button, #drive-login, #drive-disconnect, #drive-files button, #drive-file-list, #drive-new-name')) control.disabled = busy || driveSyncBusy;
-  document.querySelector('#drive-status').textContent = !driveReady ? 'Drive-Verbindung wird vorbereitet …' : !configured
-    ? 'Noch nicht eingerichtet. Der Tracker bleibt auf diesem Gerät nutzbar.'
-    : driveMessage || (driveLink ? !signedIn ? 'Arbeitsstand wieder geöffnet · bitte Google-Verbindung erneuern.' : fileDirty ? 'Änderungen lokal gesichert · Übertragung ausstehend' : '„' + driveLink.title + '“ · automatisch mit Google Drive verbunden'
-      : signedIn ? 'Mit ' + trackerDrive.session.displayName + ' verbunden. Eine Trackerdatei auswählen oder eine neue Kopie erstellen.' : 'Wähle „' + document.querySelector('#drive-login').textContent + '“, um Google Drive zu verbinden.');
-}
-async function applyDriveRecord(record, working = record.document, expectedVersion = driveLink?.cacheVersion, accountId = trackerDrive.session?.accountId) {
+async function applyCloudRecord(record, working = record.document, expectedVersion = cloudLink?.cacheVersion, accountId = trackerCloud.session?.accountId) {
   trackerMerge.validate(working); trackerMerge.validate(record.document);
-  if (!/^"[^"\r\n]+"$/.test(record.etag) || !/^[A-Za-z0-9_-]{6,200}$/.test(record.id)) throw new Error('Ungültiger gespeicherter Drive-Stand.');
-  const link = { scope: driveScope(record.id, accountId), clientId: trackerDrive.config.clientId, accountId,
-    fileId: record.id, title: record.title, etag: record.etag, base: structuredClone(record.document), enabled: true };
-  const persisted = await taskStorage.saveDriveCache(driveCache(working, link), expectedVersion);
+  if (!/^"[^"\r\n]+"$/.test(record.etag) || !/^[A-Za-z0-9_-]{6,200}$/.test(record.id)) throw new Error('Ungültiger gespeicherter Cloud-Stand.');
+  const link = { scope: cloudScope(record.id, accountId), clientId: trackerCloud.config.clientId, accountId,
+    fileId: record.id, title: record.title, personal: record.personal, owner: record.owner, etag: record.etag, base: structuredClone(record.document), enabled: true };
+  const persisted = await taskStorage.saveCloudCache(cloudCache(working, link), expectedVersion, true);
   link.cacheVersion = persisted.cacheVersion;
-  await taskStorage.driveSave('active', { scope: link.scope, clientId: link.clientId, accountId, fileId: link.fileId, enabled: true });
-  driveLink = link; fileDocument = structuredClone(working); tasks = trackerFiles.toTasks(fileDocument);
-  fileHandle = null; fileBaseline = null; fileName = record.title || 'Drive-Tracker.json';
+  if (cloudLink?.scope !== link.scope) {
+    views.home.clearProjectFilter();
+    cloudElement('sharing').open = false;
+    delete cloudElement('sharing').dataset.project;
+    cloudElement('members').replaceChildren();
+    cloudElement('person').value = '';
+    cloudElement('list').value = record.id;
+  }
+  cloudLink = link; fileDocument = structuredClone(working); tasks = trackerFiles.toTasks(fileDocument);
+  fileHandle = null; fileBaseline = null; fileName = record.title || 'Cloud-Tracker.json';
   piRevision = null; piBaseDocument = null; pendingFileDraft = null;
   fileDirty = !trackerMerge.equal(working, record.document); fileAutoSaveBlocked = true; tasksLoaded = true;
-  completionUndo = null; driveConflict = false; driveMessage = '';
+  completionUndo = null; cloudConflict = false; cloudMessage = '';
   document.querySelector('#completion-feedback').hidden = true;
   rememberPi(false);
-  try { localStorage.setItem('tasktracker-v2-sync-provider', 'drive'); } catch {}
+  try { localStorage.setItem('tasktracker-sb-v1-sync-provider', 'cloud'); } catch {}
   updateProjectOptions(); refreshHomeTasks(); updateFileStatus();
 }
-async function leaveDriveTracker() {
-  if (!driveLink) return;
-  const cache = driveCache(fileDocument); cache.enabled = false;
-  await taskStorage.saveDriveCache(cache, driveLink.cacheVersion);
-  await taskStorage.driveSave('active', { scope: driveLink.scope, clientId: driveLink.clientId, accountId: driveLink.accountId, fileId: driveLink.fileId, enabled: false });
-  driveLink = null; driveConflict = false; driveMessage = '';
+async function leaveCloudTracker() {
+  if (!cloudLink) return;
+  const cache = cloudCache(fileDocument); cache.enabled = false;
+  await taskStorage.saveCloudCache(cache, cloudLink.cacheVersion, true);
+  cloudElement('sharing').open = false;
+  cloudElement('members').replaceChildren();
+  delete cloudElement('sharing').dataset.project;
+  cloudLink = null; cloudConflict = false; cloudMessage = '';
+  taskScope.controls();
 }
-async function restoreDriveTracker() {
-  try {
-    await trackerDrive.init(); driveReady = true;
-    if (trackerDrive.config) {
-      document.querySelector('#drive-client-id').value = trackerDrive.config.clientId;
-      document.querySelector('#drive-api-key').value = trackerDrive.config.apiKey;
-    } else document.querySelector('#drive-setup').open = true;
-    updateDriveUI();
-    const active = await taskStorage.driveLoad('active');
-    if (!active?.enabled || active.clientId !== trackerDrive.config?.clientId || (trackerDrive.session && active.accountId !== trackerDrive.session.accountId)) return false;
-    const saved = await taskStorage.loadDriveCache(active.scope);
-    if (!saved || saved.scope !== driveScope(active.fileId, active.accountId) || saved.accountId !== active.accountId || saved.clientId !== active.clientId) throw new Error('Der gespeicherte Drive-Arbeitsstand gehört zu einem anderen Konto oder Projekt und wurde nicht geladen.');
-    await applyDriveRecord({ id: saved.fileId, title: saved.title, etag: saved.etag, document: saved.base }, saved.working, saved.cacheVersion, active.accountId);
-    prepareRememberedDriveLogin();
-    return true;
-  } catch (error) { driveReady = true; driveError(error); return false; }
-}
-function canApplyDrive() {
-  return !views.home.checklistRefreshDelay() && !quickSubtaskSaving && !views.week.isDragging() && !!driveLink && trackerDrive.session?.accountId === driveLink.accountId && trackerDrive.config?.clientId === driveLink.clientId &&
+function canApplyCloud() {
+  return !views.home.checklistRefreshDelay() && !quickSubtaskSaving && !views.week.isDragging() && !!cloudLink && trackerCloud.session?.accountId === cloudLink.accountId && trackerCloud.config?.clientId === cloudLink.clientId &&
     canChangeFile() && !views.editor.isOpen() && !semesterDialog.open && !syncConflictDialog.open && !views.home.isProjectDragging() && !views.today.isDragging();
 }
-async function rememberDriveUpload(link, snapshot) {
+async function rememberCloudUpload(link, snapshot) {
   // A verified upload can finish after a newer local save. Preserve that save,
   // but remember the uploaded local ancestor so it cannot conflict with itself.
   // Wait only for local persistence; network transfer never locks the timer.
-  while (driveLink === link && !canChangeFile()) await new Promise(resolve => setTimeout(resolve, 25));
-  if (driveLink !== link) return;
+  while (cloudLink === link && !canChangeFile()) await new Promise(resolve => setTimeout(resolve, 25));
+  if (cloudLink !== link) return;
   setFileBusy(true);
   try {
     const nextLink = { ...link, base: structuredClone(snapshot) };
-    // Keep the previous ETag intentionally: even after a reload Drive must be
+    // Keep the previous ETag intentionally: even after a reload Cloud must be
     // fetched again to reconcile independent remote fields from the upload.
-    const cached = await taskStorage.saveDriveCache(driveCache(fileDocument, nextLink), link.cacheVersion);
+    const cached = await taskStorage.saveCloudCache(cloudCache(fileDocument, nextLink), link.cacheVersion);
     nextLink.cacheVersion = cached.cacheVersion;
-    driveLink = nextLink;
-    fileDirty = true; driveConflict = false; driveMessage = ''; driveNextSync = 0;
+    cloudLink = nextLink;
+    fileDirty = true; cloudConflict = false; cloudMessage = ''; cloudNextSync = 0;
   } finally { setFileBusy(false); }
 }
-async function syncDriveTracker(resolveConflicts = false) {
-  if (driveSyncBusy || driveBusy || !canApplyDrive() || (driveConflict && !resolveConflicts)) return;
-  driveSyncBusy = true; driveNextSync = Date.now() + 3000; updateDriveUI();
-  const scope = driveLink.scope;
+async function syncCloudTracker(resolveConflicts = false) {
+  if (cloudSyncBusy || cloudBusy || !canApplyCloud() || (cloudConflict && !resolveConflicts)) return;
+  cloudSyncBusy = true; cloudNextSync = Date.now() + 3000; updateCloudUI();
+  const scope = cloudLink.scope;
   try {
     if (!navigator.onLine) throw new Error('Offline · Änderungen bleiben auf diesem Gerät und werden nach der Wiederverbindung abgeglichen.');
-    let remote = await trackerDrive.get(driveLink.fileId, driveLink.etag);
-    if (!canApplyDrive() || driveLink.scope !== scope) return;
-    if (remote.unchanged && !fileDirty) { driveMessage = ''; document.querySelector('#drive-error').hidden = true; return; }
-    if (remote.unchanged) remote = await trackerDrive.get(driveLink.fileId);
-    if (!canApplyDrive() || driveLink.scope !== scope) return;
-    const cache = await taskStorage.loadDriveCache(scope);
-    if (cache?.cacheVersion !== driveLink.cacheVersion) throw new Error('Der Drive-Arbeitsstand wurde in einem anderen Fenster geändert. Bitte neu laden.');
-    if (!canApplyDrive() || driveLink.scope !== scope) return;
+    let remote = await trackerCloud.get(cloudLink.fileId, cloudLink.etag);
+    if (!canApplyCloud() || cloudLink.scope !== scope) return;
+    if (remote.unchanged && !fileDirty) { cloudMessage = ''; document.querySelector('#cloud-error').hidden = true; return; }
+    if (remote.unchanged) remote = await trackerCloud.get(cloudLink.fileId);
+    if (!canApplyCloud() || cloudLink.scope !== scope) return;
+    const cache = await taskStorage.loadCloudCache(scope);
+    if (cache?.cacheVersion !== cloudLink.cacheVersion) throw new Error('Der Cloud-Arbeitsstand wurde in einem anderen Fenster geändert. Bitte neu laden.');
+    if (!canApplyCloud() || cloudLink.scope !== scope) return;
     const snapshot = structuredClone(fileDocument);
-    let base = driveLink.base;
+    let base = cloudLink.base;
     if (snapshot.id !== remote.document.id || base.id !== snapshot.id) base = null;
     const plan = trackerMerge.plan(base, snapshot, remote.document);
     let merged;
     try { if (!plan.conflicts.length) merged = trackerMerge.validate(plan.document); } catch { /* Ask for a complete valid version. */ }
     if (!merged) {
-      driveConflict = true; driveMessage = 'Gleichzeitige Änderungen benötigen deine Auswahl. Öffne „Konflikte klären“.';
+      cloudConflict = true; cloudMessage = 'Gleichzeitige Änderungen benötigen deine Auswahl. Öffne „Konflikte klären“.';
       if (!resolveConflicts) return;
       setFileBusy(true);
       try { merged = await choosePiConflicts(base, snapshot, remote.document, !plan.conflicts.length); } finally { setFileBusy(false); }
       if (!merged) return;
     }
     let saved = remote;
-    const uploadLink = driveLink;
+    const uploadLink = cloudLink;
     const uploaded = !trackerMerge.equal(merged, remote.document);
-    if (uploaded) saved = await trackerDrive.put(uploadLink.fileId, merged, remote.etag);
-    if (!canApplyDrive() || driveLink !== uploadLink || !trackerMerge.equal(fileDocument, snapshot)) {
-      if (uploaded) await rememberDriveUpload(uploadLink, snapshot);
+    if (uploaded) saved = await trackerCloud.put(uploadLink.fileId, merged, remote.etag);
+    if (!canApplyCloud() || cloudLink !== uploadLink || !trackerMerge.equal(fileDocument, snapshot)) {
+      if (uploaded) await rememberCloudUpload(uploadLink, snapshot);
       return;
     }
     setFileBusy(true);
-    try { await applyDriveRecord(saved); } finally { setFileBusy(false); }
-    document.querySelector('#drive-error').hidden = true;
+    try { await applyCloudRecord(saved); } finally { setFileBusy(false); }
+    document.querySelector('#cloud-error').hidden = true;
   } catch (error) {
-    if (error.conflict) driveNextSync = Date.now() + 500;
-    else { driveMessage = error.auth ? 'Google-Verbindung bitte erneuern · Änderungen bleiben lokal gesichert.' : 'Abgleich unterbrochen · Arbeitsstand auf diesem Gerät gesichert'; driveError(error); driveNextSync = error.auth ? Infinity : Date.now() + Math.max(10000, (error.retryAfter || 0) * 1000); }
-  } finally { driveSyncBusy = false; updateFileStatus(); }
+    if (error.revoked && cloudLink?.scope === scope) {
+      if (!fileDirty && canApplyCloud()) {
+        setFileBusy(true);
+        try { await showBrowserAfterCloud(); await refreshCloudSpaces(); }
+        finally { setFileBusy(false); }
+      } else {
+        cloudMessage = 'Freigabe entzogen · Änderungen als JSON exportieren';
+        cloudNextSync = Infinity;
+      }
+      cloudError(error);
+    } else if (error.conflict) cloudNextSync = Date.now() + 500;
+    else { cloudMessage = error.auth ? 'Supabase-Anmeldung prüfen · Änderungen bleiben lokal gesichert.' : 'Abgleich unterbrochen · Arbeitsstand auf diesem Gerät gesichert'; cloudError(error); cloudNextSync = error.auth ? Infinity : Date.now() + Math.max(10000, (error.retryAfter || 0) * 1000); }
+  } finally { cloudSyncBusy = false; updateFileStatus(); }
 }
-async function driveAction(action, { allowSync = false } = {}) {
-  if (driveBusy || (driveSyncBusy && !allowSync) || !canChangeFile()) return;
-  driveBusy = true; setFileBusy(true); document.querySelector('#drive-error').hidden = true;
-  try { await action(); } catch (error) { driveError(error); }
-  finally { driveBusy = false; setFileBusy(false); }
-}
-async function refreshDriveFiles() {
-  const files = await trackerDrive.files(), select = document.querySelector('#drive-file-list');
-  const selected = select.value; select.replaceChildren(new Option('Bitte auswählen', ''));
-  for (const file of files) select.append(new Option(file.title, file.id));
-  if (files.some(file => file.id === selected)) select.value = selected;
-}
-async function openDriveFile(fileId) {
-  if (!fileId) throw new Error('Bitte eine Trackerdatei auswählen.');
-  const remote = await trackerDrive.get(fileId);
-  const saved = await taskStorage.loadDriveCache(driveScope(fileId));
-  if (!await confirmDataSwitch()) return;
-  if (driveLink && driveLink.fileId !== fileId) await leaveDriveTracker();
-  if (saved?.working && !trackerMerge.equal(saved.working, saved.base)) {
-    await applyDriveRecord({ id: saved.fileId, title: saved.title, etag: saved.etag, document: saved.base }, saved.working, saved.cacheVersion);
-  } else await applyDriveRecord(remote, remote.document, saved?.cacheVersion || null);
-  driveNextSync = 0;
-}
-document.querySelector('#drive-config-form').addEventListener('submit', event => {
-  event.preventDefault(); driveAction(async () => {
-    if (driveLink) throw new Error('Bitte zuerst zu Browseraufgaben oder einer lokalen Datei wechseln, bevor du die Google-Projektangaben änderst.');
-    await trackerDrive.configure({ clientId: document.querySelector('#drive-client-id').value, apiKey: document.querySelector('#drive-api-key').value });
-    await trackerDrive.prepare(); driveMessage = 'Anmeldung vorbereitet. Jetzt „Mit Google verbinden“ wählen.';
-    document.querySelector('#drive-setup').open = false;
-  });
-});
-async function renewDriveLogin() {
-  try { await trackerDrive.authorize(); }
-  finally {
-    if (driveLink && trackerDrive.session && driveLink.accountId !== trackerDrive.session.accountId) await showBrowserAfterDrive();
-  }
-  driveMessage = ''; driveNextSync = 0; await refreshDriveFiles();
-}
-document.querySelector('#drive-login').addEventListener('click', () => driveAction(async () => {
-  if (!trackerDrive.ready) { await trackerDrive.prepare(); driveMessage = 'Google-Anmeldung geladen. Jetzt „Mit Google verbinden“ wählen.'; return; }
-  await renewDriveLogin();
-}));
-
-function prepareRememberedDriveLogin() {
-  // A previously chosen Drive tracker may load the SDK, but never open sign-in
-  // without a click. Prepare early so the brand click retains its popup gesture.
-  if (driveLink && navigator.onLine && location.protocol === 'https:') trackerDrive.prepare().catch(() => {});
-}
-let logoRefreshPending = false;
-document.querySelector('.brand').addEventListener('click', event => {
-  // Modified clicks retain normal link/new-tab behavior.
-  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  if (logoRefreshPending || driveBusy || !tasksLoaded || fileBusy || savingTask) return;
-  if (!views.editor.persistDrafts()) {
-    showFileError(new Error("Die Formulareingaben konnten nicht gesichert werden. Bitte zuerst speichern oder verwerfen."));
+async function cloudAction(action) {
+  if (cloudBusy || cloudSyncBusy || !canChangeFile()) {
+    cloudError(Error('Abgleich läuft. Bitte gleich erneut versuchen.'));
     return;
   }
-  const target = new URL(event.currentTarget.href);
-  target.searchParams.delete("v");
-  target.searchParams.set("_refresh", String(Date.now()));
-  const destination = target.href;
-  if (location.protocol !== 'https:' || !trackerDrive.config || (!driveLink && !trackerDrive.session)) {
-    location.assign(destination); return;
-  }
-  logoRefreshPending = true;
-  const logo = event.currentTarget;
-  logo.setAttribute("aria-busy", "true");
-  driveAction(async () => {
-    if (!trackerDrive.ready) await trackerDrive.prepare();
-    await renewDriveLogin();
-  }, { allowSync: true }).then(() => syncDriveTracker()).finally(() => {
-    // Retain the full home navigation/reload, including native beforeunload
-    // protection, even if Google is cancelled or unavailable. Working data is cached.
-    logoRefreshPending = false; logo.removeAttribute("aria-busy"); location.assign(destination);
-  });
-});
-document.querySelector('#drive-refresh').addEventListener('click', () => driveAction(refreshDriveFiles));
-document.querySelector('#drive-open').addEventListener('click', () => driveAction(() => openDriveFile(document.querySelector('#drive-file-list').value)));
-document.querySelector('#drive-pick').addEventListener('click', () => driveAction(async () => {
-  if (!trackerDrive.ready) { await trackerDrive.prepare(); driveMessage = 'Dateiauswahl geladen. Bitte „Andere Drive-Datei auswählen“ erneut wählen.'; return; }
-  const fileId = await trackerDrive.pick(); if (fileId) { await openDriveFile(fileId); await refreshDriveFiles(); }
-}));
-document.querySelector('#drive-create').addEventListener('click', () => driveAction(async () => {
-  if (!tasksLoaded || pendingFileDraft || driveLink) throw new Error('Bitte zuerst die gewünschte lokale Trackerdatei oder die Browseraufgaben öffnen.');
-  const source = currentTrackerDocument();
-  let record = await trackerDrive.create(document.querySelector('#drive-new-name').value.trim(), source);
-  if (!trackerMerge.equal(source, record.document)) {
-    const chosen = await choosePiConflicts(null, source, record.document, true);
-    if (!chosen) return;
-    if (!trackerMerge.equal(chosen, record.document)) record = await trackerDrive.put(record.id, chosen, record.etag);
-  }
-  await applyDriveRecord(record); await refreshDriveFiles();
-}));
-document.querySelector('#drive-sync').addEventListener('click', () => { driveNextSync = 0; syncDriveTracker(true); });
-async function showBrowserAfterDrive() {
-  await leaveDriveTracker();
+  cloudBusy = true; setFileBusy(true); document.querySelector('#cloud-error').hidden = true;
+  try { await action(); } catch (error) { cloudError(error); }
+  finally { cloudBusy = false; setFileBusy(false); }
+}
+async function showBrowserAfterCloud() {
+  await leaveCloudTracker();
   const [localTasks, freeTime, order, styles] = await Promise.all([taskStorage.load(), taskStorage.loadFreeTime(), taskStorage.loadProjectOrder(), taskStorage.loadProjectStyles()]);
   fileDocument = null; fileHandle = null; fileBaseline = null; fileName = ''; fileDirty = false;
   tasks = localTasks; browserFreeTime = freeTime; browserProjectOrder = order; browserProjectStyles = styles;
   views.home.clearProjectFilter(); updateProjectOptions(); refreshHomeTasks();
 }
-document.querySelector('#drive-disconnect').addEventListener('click', () => driveAction(async () => {
-  if (driveLink) await showBrowserAfterDrive();
-  trackerDrive.disconnect(); driveMessage = 'Auf diesem Gerät getrennt. Deine Datei bleibt in Google Drive erhalten.';
+function updateCloudUI() {
+  const account = trackerCloud.session;
+  const busy = cloudBusy || cloudSyncBusy || fileBusy || savingTask;
+  const hasPrivate = cloudSpaces?.some(space => space.personal);
+  cloudElement('setup').hidden = trackerCloud.hosted || !!account;
+  cloudElement('login-form').hidden = !cloudReady || !trackerCloud.config || !!account;
+  cloudElement('setup').querySelector('summary').textContent = trackerCloud.config ? 'Verbindung ändern' : 'Projekt verbinden';
+  cloudElement('disconnect').hidden = !account;
+  const spaces = cloudElement('spaces');
+  if (spaces.hidden === !!account) spaces.hidden = !account;
+  cloudElement('sync').hidden = !cloudLink;
+  cloudElement('sync').textContent = cloudConflict ? 'Konflikte klären' : 'Jetzt synchronisieren';
+  cloudElement('first').hidden = !cloudSpaces || hasPrivate || !!cloudLink;
+  cloudElement('self').value = account?.accountId || '';
+  showProjectControls();
+  if (!account && cloudElement('inbox').dataset.account) {
+    ++inboxVersion;
+    delete cloudElement('inbox').dataset.account;
+    cloudElement('inbox').open = cloudElement('id-info').open = false;
+    cloudElement('handle').value = '';
+    delete cloudElement('handle').dataset.edited;
+    cloudElement('requests').replaceChildren();
+    for (const id of ['badge', 'profile-status', 'people-note']) cloudElement(id).textContent = '';
+  }
+  // Periodic sync must not blur text fields or dismiss the mobile keyboard.
+  for (const control of document.querySelectorAll('[aria-labelledby="cloud-title"] button')) control.disabled = busy;
+  for (const id of ['list','target']) cloudElement(id).disabled = cloudBusy || fileBusy || savingTask;
+  for (const input of document.querySelectorAll('.cloud-form input')) input.disabled = cloudBusy;
+  cloudElement('open').disabled = busy || !cloudElement('list').value;
+  cloudElement('status').textContent = !cloudReady ? 'Verbindung wird geprüft …' :
+    !trackerCloud.config ? 'Optional mit Supabase synchronisieren. Bis zur Anmeldung bleiben deine Aufgaben lokal.' :
+    !account ? 'Melde dich an oder erstelle mit E-Mail-Adresse und Passwort ein Konto.' :
+    account.displayName + ' · ' + (cloudMessage || (cloudLink ? (cloudLink.personal ? 'Privat' : 'Gemeinsames Projekt') +
+      ' · ' + cloudLink.title + (fileDirty ? ' · Übertragung ausstehend' : ' · synchronisiert') : 'Bitte einen Tracker auswählen.'));
+}
+async function refreshCloudSpaces() {
+  const actor = trackerCloud.session;
+  const spaces = await trackerCloud.spaces();
+  if (actor !== trackerCloud.session) return;
+  installCloudSpaces(spaces);
+}
+function installCloudSpaces(spaces) {
+  cloudSpaces = spaces;
+  taskScope.controls();
+  views.home.renderProjectMenu();
+  const select = cloudElement('list');
+  const current = select.value || cloudLink?.fileId;
+  select.replaceChildren(...cloudSpaces.map(space => new Option(
+    (space.personal ? 'Privat' : space.owner_id === trackerCloud.session.accountId ? 'Eigenes Projekt' : 'Freigegeben') + ' · ' + space.title, space.id)));
+  const preferred = cloudSpaces.find(space => space.id === current) || cloudSpaces.find(space => space.personal);
+  if (preferred) select.value = preferred.id;
+  if (!cloudSpaces.length) select.replaceChildren(new Option('Noch kein Tracker vorhanden', ''));
+  showProjectControls();
+  if (activeView === 'settings' || activeView === 'users' || !cloudElement('inbox').dataset.account) refreshInbox();
+}
+async function openCloudSpace(fileId) {
+  const remote = await trackerCloud.get(fileId);
+  const saved = await taskStorage.loadCloudCache(cloudScope(fileId));
+  if (!await confirmDataSwitch()) return;
+  if (cloudLink && cloudLink.fileId !== fileId) await leaveCloudTracker();
+  if (saved?.working && !trackerMerge.equal(saved.working, saved.base)) {
+    await applyCloudRecord({ ...remote, etag: saved.etag, document: saved.base }, saved.working, saved.cacheVersion);
+  } else await applyCloudRecord(remote, remote.document, saved?.cacheVersion || null);
+  cloudNextSync = 0;
+}
+async function restoreCloudTracker() {
+  try {
+    await trackerCloud.init();
+    cloudReady = true;
+    if (trackerCloud.config) {
+      cloudElement('url').value = trackerCloud.config.clientId;
+      cloudElement('api-key').value = trackerCloud.config.apiKey;
+    }
+    if (!trackerCloud.session) return false;
+    const key = 'active:' + trackerCloud.config.clientId + '|' + trackerCloud.session.accountId;
+    const active = await taskStorage.cloudLoad(key) ?? await taskStorage.cloudLoad('active');
+    const scoped = active?.enabled && active.clientId === trackerCloud.config.clientId && active.accountId === trackerCloud.session.accountId;
+    try {
+      if (!navigator.onLine) throw Object.assign(Error('Offline · Arbeitsstand auf diesem Gerät'), { offline: true });
+      await refreshCloudSpaces();
+      if (!scoped) {
+        // An intentional switch to browser, file or Pi data takes priority.
+        if (active?.enabled === false || localStorage.getItem('tasktracker-sb-v1-sync-provider') === 'pi' ||
+            await taskStorage.loadDraft() || await taskStorage.loadRecentTracker()) return false;
+        const own = cloudSpaces.find(space => space.personal);
+        if (!own) return false;
+        await openCloudSpace(own.id);
+        return !!cloudLink;
+      }
+      if (!cloudSpaces.some(s => s.id === active.fileId)) throw Object.assign(Error('Keine Freigabe mehr für dieses Projekt.'), { revoked: true });
+      await openCloudSpace(active.fileId);
+      return true;
+    } catch (error) {
+      // Recover only this account's existing local copy; a revoked clean copy is never opened.
+      if ((!error.offline && !error.revoked) || !scoped || active.scope !== cloudScope(active.fileId)) throw error;
+      const saved = await taskStorage.loadCloudCache(active.scope);
+      if (!saved?.enabled || saved.scope !== active.scope || saved.clientId !== active.clientId ||
+          saved.accountId !== active.accountId || saved.fileId !== active.fileId || !saved.cacheVersion) throw error;
+      if (error.revoked && trackerMerge.equal(saved.working, saved.base)) return false;
+      await applyCloudRecord({ id: saved.fileId, title: saved.title, personal: saved.personal,
+        owner: saved.owner, etag: saved.etag, document: saved.base }, saved.working, saved.cacheVersion);
+      cloudMessage = error.revoked ? 'Freigabe entzogen · Änderungen als JSON exportieren' : 'Offline · Arbeitsstand auf diesem Gerät';
+      cloudError(error);
+      return true;
+    }
+  } catch (error) { cloudError(error); return false; }
+  finally { cloudReady = true; updateCloudUI(); }
+}
+async function createCloudSpace(personal, copy) {
+  if (!tasksLoaded || pendingFileDraft || fileDirty || (personal && cloudLink)) throw Error('Bitte zuerst die aktuellen Änderungen sichern und ausstehende Konflikte klären.');
+  const title = personal ? 'Mein Tracker' : cloudElement('name').value.trim();
+  if (!title) throw Error('Bitte einen Projektnamen eingeben.');
+  const doc = copy ? currentTrackerDocument() : trackerFiles.fromTasks([]);
+  if (copy && !window.confirm('Aktuellen Stand mit ' + doc.tasks.length + ' Aufgaben und ' + doc.projects.length + ' Projekten als privaten Tracker in Supabase speichern?')) return;
+  if (!personal) {
+    doc.name = title;
+    doc.projects.push({ id: crypto.randomUUID(), name: title, parentId: '' });
+  }
+  const created = await trackerCloud.create(doc, title, personal);
+  if (cloudLink) await leaveCloudTracker();
+  await applyCloudRecord(created, created.document, null);
+  cloudElement('new-project').reset();
+  cloudElement('create-details').open = false;
+  await refreshCloudSpaces();
+}
+// The recipient list is scoped to the explicit selection, never an implicit whole
+// private tracker. Keep the same object while a matching request is in flight.
+function projectRequest(project, operation, person = null, term = '') {
+  if (project.key && cloudLink?.fileId === project.id && (fileDirty || pendingFileDraft || cloudConflict)) {
+    throw Error('Bitte zuerst die Änderungen am Tracker synchronisieren.');
+  }
+  return trackerCloud.people(operation, project.id, person, term, project.key ? project : null);
+}
+
+function projectChoices(source) {
+  const choices = [];
+  const current = source.id === cloudLink?.fileId;
+  const shared = current ? fileDocument?.sharedProjectId : source.shared_key;
+  const revision = current ? Number(JSON.parse(cloudLink.etag)) : source.revision;
+  if (!shared) {
+    const labels = current ? trackerFiles.projectLabels(fileDocument) : null;
+    for (const project of spaceProjects(source)) {
+      const name = labels?.get(project.id) || project.name;
+      choices.push({ id: source.id, title: name, key: project.id, revision });
+    }
+  }
+  if (!source.personal) choices.push({ id: source.id, title: source.title });
+  return choices;
+}
+
+function showProjectControls() {
+  const account = trackerCloud.session?.accountId;
+  const direct = activeView === 'users';
+  const spaceId = cloudElement('list').value;
+  const owned = (cloudSpaces || []).filter(space => account && space.owner_id === account && (direct || space.id === spaceId));
+  const target = cloudElement('target');
+  const sharing = cloudElement('sharing');
+  const choices = [];
+  for (const source of owned) {
+    for (const item of projectChoices(source)) {
+      const title = item.key ? item.title : (source.shared_key ? 'Geteiltes Projekt · ' : 'Gesamter Tracker · ') + item.title;
+      const caption = direct && owned.length > 1 && item.key ? source.title + ' · ' + title : title;
+      const key = item.key ? 'id:' + item.key : 'all';
+      choices.push({ ...item, caption, value: direct ? JSON.stringify([item.id, key]) : key });
+    }
+  }
+  const oldKey = target.value;
+  const menuKey = JSON.stringify([account, direct, direct ? null : spaceId, choices.map(item => [item.value, item.caption])]);
+  if (target.dataset.options !== menuKey) {
+    const sameSpace = target.dataset.space === (direct ? 'users' : spaceId);
+    target.dataset.options = menuKey;
+    target.dataset.space = direct ? 'users' : spaceId;
+    target.replaceChildren(...choices.map(item => new Option(item.caption, item.value)));
+    if (sameSpace && choices.some(item => item.value === oldKey)) target.value = oldKey;
+    else if (direct) {
+      const preferred = choices.find(item => item.id === cloudLink?.fileId &&
+        (item.key ? 'id:' + item.key === selectedShareProject : !cloudLink.personal)) ||
+        choices.find(item => item.id === cloudLink?.fileId);
+      if (preferred) target.value = preferred.value;
+    }
+  }
+  const next = choices[target.selectedIndex];
+  const changed = invitationTarget?.id !== next?.id || invitationTarget?.key !== next?.key ||
+    invitationTarget?.title !== next?.title;
+  if (changed) {
+    invitationTarget = next;
+    sharing.open = false;
+    cloudElement('person').value = '';
+    for (const id of ['results', 'found', 'members', 'sent']) cloudElement(id).replaceChildren();
+  } else if (next) invitationTarget.revision = next.revision;
+  if (sharing.hidden !== !next) sharing.hidden = !next;
+  cloudElement('no-projects').hidden = !direct || !cloudSpaces || !!next;
+  if (direct && next && !sharing.open) {
+    sharing.open = true;
+    cloudElement('members').replaceChildren(peopleRow('Mitglieder werden geladen …'));
+    // Reading the list must not block editing or invite someone on its own.
+    searchPeople();
+    projectPeople('list').catch(error => {
+      if (invitationTarget === next) cloudElement('members').replaceChildren(peopleRow(error.message));
+    });
+  }
+  const hint = !next ? '' : next.key
+    ? 'Nach der Annahme können Mitglieder die Aufgaben von „' + next.title + '“ samt Notizen und Zeiten bearbeiten. Unterprojekte und andere Projekte bleiben getrennt.'
+    : 'Du gibst alle Inhalte von „' + next.title + '“ zur Bearbeitung frei.';
+  if (cloudElement('share-hint').textContent !== hint) cloudElement('share-hint').textContent = hint;
+}
+
+function peopleButton(label, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button';
+  button.textContent = label;
+  button.addEventListener('click', () => cloudAction(action));
+  return button;
+}
+
+function peopleRow(title, note, ...buttons) {
+  const row = document.createElement('li');
+  const label = document.createElement('span');
+  label.textContent = title;
+  if (note) {
+    const detail = document.createElement('small');
+    detail.textContent = note;
+    label.append(detail);
+  }
+  row.append(label, ...buttons);
+  return row;
+}
+
+// Keep the existing rows (including focus and scroll anchors) across background
+// refreshes. Never reuse actions from another account or sharing target.
+const peopleLists = new WeakMap();
+function renderPeopleList(list, scope, entries, makeRow, emptyText) {
+  const snapshot = JSON.stringify(entries);
+  const old = peopleLists.get(list.firstChild);
+  if (old?.scope === scope && old.snapshot === snapshot) return;
+  const rows = entries.map(makeRow);
+  if (!rows.length && emptyText) rows.push(peopleRow(emptyText));
+  list.replaceChildren(...rows);
+  if (list.firstChild) peopleLists.set(list.firstChild, { scope, snapshot });
+}
+
+let inboxVersion = 0;
+async function loadInbox(operation = 'inbox', term = '') {
+  const account = trackerCloud.session;
+  if (!account) return;
+  cloudElement('inbox').dataset.account = account.accountId;
+  const version = ++inboxVersion;
+  const result = await trackerCloud.people(operation, null, null, term);
+  if (account !== trackerCloud.session || version !== inboxVersion) return;
+  cloudElement('people-note').textContent = '';
+  const input = cloudElement('handle');
+  if (operation === 'profile' || (!input.dataset.edited && input !== document.activeElement)) {
+    if (input.value !== (result.handle || '')) input.value = result.handle || '';
+    delete input.dataset.edited;
+  }
+  if (operation === 'profile') cloudElement('profile-status').textContent = result.handle
+    ? 'Du bist als ' + result.handle + ' sichtbar.' : 'Du bist aus der Suche ausgeblendet.';
+  const requests = cloudElement('requests');
+  const badge = result.requests.length ? '(' + result.requests.length + ')' : '';
+  if (cloudElement('badge').textContent !== badge) cloudElement('badge').textContent = badge;
+  renderPeopleList(requests, account, result.requests, request => {
+    async function respond(choice) {
+      if (account !== trackerCloud.session) return;
+      await trackerCloud.people(choice, request.id, request.sender);
+      if (account !== trackerCloud.session) return;
+      await loadInbox();
+      if (choice === 'accept') {
+        await refreshCloudSpaces();
+        if (account !== trackerCloud.session) return;
+        cloudElement('list').value = request.id;
+        if (activeView === 'users') location.hash = 'einstellungen';
+        updateCloudUI();
+        cloudElement('people-note').textContent = '„' + request.title + '“ ist ausgewählt. Wähle „Öffnen“, um zum Projekt zu wechseln.';
+      } else cloudElement('people-note').textContent = 'Einladung abgelehnt.';
+    }
+    return peopleRow(request.title, 'Von ' + (request.name || request.sender),
+      peopleButton('Annehmen', () => respond('accept')), peopleButton('Ablehnen', () => respond('decline')));
+  }, 'Keine offenen Einladungen.');
+}
+
+function refreshInbox() {
+  if (!trackerCloud.session) return;
+  const account = trackerCloud.session;
+  loadInbox().catch(error => {
+    if (account === trackerCloud.session && (activeView === 'settings' || activeView === 'users')) cloudElement('people-note').textContent = error.message;
+  });
+}
+
+async function projectPeople(operation, person = null, handle = '') {
+  const project = invitationTarget;
+  if (!project || !cloudElement('sharing').open) return;
+  const version = ++membershipVersion;
+  const members = await projectRequest(project, operation, person, handle);
+  if (invitationTarget !== project || version !== membershipVersion) return;
+  const list = cloudElement('members');
+  renderPeopleList(list, project, members, member => {
+    const label = member.pending ? 'Einladung zurückziehen' : 'Zugriff entziehen';
+    const name = member.name || member.id;
+    return peopleRow(name, member.pending ? 'Eingeladen' : 'Mitglied', peopleButton(label, async () => {
+      if (invitationTarget === project && window.confirm(label + ' für ' + name + ' in „' + project.title + '“?')) {
+        await projectPeople(member.pending ? 'cancel' : 'remove', member.id);
+      }
+    }));
+  }, 'Noch keine weiteren Mitglieder.');
+  if (operation !== 'list' || activeView !== 'users') await searchPeople();
+  if (operation === 'invite' && invitationTarget === project) {
+    cloudElement('sent').textContent = 'Einladung gesendet. Du siehst sie unter „Mitglieder und offene Einladungen“.';
+  }
+}
+
+async function searchPeople() {
+  const project = invitationTarget;
+  if (!project) return;
+  const version = ++peopleSearchVersion;
+  const term = cloudElement('person').value.trim();
+  const results = cloudElement('results');
+  const status = cloudElement('found');
+  // Clearing a long list before the response clamps the page scroll position to zero.
+  if (!results.childElementCount) status.textContent = 'Nutzer werden gesucht …';
+  const byId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(term);
+  let matches;
+  try {
+    matches = byId ? [{ id: term.toLowerCase(), name: '' }] : await projectRequest(project, 'search', null, term);
+  } catch (error) {
+    if (invitationTarget === project && version === peopleSearchVersion) {
+      status.textContent = error.message;
+      results.replaceChildren();
+    }
+    return;
+  }
+  if (invitationTarget !== project || version !== peopleSearchVersion) return;
+  const message = matches.length > 40 ? 'Die ersten 40 Treffer. Grenze die Suche weiter ein.' :
+    matches.length ? 'Einladbare Nutzer' : 'Keine Treffer. Nur sichtbare Nutzernamen werden gelistet. Du kannst auch eine genaue Konto-ID eingeben.';
+  if (status.textContent !== message) status.textContent = message;
+  renderPeopleList(results, project, matches.slice(0, 40), match => {
+    const name = match.name || match.id;
+    return peopleRow(name, '', peopleButton('Einladen', async () => {
+      if (invitationTarget !== project) return;
+      if (!window.confirm(name + ' zur Bearbeitung von „' + project.caption + '“ einladen?')) return;
+      cloudElement('person').value = '';
+      await projectPeople('invite', match.id, match.name);
+    }));
+  });
+}
+
+cloudElement('list').addEventListener('change', showProjectControls);
+cloudElement('target').addEventListener('change', showProjectControls);
+cloudElement('sharing').addEventListener('toggle', () => {
+  if (activeView !== 'users' && cloudElement('sharing').open) cloudAction(() => projectPeople('list'));
+});
+cloudElement('grant').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(searchPeople);
+});
+cloudElement('profile').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(() => loadInbox('profile', cloudElement('handle').value.trim()));
+});
+cloudElement('handle').addEventListener('input', event => {
+  event.target.dataset.edited = 'true';
+  cloudElement('profile-status').textContent = '';
+});
+cloudElement('reload').addEventListener('click', () => cloudAction(() => loadInbox()));
+cloudElement('inbox').addEventListener('toggle', () => {
+  if (cloudElement('inbox').open) refreshInbox();
+});
+cloudElement('config-form').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(async () => {
+    trackerCloud.configure(cloudElement('url').value, cloudElement('api-key').value);
+    registrationMode(false);
+    cloudElement('login-form').reset();
+    cloudElement('setup').open = false;
+  });
+});
+let registering = false;
+function registrationMode(enabled) {
+  registering = enabled;
+  cloudElement('password').value = '';
+  cloudElement('password').autocomplete = enabled ? 'new-password' : 'current-password';
+  cloudElement('password').minLength = enabled ? 8 : 1;
+  cloudElement('login').textContent = enabled ? 'Konto erstellen' : 'Anmelden';
+  cloudElement('mode').textContent = enabled ? 'Zurück zur Anmeldung' : 'Konto erstellen';
+  cloudElement('error').hidden = true;
+}
+cloudElement('mode').addEventListener('click', () => registrationMode(!registering));
+cloudElement('login-form').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(async () => {
+    if (fileDirty || pendingFileDraft || !views.editor.persistDrafts()) throw Error('Vor der Anmeldung bitte offene Änderungen sichern.');
+    const email = cloudElement('email').value.trim();
+    const password = cloudElement('password').value;
+    if (registering) {
+      const signedIn = await trackerCloud.signup(email, password);
+      registrationMode(false);
+      if (!signedIn) {
+        cloudElement('error').textContent = 'Prüfe dein Postfach und bestätige gegebenenfalls deine E-Mail-Adresse. Wenn du bereits ein Konto hast, melde dich direkt an.';
+        cloudElement('error').hidden = false;
+        cloudElement('login').textContent = 'Jetzt anmelden';
+        return;
+      }
+    } else {
+      cloudElement('password').value = '';
+      await trackerCloud.login(email, password);
+    }
+    cloudElement('login-form').reset();
+    await refreshCloudSpaces();
+    const own = cloudSpaces.find(space => space.personal);
+    if (own && !fileDirty && !pendingFileDraft) {
+      await openCloudSpace(own.id);
+      if (cloudLink && activeView === 'settings') {
+        history.replaceState(null, '', '#heute');
+        updateView();
+      }
+    }
+  });
+});
+cloudElement('open').addEventListener('click', () => cloudAction(async () => {
+  const fileId = cloudElement('list').value;
+  await openCloudSpace(fileId);
+  if (cloudLink?.fileId === fileId) taskScope.chooseOne(true);
 }));
-setInterval(() => { if (driveLink && !document.hidden && Date.now() >= driveNextSync) syncDriveTracker(); }, 500);
-window.addEventListener('online', () => { prepareRememberedDriveLogin(); driveNextSync = 0; syncDriveTracker(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { driveNextSync = 0; syncDriveTracker(); } });
+cloudElement('refresh').addEventListener('click', () => cloudAction(refreshCloudSpaces));
+cloudElement('empty').addEventListener('click', () => cloudAction(() => createCloudSpace(true, false)));
+cloudElement('import').addEventListener('click', () => cloudAction(() => createCloudSpace(true, true)));
+cloudElement('new-project').addEventListener('submit', event => {
+  event.preventDefault();
+  cloudAction(() => createCloudSpace(false, false));
+});
+cloudElement('sync').addEventListener('click', () => syncCloudTracker(true));
+cloudElement('disconnect').addEventListener('click', () => cloudAction(async () => {
+  if (cloudLink && fileDirty && !window.confirm('Noch nicht übertragene Änderungen bleiben auf diesem Gerät. Trotzdem abmelden?')) return;
+  if (cloudLink) await showBrowserAfterCloud();
+  await trackerCloud.logout();
+  cloudElement('login-form').reset();
+  cloudSpaces = null;
+  views.home.renderProjectMenu();
+  cloudElement('list').replaceChildren();
+  cloudElement('members').replaceChildren();
+  cloudElement('person').value = '';
+  cloudElement('sharing').open = false;
+  cloudMessage = '';
+}));
+setInterval(() => { if (cloudLink && !document.hidden && Date.now() >= cloudNextSync) syncCloudTracker(); }, 500);
+window.addEventListener('online', () => { cloudNextSync = 0; syncCloudTracker(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { cloudNextSync = 0; syncCloudTracker(); } });
 
 views.editor.init();
 loadTasks();

@@ -234,6 +234,8 @@ const taskRepeat = {
       ...taskEstimate(task), project: task.project || "", projectId: task.projectId || "", plannedDate: shift(planned), dueDate: shift(due),
       description: task.description || "", checklist: (task.checklist || []).map(item => {
         const copy = structuredClone(item);
+        delete copy.subtaskTimeMs;
+        delete copy.subtaskThroughMs;
         delete copy.subtaskDoneOn;
         return { ...copy, done: false };
       }),
@@ -271,7 +273,8 @@ const taskDetails = {
     return (t.taskType === undefined || ["task", "lecture", "tutorial"].includes(t.taskType)) && taskRepeat.valid(t.repeatRule) &&
       taskProgress.valid(t) && (t.description === undefined || (typeof t.description === "string" && t.description.length <= 100000)) &&
       (t.checklist === undefined || (Array.isArray(t.checklist) && t.checklist.length <= 1000 &&
-        t.checklist.every(c => c && typeof c.id === "string" && !!c.id && typeof c.text === "string" && c.text.length <= 2000 && typeof c.done === "boolean") &&
+        t.checklist.every(c => c && typeof c.id === "string" && !!c.id && typeof c.text === "string" && c.text.length <= 2000 && typeof c.done === "boolean" &&
+          [c.subtaskTimeMs, c.subtaskThroughMs].every(ms => ms === undefined || (Number.isFinite(ms) && ms >= 0))) &&
         new Set(t.checklist.map(c => c.id)).size === t.checklist.length));
   },
   same(a, b) { return (b.completed === undefined || taskCompletion.isDone(a) === b.completed) && JSON.stringify(this.values(a)) === JSON.stringify(this.values(b)); }
@@ -304,7 +307,7 @@ const taskStorage = (() => {
   function open() {
     if (!connection) {
       connection = new Promise((resolve, reject) => {
-        const request = indexedDB.open("tasktracker-v2", 2);
+        const request = indexedDB.open("tasktracker-sb-v1", 2);
         let blocked = false;
         request.onupgradeneeded = () => {
           if (!request.result.objectStoreNames.contains("tasks")) request.result.createObjectStore("tasks", { keyPath: "id" });
@@ -384,23 +387,44 @@ const taskStorage = (() => {
     });
   }
 
-  async function updateTime(id, expected, next) {
-    if (!taskTime.valid(next)) throw new Error("Ungültige Zeiterfassung.");
+  // A timer handoff must either save both clocks or leave both untouched.
+  async function updateTimes(changes) {
+    if (changes.some(change => !taskTime.valid(change.next))) throw new Error("Ungültige Zeiterfassung.");
     const db = await open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction("tasks", "readwrite"), store = tx.objectStore("tasks"), request = store.get(id);
-      let saved, failure;
-      request.onsuccess = () => {
-        const task = request.result;
-        if (!validTask(task) || task.deletedAt || JSON.stringify(task.timeTracking) !== JSON.stringify(expected)) {
-          failure = new Error("Die Zeiterfassung wurde in einem anderen Fenster geändert. Bitte die Seite neu laden.");
-          tx.abort(); return;
-        }
-        saved = { ...task, timeTracking: structuredClone(next) }; store.put(saved);
-      };
+      const stores = changes.some(change => change.id === "") ? ["tasks", "recovery"] : ["tasks"];
+      const tx = db.transaction(stores, "readwrite");
+      const saved = new Map();
+      let failure;
+      for (const { id, expected, next } of changes) {
+        const free = id === "";
+        const store = tx.objectStore(free ? "recovery" : "tasks");
+        const request = store.get(free ? "free-time" : id);
+        request.onsuccess = () => {
+          const value = request.result;
+          if ((!free && (!validTask(value) || value.deletedAt)) ||
+              JSON.stringify(free ? value : value.timeTracking) !== JSON.stringify(expected)) {
+            failure = new Error("Die Zeiterfassung wurde in einem anderen Fenster geändert. Bitte die Seite neu laden.");
+            tx.abort();
+            return;
+          }
+          if (free) {
+            store.put(structuredClone(next), "free-time");
+          } else {
+            const task = { ...value, timeTracking: structuredClone(next) };
+            store.put(task);
+            saved.set(id, task);
+          }
+        };
+      }
       tx.oncomplete = () => resolve(saved);
       tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error("Zeit konnte nicht gespeichert werden."));
     });
+  }
+
+  async function updateTime(id, expected, next) {
+    const saved = await updateTimes([{ id, expected, next }]);
+    return saved.get(id);
   }
 
   async function updateDetails(id, expected, details, semester) {
@@ -483,21 +507,8 @@ const taskStorage = (() => {
     return state;
   }
   async function updateFreeTime(expected, next) {
-    if (!taskTime.valid(next)) throw new Error("Ungültige Zeiterfassung.");
-    const db = await open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction("recovery", "readwrite"), store = tx.objectStore("recovery"), request = store.get("free-time");
-      let failure;
-      request.onsuccess = () => {
-        if (JSON.stringify(request.result) !== JSON.stringify(expected)) {
-          failure = new Error("Die freie Zeiterfassung wurde in einem anderen Fenster geändert. Bitte die Seite neu laden.");
-          tx.abort(); return;
-        }
-        store.put(structuredClone(next), "free-time");
-      };
-      tx.oncomplete = () => resolve(next);
-      tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error("Zeit konnte nicht gespeichert werden."));
-    });
+    await updateTimes([{ id: "", expected, next }]);
+    return next;
   }
 
   async function draftOperation(action, value, key = "file") {
@@ -528,24 +539,29 @@ const taskStorage = (() => {
     });
   }
 
-  async function saveDriveCache(value, expectedVersion) {
-    const db = await open(), key = 'drive-cache:' + value.scope;
+  async function saveCloudCache(value, expectedVersion, rememberSelection = false) {
+    const db = await open(), key = 'cloud-cache:' + value.scope;
     const next = { ...structuredClone(value), cacheVersion: crypto.randomUUID() };
     return new Promise((resolve, reject) => {
       const tx = db.transaction('recovery', 'readwrite'), store = tx.objectStore('recovery'), request = store.get(key);
       let failure;
       request.onsuccess = () => {
         if (expectedVersion !== undefined && (request.result?.cacheVersion || null) !== expectedVersion) {
-          failure = new Error('Dieser Drive-Arbeitsstand wurde in einem anderen Fenster geändert. Bitte neu laden; die andere Fassung bleibt gesichert.'); tx.abort(); return;
+          failure = new Error('Dieser Cloud-Arbeitsstand wurde in einem anderen Fenster geändert. Bitte neu laden; die andere Fassung bleibt gesichert.'); tx.abort(); return;
         }
         store.put(next, key);
+        if (rememberSelection) {
+          // A restart must never see a selection without its matching working copy.
+          const { scope, clientId, accountId, fileId, enabled } = next;
+          store.put({ scope, clientId, accountId, fileId, enabled }, 'cloud-active:' + clientId + '|' + accountId);
+        }
       };
       tx.oncomplete = () => resolve(next);
-      tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error('Der Drive-Arbeitsstand konnte nicht gesichert werden.'));
+      tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error('Der Cloud-Arbeitsstand konnte nicht gesichert werden.'));
     });
   }
 
-  return { load, add, setCompleted, updateTime, updateDetails, updatePlannedDate, deleteTask, loadFreeTime, updateFreeTime,
+  return { load, add, setCompleted, updateTime, updateTimes, updateDetails, updatePlannedDate, deleteTask, loadFreeTime, updateFreeTime,
     loadProjectOrder: async () => (await draftOperation("get", undefined, "project-order")) || [], saveProjectOrder,
     loadProjectStyles: async () => (await draftOperation("get", undefined, "project-styles")) || [],
     loadDraft: () => draftOperation("get"),
@@ -554,9 +570,8 @@ const taskStorage = (() => {
     saveTrackerFolder: handle => draftOperation("put", handle, "tracker-folder"),
     loadRecentTracker: () => draftOperation("get", undefined, "recent-tracker"),
     saveRecentTracker: record => draftOperation("put", record, "recent-tracker"),
-    driveLoad: key => draftOperation('get', undefined, 'drive-' + key),
-    driveSave: (key, value) => draftOperation('put', value, 'drive-' + key),
-    loadDriveCache: scope => draftOperation('get', undefined, 'drive-cache:' + scope), saveDriveCache };
+    cloudLoad: key => draftOperation('get', undefined, 'cloud-' + key),
+    loadCloudCache: scope => draftOperation('get', undefined, 'cloud-cache:' + scope), saveCloudCache };
 })();
 
 // Compatibility adapter: keep the original document; never rebuild it from its view.
@@ -670,7 +685,7 @@ const trackerFiles = (() => {
       ...(task.completedAt === undefined ? {} : { completedAt: task.completedAt }),
       urgency: task.urgency ?? 2, planned: task.plannedDate || "", due: task.dueDate || "",
       tags: structuredClone(task.tags ?? []), checklist: structuredClone(task.checklist ?? []), attachments: structuredClone(task.attachments ?? []), estimate: task.estimate ?? 0, timeEntries: structuredClone(task.timeEntries ?? []), recurrence: structuredClone(task.recurrence ?? null),
-      timerStarted: task.timerStarted ?? null, ...(task.timeTracking === undefined ? {} : { timeTracking: structuredClone(task.timeTracking) }), createdAt: task.createdAt });
+      timerStarted: task.timerStarted ?? null, ...(task.timeTracking === undefined ? {} : { timeTracking: structuredClone(task.timeTracking) }), ...(task.createdAt === undefined ? {} : { createdAt: task.createdAt }) });
     next.updatedAt = new Date().toISOString();
     return next;
   }
