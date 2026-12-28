@@ -1622,3 +1622,33 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   #time-edit-task svg { display: block; }
   #time-task-description { margin: 0 0 12px; }
 }
+
+
+/* The Nutzer route uses the account's existing sharing and invitation controls. */
+.settings-view.users-view { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
+.users-view > :not([aria-labelledby="cloud-title"]),
+.users-view #cloud-disconnect,
+.users-view #cloud-spaces > :is(label[for="cloud-list"], #cloud-list, .file-actions, #cloud-first, #cloud-create-details),
+.users-view #cloud-sharing > summary { display: none; }
+.users-view:has(#cloud-spaces:not([hidden])) :is(#cloud-title, #cloud-status, #cloud-title ~ .file-actions) { display: none; }
+.users-view #cloud-spaces { display: flex; flex-direction: column; min-width: 0; }
+.users-view #cloud-sharing { order: -1; margin: 0 0 12px; }
+.users-view #cloud-inbox { margin: 0; }
+.users-view #cloud-inbox:has(#cloud-badge:not(:empty)) { order: -2; margin-bottom: 12px; }
+.users-view #cloud-sharing { border-top: 0; padding-top: 0; }
+.users-view #cloud-target { margin: 6px 0 0; }
+.users-view #cloud-sharing > p:empty { display: none; }
+.users-view #cloud-sharing > label { display: block; font-size: 14px; font-weight: 600; }
+.users-view #cloud-share-hint { margin: 6px 0 12px; }
+.users-view #cloud-grant { display: flex; align-items: end; gap: 8px; margin: 0; }
+.users-view #cloud-grant label { flex: 1; min-width: 0; display: grid; gap: 6px; font-size: 14px; }
+.users-view #cloud-grant .button { margin: 0; min-height: 46px; }
+.users-view #cloud-person { min-height: 46px; }
+@media (width < 380px) { .users-view #cloud-grant .button { padding-inline: 10px; } }
+.users-view #cloud-sharing .people-list { max-height: none; overflow: visible; margin-block: 0; }
+.users-view #cloud-sharing h3 { margin: 20px 0 8px; font-size: 16px; }
+.users-view #cloud-found { color: var(--text); font-weight: 600; font-size: 15px; margin: 20px 0 6px; }
+.users-view #cloud-results .button { background: var(--accent); color: var(--on-accent); border-color: transparent; justify-content: center; }
+.users-view #cloud-members .button { font-size: 13px; }
+.users-view #cloud-sent:not(:empty) { font-weight: 600; color: var(--accent); }
+.users-view #cloud-spaces > #cloud-people-note:empty { display: none; }

@@ -2887,6 +2887,9 @@ let piRevision = null;
 let piConnection = null;
 let piConnectionMessage = "";
 let cloudSpaces = null;
+let invitationTarget = null;
+let peopleSearchVersion = 0, membershipVersion = 0;
+let selectedShareProject = '';
 const cloudElement = id => document.getElementById('cloud-' + id);
 let cloudLink = null, cloudReady = false, cloudBusy = false, cloudSyncBusy = false;
 let cloudConflict = false, cloudMessage = '', cloudNextSync = 0;
@@ -2900,6 +2903,7 @@ let completionUndo = null;
 function routeView() {
   switch (location.hash) {
     case "#papierkorb": return "trash";
+    case "#nutzer": return "users";
     case "#einstellungen": return "settings";
     case "#zeiterfassung": return "time";
     case "#woche": return "week";
@@ -3436,6 +3440,9 @@ function updateView() {
   }
   const previous = activeView;
   activeView = routeView();
+  if (activeView === "users" && previous !== "users") {
+    selectedShareProject = previous === "today" ? views.today.project() : views.home.getFilters().project;
+  }
   if (previous !== activeView) document.querySelector(".page").scrollTop = 0;
   document.body.classList.toggle("is-today", activeView === "today");
   views.today.updateView();
@@ -3448,14 +3455,25 @@ function updateView() {
   document.querySelector("#trash-view").hidden = activeView !== "trash";
   document.querySelector("#week-view").hidden = activeView !== "week";
   document.querySelector("#time-view").hidden = activeView !== "time";
-  document.querySelector("#settings-view").hidden = activeView !== "settings";
-  if (activeView === "settings" && previous !== activeView) refreshInbox();
+  const settings = document.querySelector("#settings-view");
+  const users = activeView === "users";
+  settings.hidden = !users && activeView !== "settings";
+  settings.classList.toggle("users-view", users);
+  settings.setAttribute("aria-label", users ? "Nutzer" : "Einstellungen");
+  if (users || previous === "users") {
+    if (previous !== activeView) {
+      cloudElement('sharing').open = false;
+      cloudElement('person').value = '';
+    }
+    showProjectControls();
+  }
+  if (!settings.hidden && previous !== activeView) refreshInbox();
   if (previous === "settings" && activeView !== "settings") {
     cloudElement('password').value = '';
     if (registering) registrationMode(false);
   }
-  document.querySelector("#new-task").hidden = ["time", "settings", "trash"].includes(activeView);
-  const title = activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
+  document.querySelector("#new-task").hidden = ["time", "settings", "users", "trash"].includes(activeView);
+  const title = activeView === "today" ? "Heute" : activeView === "trash" ? "Papierkorb" : activeView === "users" ? "Nutzer" : activeView === "settings" ? "Einstellungen" : activeView === "time" ? "Zeiterfassung" : activeView === "week" ? "Wochenansicht" : "Aufgabenübersicht";
   document.querySelector("#welcome-title").textContent = title;
   document.title = `${title} · tasktracker`;
   document.querySelectorAll("[data-view], [data-tab]").forEach(link => {
@@ -4911,7 +4929,7 @@ function installCloudSpaces(spaces) {
   if (preferred) select.value = preferred.id;
   if (!cloudSpaces.length) select.replaceChildren(new Option('Noch kein Tracker vorhanden', ''));
   showProjectControls();
-  if (activeView === 'settings' || !cloudElement('inbox').dataset.account) refreshInbox();
+  if (activeView === 'settings' || activeView === 'users' || !cloudElement('inbox').dataset.account) refreshInbox();
 }
 async function openCloudSpace(fileId) {
   const remote = await trackerCloud.get(fileId);
@@ -4985,7 +5003,6 @@ async function createCloudSpace(personal, copy) {
 }
 // The recipient list is scoped to the explicit selection, never an implicit whole
 // private tracker. Keep the same object while a matching request is in flight.
-let invitationTarget = null;
 function projectRequest(project, operation, person = null, term = '') {
   if (project.key && cloudLink?.fileId === project.id && (fileDirty || pendingFileDraft || cloudConflict)) {
     throw Error('Bitte zuerst die Änderungen am Tracker synchronisieren.');
@@ -4993,35 +5010,52 @@ function projectRequest(project, operation, person = null, term = '') {
   return trackerCloud.people(operation, project.id, person, term, project.key ? project : null);
 }
 
+function projectChoices(source) {
+  const choices = [];
+  const current = source.id === cloudLink?.fileId;
+  const shared = current ? fileDocument?.sharedProjectId : source.shared_key;
+  const revision = current ? Number(JSON.parse(cloudLink.etag)) : source.revision;
+  if (!shared) {
+    const labels = current ? trackerFiles.projectLabels(fileDocument) : null;
+    for (const project of spaceProjects(source)) {
+      const name = labels?.get(project.id) || project.name;
+      choices.push({ id: source.id, title: name, key: project.id, revision });
+    }
+  }
+  if (!source.personal) choices.push({ id: source.id, title: source.title });
+  return choices;
+}
+
 function showProjectControls() {
   const account = trackerCloud.session?.accountId;
-  const source = cloudSpaces?.find(space => space.id === cloudElement('list').value && space.owner_id === account);
+  const direct = activeView === 'users';
+  const spaceId = cloudElement('list').value;
+  const owned = (cloudSpaces || []).filter(space => account && space.owner_id === account && (direct || space.id === spaceId));
   const target = cloudElement('target');
   const sharing = cloudElement('sharing');
   const choices = [];
-  if (source && account) {
-    const current = source.id === cloudLink?.fileId;
-    const shared = current ? fileDocument?.sharedProjectId : source.shared_key;
-    const revision = current ? Number(JSON.parse(cloudLink.etag)) : source.revision;
-    if (!shared) {
-      const labels = current ? trackerFiles.projectLabels(fileDocument) : null;
-      for (const project of spaceProjects(source)) {
-        const name = labels?.get(project.id) || project.name;
-        choices.push({ id: source.id, title: name, key: project.id, revision });
-      }
+  for (const source of owned) {
+    for (const item of projectChoices(source)) {
+      const title = item.key ? item.title : (source.shared_key ? 'Geteiltes Projekt · ' : 'Gesamter Tracker · ') + item.title;
+      const caption = direct && owned.length > 1 && item.key ? source.title + ' · ' + title : title;
+      const key = item.key ? 'id:' + item.key : 'all';
+      choices.push({ ...item, caption, value: direct ? JSON.stringify([item.id, key]) : key });
     }
-    if (!source.personal) choices.push({ id: source.id, title: source.title });
   }
   const oldKey = target.value;
-  const menuKey = JSON.stringify([account, source?.id, choices.map(item => [item.key,item.title])]);
+  const menuKey = JSON.stringify([account, direct, direct ? null : spaceId, choices.map(item => [item.value, item.caption])]);
   if (target.dataset.options !== menuKey) {
-    const sameSpace = target.dataset.space === source?.id;
+    const sameSpace = target.dataset.space === (direct ? 'users' : spaceId);
     target.dataset.options = menuKey;
-    target.dataset.space = source?.id || '';
-    target.replaceChildren(...choices.map(item => new Option(
-      item.key ? item.title : (source.shared_key ? 'Geteiltes Projekt · ' : 'Gesamter Tracker · ') + item.title,
-      item.key ? 'id:' + item.key : 'all')));
-    if (sameSpace && [...target.options].some(option => option.value === oldKey)) target.value = oldKey;
+    target.dataset.space = direct ? 'users' : spaceId;
+    target.replaceChildren(...choices.map(item => new Option(item.caption, item.value)));
+    if (sameSpace && choices.some(item => item.value === oldKey)) target.value = oldKey;
+    else if (direct) {
+      const preferred = choices.find(item => item.id === cloudLink?.fileId &&
+        (item.key ? 'id:' + item.key === selectedShareProject : !cloudLink.personal)) ||
+        choices.find(item => item.id === cloudLink?.fileId);
+      if (preferred) target.value = preferred.value;
+    }
   }
   const next = choices[target.selectedIndex];
   const changed = invitationTarget?.id !== next?.id || invitationTarget?.key !== next?.key ||
@@ -5033,6 +5067,16 @@ function showProjectControls() {
     for (const id of ['results', 'found', 'members', 'sent']) cloudElement(id).replaceChildren();
   } else if (next) invitationTarget.revision = next.revision;
   sharing.hidden = !next;
+  cloudElement('no-projects').hidden = !direct || !cloudSpaces || !!next;
+  if (direct && next && !sharing.open) {
+    sharing.open = true;
+    cloudElement('members').replaceChildren(peopleRow('Mitglieder werden geladen …'));
+    // Reading the list must not block editing or invite someone on its own.
+    searchPeople();
+    projectPeople('list').catch(error => {
+      if (invitationTarget === next) cloudElement('members').replaceChildren(peopleRow(error.message));
+    });
+  }
   cloudElement('share-hint').textContent = !next ? '' : next.key
     ? 'Nach der Annahme können Mitglieder die Aufgaben von „' + next.title + '“ samt Notizen und Zeiten bearbeiten. Unterprojekte und andere Projekte bleiben getrennt.'
     : 'Du gibst alle Inhalte von „' + next.title + '“ zur Bearbeitung frei.';
@@ -5090,6 +5134,7 @@ async function loadInbox(operation = 'inbox', term = '') {
         await refreshCloudSpaces();
         if (account !== trackerCloud.session) return;
         cloudElement('list').value = request.id;
+        if (activeView === 'users') location.hash = 'einstellungen';
         updateCloudUI();
         cloudElement('people-note').textContent = '„' + request.title + '“ ist ausgewählt. Wähle „Öffnen“, um zum Projekt zu wechseln.';
       } else cloudElement('people-note').textContent = 'Einladung abgelehnt.';
@@ -5103,15 +5148,16 @@ function refreshInbox() {
   if (!trackerCloud.session) return;
   const account = trackerCloud.session;
   loadInbox().catch(error => {
-    if (account === trackerCloud.session && activeView === 'settings') cloudElement('people-note').textContent = error.message;
+    if (account === trackerCloud.session && (activeView === 'settings' || activeView === 'users')) cloudElement('people-note').textContent = error.message;
   });
 }
 
 async function projectPeople(operation, person = null, handle = '') {
   const project = invitationTarget;
   if (!project || !cloudElement('sharing').open) return;
+  const version = ++membershipVersion;
   const members = await projectRequest(project, operation, person, handle);
-  if (invitationTarget !== project) return;
+  if (invitationTarget !== project || version !== membershipVersion) return;
   const list = cloudElement('members');
   list.replaceChildren();
   if (!members.length) list.append(peopleRow('Noch keine weiteren Mitglieder.'));
@@ -5124,7 +5170,7 @@ async function projectPeople(operation, person = null, handle = '') {
       }
     })));
   }
-  await searchPeople();
+  if (operation !== 'list' || activeView !== 'users') await searchPeople();
   if (operation === 'invite' && invitationTarget === project) {
     cloudElement('sent').textContent = 'Einladung gesendet. Du siehst sie unter „Mitglieder und offene Einladungen“.';
   }
@@ -5133,21 +5179,28 @@ async function projectPeople(operation, person = null, handle = '') {
 async function searchPeople() {
   const project = invitationTarget;
   if (!project) return;
+  const version = ++peopleSearchVersion;
   const term = cloudElement('person').value.trim();
   const results = cloudElement('results');
   const status = cloudElement('found');
   results.replaceChildren();
   status.textContent = 'Nutzer werden gesucht …';
   const byId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(term);
-  const matches = byId ? [{ id: term.toLowerCase(), name: '' }] : await projectRequest(project, 'search', null, term);
-  if (invitationTarget !== project) return;
+  let matches;
+  try {
+    matches = byId ? [{ id: term.toLowerCase(), name: '' }] : await projectRequest(project, 'search', null, term);
+  } catch (error) {
+    if (invitationTarget === project && version === peopleSearchVersion) status.textContent = error.message;
+    return;
+  }
+  if (invitationTarget !== project || version !== peopleSearchVersion) return;
   status.textContent = matches.length > 40 ? 'Die ersten 40 Treffer. Grenze die Suche weiter ein.' :
     matches.length ? 'Einladbare Nutzer' : 'Keine Treffer. Nur sichtbare Nutzernamen werden gelistet. Du kannst auch eine genaue Konto-ID eingeben.';
   for (const match of matches.slice(0, 40)) {
     const name = match.name || match.id;
     results.append(peopleRow(name, '', peopleButton('Einladen', async () => {
       if (invitationTarget !== project) return;
-      if (!window.confirm(name + ' zur Bearbeitung von „' + project.title + '“ einladen?')) return;
+      if (!window.confirm(name + ' zur Bearbeitung von „' + project.caption + '“ einladen?')) return;
       cloudElement('person').value = '';
       await projectPeople('invite', match.id, match.name);
     })));
@@ -5157,7 +5210,7 @@ async function searchPeople() {
 cloudElement('list').addEventListener('change', showProjectControls);
 cloudElement('target').addEventListener('change', showProjectControls);
 cloudElement('sharing').addEventListener('toggle', () => {
-  if (cloudElement('sharing').open) cloudAction(() => projectPeople('list'));
+  if (activeView !== 'users' && cloudElement('sharing').open) cloudAction(() => projectPeople('list'));
 });
 cloudElement('grant').addEventListener('submit', event => {
   event.preventDefault();
