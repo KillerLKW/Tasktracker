@@ -3413,6 +3413,151 @@ function createStatisticsView(app, views) {
     get("breakdown").hidden = bars.length < 2;
   }
 
+  // Lay out calendar dates as whole days, independent of DST and timer duration.
+  const wide = matchMedia("(min-width: 1120px)");
+  const dateRange = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const weekdays = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+  const dayMs = 86400000;
+  let minutes = false, anchor = "", picked = null;
+
+  function resetMap() {
+    anchor = "";
+    picked = null;
+  }
+  function showMap(calendar, names, today, range, since) {
+    const grid = get("grid"), panel = get("selection");
+    get("map").hidden = !calendar.size;
+    if (!calendar.size) {
+      resetMap();
+      panel.hidden = true;
+      grid.replaceChildren();
+      get("picked").replaceChildren();
+      return;
+    }
+    const width = wide.matches && range !== "7" ? 14 : 7;
+    const month = range && !since ? range : "";
+    const last = calendar.keys().next().value;
+    let end = Date.parse(today);
+    if (month && !today.startsWith(month)) {
+      const monthEnd = new Date(month + "-01");
+      end = monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
+    }
+    end = Math.max(end, Date.parse(last));
+    const start = since ? Date.parse(since) : month ? Date.parse(month + "-01") : -Infinity;
+    const block = day => Math.floor((end - Date.parse(day)) / (width * dayMs));
+    // Calendar keys arrive newest first. Skip windows without activity.
+    const windows = new Map();
+    for (const day of calendar.keys()) if (!windows.has(block(day))) windows.set(block(day), day);
+    const pages = [...windows.keys()];
+    const index = Math.max(0, pages.indexOf(block(picked?.day || anchor)));
+    const until = end - pages[index] * width * dayMs;
+    const from = Math.max(start, until - (width - 1) * dayMs);
+    const dates = [];
+    for (let at = from; at <= until; at += dayMs) dates.push(new Date(at));
+    const label = dateRange.formatRange ? dateRange.formatRange(new Date(from), new Date(until))
+      : dateRange.format(from) + " – " + dateRange.format(until);
+    if (get("dates").textContent !== label) get("dates").textContent = label;
+    for (const [id, offset] of [["prev", 1], ["next", -1]]) {
+      const nav = get(id), target = windows.get(pages[index + offset]);
+      nav.disabled = !target;
+      nav.onclick = () => {
+        anchor = target;
+        picked = null;
+        render();
+        if (nav.disabled) get(id === "prev" ? "next" : "prev").focus({ preventScroll: true });
+      };
+    }
+    for (const [id, mode] of [["count", false], ["minutes", true]]) {
+      get(id).setAttribute("aria-pressed", String(mode === minutes));
+    }
+
+    const head = element("thead"), body = element("tbody"), top = element("tr");
+    const corner = element("th", "activity-name", "Projekt");
+    corner.scope = "col";
+    top.append(corner);
+    head.append(top);
+    const rows = new Map();
+    for (const date of dates) {
+      const day = date.toISOString().slice(0, 10);
+      const th = element("th");
+      th.scope = "col";
+      const stamp = element("time", "", weekdays[date.getUTCDay()]);
+      stamp.dateTime = day;
+      stamp.append(element("strong", "", date.getUTCDate()));
+      if (day === today) stamp.setAttribute("aria-current", "date");
+      th.append(stamp);
+      top.append(th);
+      for (const group of calendar.get(day) || []) {
+        if (!rows.has(group.key)) rows.set(group.key, new Map());
+        rows.get(group.key).set(day, group);
+      }
+    }
+    const focus = grid.contains(document.activeElement) ? document.activeElement.dataset.cell : "";
+    let selected, restore, special = false;
+    for (const [key, values] of [...rows].sort(([a], [b]) => names.get(a).localeCompare(names.get(b), "de"))) {
+      const tr = element("tr");
+      const name = element("th", "activity-name", names.get(key));
+      name.scope = "row";
+      tr.append(name);
+      for (const date of dates) {
+        const day = date.toISOString().slice(0, 10), group = values.get(day);
+        const td = element("td");
+        tr.append(td);
+        if (!group) {
+          td.append(element("span", "activity-blank"));
+          continue;
+        }
+        const count = group.rows.filter(row => row.task).length;
+        const amount = minutes ? group.ms : count;
+        const label = minutes ? (amount < 60000 ? "<1" : Math.round(amount / 60000)) : count;
+        const button = element("button", "activity-cell", amount ? label : "•");
+        if (!amount) special = true;
+        button.type = "button";
+        button.dataset.cell = JSON.stringify([key, day]);
+        button.dataset.level = minutes ? Math.min(4, 1 + Math.floor(amount / 1800000)) : Math.max(1, Math.min(4, count));
+        const active = picked?.key === key && picked.day === day;
+        button.setAttribute("aria-pressed", String(active));
+        button.setAttribute("aria-controls", "stats-selection");
+        const summary = [names.get(key), dateRange.format(date), count ? count + (count === 1 ? " Aufgabe" : " Aufgaben") : "",
+          group.ms ? duration(group.ms) : "Keine Zeit erfasst"].filter(Boolean).join(" · ");
+        button.setAttribute("aria-label", summary);
+        button.title = [summary, ...group.rows.slice(0, 4).map(row => row.task?.title)].filter(Boolean).join("\n");
+        button.addEventListener("click", () => {
+          picked = active ? null : { key, day };
+          anchor = day;
+          render();
+          if (picked) panel.scrollIntoView({ block: "nearest" });
+        });
+        if (active) selected = group;
+        if (button.dataset.cell === focus) restore = button;
+        td.append(button);
+      }
+      body.append(tr);
+    }
+    grid.style.setProperty("--columns", dates.length);
+    grid.replaceChildren(head, body);
+    restore?.focus({ preventScroll: true });
+    get("guide").textContent = (minutes ? "Arbeitsminuten" : "Bearbeitete Aufgaben") + " pro Tag. Feld für Details auswählen." +
+      (special ? (minutes ? " • Ohne erfasste Zeit" : " • Freier Timer") : "");
+    if (!selected) picked = null;
+    panel.hidden = !selected;
+    get("picked").replaceChildren(...(selected ? [showDay(picked.day, [selected], names, today)] : []));
+  }
+  for (const id of ["count", "minutes"]) get(id).addEventListener("click", () => {
+    minutes = id === "minutes";
+    render();
+  });
+  function closeSelection() {
+    picked = null;
+    get("grid").querySelector('[aria-pressed="true"]')?.focus();
+    render();
+  }
+  get("close").addEventListener("click", closeSelection);
+  get("map").addEventListener("keydown", event => {
+    if (event.key === "Escape" && picked) closeSelection();
+  });
+  wide.addEventListener("change", () => { if (app.view === "stats") render(); });
+
   function render(now = new Date(), chosen) {
     clearTimeout(refresh);
     if (app.view !== "stats" || !app.loaded) return;
@@ -3420,6 +3565,7 @@ function createStatisticsView(app, views) {
     if (currentScope !== scope) {
       scope = currentScope;
       project.value = period.value = "";
+      resetMap();
       limit = pageSize;
       get("undated").open = false;
     }
@@ -3435,7 +3581,7 @@ function createStatisticsView(app, views) {
     const today = app.localDateKey(now), range = period.value;
     const since = range === "7" || range === "30"
       ? app.localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(range) + 1)) : "";
-    const totals = new Map(), history = [];
+    const totals = new Map(), history = [], calendar = new Map();
     let time = 0, done = 0, steps = 0, count = 0, legacy = null;
     const focused = document.activeElement;
     const restoreTask = get("list").contains(focused) || get("legacy").contains(focused)
@@ -3463,24 +3609,28 @@ function createStatisticsView(app, views) {
       }
       if (!groups.length) continue;
       if (!day) legacy = showDay("", groups, projects, today);
-      else if (++count <= limit) history.push(showDay(day, groups, projects, today));
+      else {
+        calendar.set(day, groups);
+        if (++count <= limit) history.push(showDay(day, groups, projects, today));
+      }
     }
     const empty = !count && !legacy;
-    get("empty").hidden = !empty;
-    get("empty").textContent = range || project.value ? "Keine Aktivitäten für diese Auswahl." :
+    get("empty").hidden = count > 0;
+    get("empty").textContent = !count && legacy ? "Für das Diagramm fehlen noch Einträge mit Datum. Ältere Abschlüsse findest du unter „Ohne Datum“." : range || project.value ? "Keine Aktivitäten für diese Auswahl." :
       "Noch keine Aktivitäten. Starte einen Timer oder hake eine Aufgabe oder Unteraufgabe ab.";
     get("content").hidden = empty;
     get("days").textContent = count;
     get("time").textContent = duration(time);
     get("done").textContent = done;
     get("steps").textContent = steps;
+    showMap(calendar, projects, today, range, since);
     showBreakdown(totals, projects, count);
     get("list").replaceChildren(...history);
     get("more").hidden = count <= limit;
     get("undated").hidden = !legacy;
     get("legacy").replaceChildren(...(legacy ? [legacy] : []));
     if (restoreTask) {
-      const match = [...get("view").querySelectorAll(".task-open")].find(button =>
+      const match = [...get("content").querySelectorAll(".task-open")].find(button =>
         button.dataset.taskId === restoreTask[0] && button.closest(".stats-day").querySelector("time")?.dateTime === restoreTask[1]);
       match?.focus({ preventScroll: true });
     }
@@ -3488,6 +3638,7 @@ function createStatisticsView(app, views) {
   }
   function selectProject(key) {
     limit = pageSize;
+    resetMap();
     render(new Date(), key);
     document.querySelector(".page").scrollTop = 0;
   }
@@ -3495,7 +3646,8 @@ function createStatisticsView(app, views) {
   get("more").addEventListener("click", () => { limit += pageSize; render(); });
   function leave() {
     clearTimeout(refresh);
-    for (const id of ["list", "legacy", "bars"]) get(id).replaceChildren();
+    resetMap();
+    for (const id of ["list", "legacy", "bars", "grid", "picked"]) get(id).replaceChildren();
     views.home.updateProjectSelection();
   }
   return { render, selectProject, leave, project: () => project.value };

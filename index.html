@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=stats-1">
+    <link rel="stylesheet" href="styles.css?v=activity-map-1">
     <script src="storage.js?v=stats-1" defer></script>
     <script src="cloud.js?v=all-spaces-1" defer></script>
-    <script src="app.js?v=stats-1" defer></script>
+    <script src="app.js?v=activity-map-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -339,6 +339,29 @@
           <label>Projekt<select id="stats-project"><option value="">Alle Projekte</option></select></label>
         </div>
         <p id="stats-empty" role="status">Aktivitäten werden geladen …</p>
+        <section id="stats-map" aria-labelledby="stats-map-title" hidden>
+          <div class="activity-toolbar">
+            <h2 id="stats-map-title">Aktivität nach Projekt</h2>
+            <div class="activity-metric" role="group" aria-label="Wert pro Tag">
+              <button type="button" id="stats-count" aria-pressed="true">Aufgaben</button>
+              <button type="button" id="stats-minutes" aria-pressed="false">Minuten</button>
+            </div>
+            <div class="activity-nav">
+              <button type="button" id="stats-prev" aria-label="Frühere Tage mit Aktivität"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+              <strong id="stats-dates" aria-live="polite"></strong>
+              <button type="button" id="stats-next" aria-label="Spätere Tage mit Aktivität"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+            </div>
+          </div>
+          <table id="stats-grid" aria-labelledby="stats-map-title stats-dates" aria-describedby="stats-guide"></table>
+          <div class="activity-footer">
+            <span id="stats-guide"></span>
+            <span class="activity-scale" aria-hidden="true">Weniger<i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i>Mehr</span>
+          </div>
+          <div id="stats-selection" hidden>
+            <button type="button" id="stats-close" aria-label="Tagesdetails schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+            <div id="stats-picked" aria-live="polite"></div>
+          </div>
+        </section>
         <div class="stats-layout" id="stats-content" hidden>
           <aside class="stats-summary" aria-label="Zusammenfassung">
             <dl id="stats-totals" aria-live="polite" aria-atomic="true">
