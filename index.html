@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=activity-map-1">
+    <link rel="stylesheet" href="styles.css?v=semester-stats-1">
     <script src="storage.js?v=stats-1" defer></script>
     <script src="drive.js?v=google-drive-start-1" defer></script>
-    <script src="app.js?v=activity-map-1" defer></script>
+    <script src="app.js?v=semester-stats-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -274,6 +274,10 @@
         <div class="stats-filters">
           <label>Zeitraum<select id="stats-period"><option value="">Gesamter Zeitraum</option></select></label>
           <label>Projekt<select id="stats-project"><option value="">Alle Projekte</option></select></label>
+        </div>
+        <div id="stats-semester" hidden>
+          <span id="stats-term" role="status"></span>
+          <button type="button" class="button" id="stats-edit-semester" aria-haspopup="dialog" aria-controls="semester-dialog">Semester einstellen</button>
         </div>
         <p id="stats-empty" role="status">Aktivitäten werden geladen …</p>
         <section id="stats-map" aria-labelledby="stats-map-title" hidden>

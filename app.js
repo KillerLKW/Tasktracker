@@ -460,19 +460,13 @@ function createWeekView(app, views) {
   }
 
   function updateWeekRange() {
-    const semester = app.currentSemester();
-    const showSemester = semesterMode && !!semester;
-    const { start, count } = weekPeriod();
+    const { start, end, title } = weekPeriod();
+    const showSemester = !!title;
     document.querySelector("#week-count").value = showSemester ? "semester" : String(selectedWeekCount);
-    const end = new Date(start);
-    end.setDate(end.getDate() + count * 7 - 1);
     for (const id of ["previous-week", "next-week", "current-week"]) document.getElementById(id).hidden = showSemester;
     const note = document.querySelector("#semester-note");
     note.hidden = !showSemester;
-    if (showSemester) {
-      const year = semester.start.slice(0, 4);
-      note.textContent = semester.type === "summer" ? "Sommersemester " + year : "Wintersemester " + year + "/" + (Number(year) + 1);
-    }
+    note.textContent = title || "";
     const format = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
     const range = document.querySelector("#week-range");
     const fullRange = `${format.format(start)} – ${format.format(end)}`;
@@ -481,8 +475,17 @@ function createWeekView(app, views) {
   }
 
   function weekPeriod() {
+    const term = semesterMode ? semesterPeriod() : null;
+    if (term) return term;
+    const end = new Date(selectedWeek);
+    end.setDate(end.getDate() + selectedWeekCount * 7 - 1);
+    return { start: selectedWeek, end, count: selectedWeekCount };
+  }
+
+  // The statistics and planning views share the same full weeks and pause rules.
+  function semesterPeriod() {
     const semester = app.currentSemester();
-    if (!semester || !semesterMode) return { start: selectedWeek, count: selectedWeekCount };
+    if (!semester) return null;
     const start = startOfWeek(new Date(semester.start + "T12:00:00"));
     const week = new Date(start), weeks = new Map();
     let number = 0;
@@ -495,7 +498,11 @@ function createWeekView(app, views) {
       weeks.set(first, paused ? 0 : ++number);
       week.setDate(week.getDate() + 7);
     }
-    return { start, count: weeks.size, weeks };
+    const year = semester.start.slice(0, 4);
+    const title = semester.type === "summer" ? "Sommersemester " + year : "Wintersemester " + year + "/" + (Number(year) + 1);
+    const end = new Date(week);
+    end.setDate(end.getDate() - 1);
+    return { start, end, count: weeks.size, weeks, title };
   }
 
   function showWeeks(start, count) {
@@ -591,7 +598,7 @@ function createWeekView(app, views) {
   return Object.freeze({
     init: initWeekView, updateRange: updateWeekRange, render: renderWeekTasks,
     moveTask: moveWeekTask, targetDate: weekMoveTargetDate, isDragging: () => !!weekTaskDrag, isTaskOverdue: isWeekTaskOverdue,
-    enableSemesterMode: () => { semesterMode = true; },
+    semesterPeriod, enableSemesterMode: () => { semesterMode = true; },
     selectedWeekDate: () => app.localDateKey(selectedWeek), showWeeks, startOfWeek
   });
 }
@@ -2794,7 +2801,7 @@ function createStatisticsView(app, views) {
     anchor = "";
     picked = null;
   }
-  function showMap(calendar, names, today, range, since) {
+  function showMap(calendar, names, today, range, since, through) {
     const grid = get("grid"), panel = get("selection");
     get("map").hidden = !calendar.size;
     if (!calendar.size) {
@@ -2807,7 +2814,7 @@ function createStatisticsView(app, views) {
     const width = wide.matches && range !== "7" ? 14 : 7;
     const month = range && !since ? range : "";
     const last = calendar.keys().next().value;
-    let end = Date.parse(today);
+    let end = Date.parse(through);
     if (month && !today.startsWith(month)) {
       const monthEnd = new Date(month + "-01");
       end = monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
@@ -2942,22 +2949,35 @@ function createStatisticsView(app, views) {
     const { days, projects, running } = collect(now);
     const sorted = [...days.keys()].sort().reverse();
     const months = [...new Set(sorted.filter(Boolean).map(day => day.slice(0, 7)))];
-    options(period, [["", "Gesamter Zeitraum"], ["7", "Letzte 7 Tage"], ["30", "Letzte 30 Tage"],
+    options(period, [["", "Gesamter Zeitraum"], ["7", "Letzte 7 Tage"], ["30", "Letzte 30 Tage"], ["semester", "Semester"],
       ...months.map(month => [month, monthFormat.format(new Date(month + "-01T12:00"))])], period.value);
     const byName = (a, b) => projects.get(a).localeCompare(projects.get(b), "de");
     options(project, [["", "Alle Projekte"], ...[...projects.keys()].sort(byName).map(key => [key, projects.get(key)])],
       chosen ?? project.value);
     views.home.updateProjectSelection();
     const today = app.localDateKey(now), range = period.value;
-    const since = range === "7" || range === "30"
+    const semester = range === "semester" ? views.week.semesterPeriod() : null;
+    const missingSemester = range === "semester" && !semester;
+    const since = semester ? app.localDateKey(semester.start) : range === "7" || range === "30"
       ? app.localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(range) + 1)) : "";
+    const through = semester ? app.localDateKey(semester.end) : today;
+    get("semester").hidden = range !== "semester";
+    let caption = missingSemester ? "Noch kein Semester eingerichtet." : "";
+    if (semester) {
+      const format = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
+      caption = semester.title + " · " + format.format(semester.start) + " – " + format.format(semester.end);
+    }
+    if (get("term").textContent !== caption) {
+      get("term").textContent = caption;
+      resetMap();
+    }
     const totals = new Map(), history = [], calendar = new Map();
     let time = 0, done = 0, steps = 0, count = 0, legacy = null;
     const focused = document.activeElement;
     const restoreTask = get("list").contains(focused) || get("legacy").contains(focused)
       ? [focused.dataset.taskId, focused.closest(".stats-day")?.querySelector("time")?.dateTime] : null;
     for (const day of sorted) {
-      if (since ? day < since || day > today : !day.startsWith(range)) continue;
+      if (missingSemester || (since ? day < since || day > through : !day.startsWith(range))) continue;
       const entries = days.get(day), groups = [];
       for (const key of [...entries.keys()].sort(byName)) {
         if (project.value && project.value !== key) continue;
@@ -2985,7 +3005,7 @@ function createStatisticsView(app, views) {
       }
     }
     const empty = !count && !legacy;
-    get("empty").hidden = count > 0;
+    get("empty").hidden = missingSemester || count > 0;
     get("empty").textContent = !count && legacy ? "Für das Diagramm fehlen noch Einträge mit Datum. Ältere Abschlüsse findest du unter „Ohne Datum“." : range || project.value ? "Keine Aktivitäten für diese Auswahl." :
       "Noch keine Aktivitäten. Starte einen Timer oder hake eine Aufgabe oder Unteraufgabe ab.";
     get("content").hidden = empty;
@@ -2993,7 +3013,7 @@ function createStatisticsView(app, views) {
     get("time").textContent = duration(time);
     get("done").textContent = done;
     get("steps").textContent = steps;
-    showMap(calendar, projects, today, range, since);
+    showMap(calendar, projects, today, range, since, through);
     showBreakdown(totals, projects, count);
     get("list").replaceChildren(...history);
     get("more").hidden = count <= limit;
@@ -3012,7 +3032,12 @@ function createStatisticsView(app, views) {
     render(new Date(), key);
     document.querySelector(".page").scrollTop = 0;
   }
-  for (const select of [period, project]) select.addEventListener("change", () => selectProject(project.value));
+  project.addEventListener("change", () => selectProject(project.value));
+  period.addEventListener("change", () => {
+    selectProject(project.value);
+    if (period.value === "semester" && !app.currentSemester()) app.openSemesterDialog();
+  });
+  get("edit-semester").addEventListener("click", app.openSemesterDialog);
   get("more").addEventListener("click", () => { limit += pageSize; render(); });
   function leave() {
     clearTimeout(refresh);
@@ -3314,7 +3339,7 @@ document.querySelector("#semester-form").addEventListener("submit", async event 
       localStorage.setItem(semesterKey, JSON.stringify(config));
       localSemester = config;
     }
-    views.week.enableSemesterMode();
+    if (activeView === "week") views.week.enableSemesterMode();
     semesterDialog.close();
     views.week.updateRange();
     refreshHomeTasks();
@@ -3326,7 +3351,7 @@ document.querySelector("#semester-form").addEventListener("submit", async event 
     controls.forEach(control => { control.disabled = false; });
     updateFileStatus();
   }
-  if (!semesterDialog.open) document.querySelector("#edit-semester").focus();
+  if (!semesterDialog.open) document.querySelector(activeView === "stats" ? "#stats-edit-semester" : "#edit-semester").focus({ preventScroll: true });
 });
 updateView();
 
@@ -3480,7 +3505,9 @@ function updateFileStatus() {
   refreshFolder.disabled = !canChangeFile();
   document.querySelector("#tracker-folder-files").hidden = !trackerFolder;
   for (const button of document.querySelectorAll("#tracker-file-list button")) button.disabled = !canChangeFile();
-  document.querySelector("#edit-semester").disabled = !canChangeFile() || draftPending;
+  for (const button of document.querySelectorAll("#edit-semester, #stats-edit-semester")) {
+    button.disabled = !canChangeFile() || draftPending;
+  }
   const chooseFolder = document.querySelector("#choose-tracker-folder");
   chooseFolder.disabled = fileBusy || savingTask || typeof window.showDirectoryPicker !== "function";
   document.querySelector("#tracker-folder-status").textContent = trackerFolder ? "Ordner: " + trackerFolder.name :
