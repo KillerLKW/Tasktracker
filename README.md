@@ -83,3 +83,18 @@ Nach [people.sql](supabase/people.sql) einmal [project-sharing.sql](supabase/pro
 Erst die erste Einladung legt einen separaten synchronisierten Bereich an. Der Eigentümer arbeitet im ursprünglichen Tracker weiter. Mitglieder öffnen den freigegebenen Bereich über **Tracker auswählen**. Freigegeben sind die Aufgaben des gewählten Projekts inklusive ihrer Notizen, Checklisten, Anhänge und Zeitdaten. Andere Projekte, Unterprojekte, bestehende Papierkorbeinträge und persönliche Einstellungen bleiben getrennt. Wird eine Aufgabe in das Projekt verschoben, wird sie sichtbar. Beim Verschieben aus dem Projekt verschwindet sie aus der gemeinsamen Ansicht. Bereits übertragene Kopien bleiben auf anderen Geräten erhalten.
 
 In den Einstellungen können Eigentümer Einladungen zurücknehmen und Zugriffe entziehen. Ein verknüpftes Projekt kann im Quelltracker nicht gelöscht werden. Bei parallelen Bearbeitungen gilt die Versionsprüfung des Cloud-Trackers.
+
+
+## Notizbuch
+
+Unter **Menü → Notizen** kannst du ein Blatt anlegen oder eine Markdown-Datei, ein PDF oder eine `.ttnote` importieren. Aus einer Aufgabe oder dem Timer öffnet **Notizbuch öffnen** die zugehörigen Notizen. Der bisherige kurze Aufgabentext bleibt separat gespeichert. Bei geteilten Projekten bleibt dieser Kurztext Teil der geteilten Aufgabe.
+
+- Wähle DIN A4 für einzelne Seiten, eine nach unten wachsende Seite oder eine freie Fläche. Papier gibt es blanko, kariert, liniert oder gepunktet.
+- Wähle **T** und tippe auf das Blatt. Das Textfeld unten zeigt Markdown, das Blatt die Vorschau. Überschriften, Fett, Kursiv, Listen, einfache Tabellen und häufige mathematische Ausdrücke wie `$B=\frac{\mu_0 I}{2\pi r}$` werden unterstützt. Die Vorschau enthält eine Teilmenge von LaTeX.
+- Der Stift zeichnet mit Druckwerten, sofern das Gerät sie liefert. Finger verschieben die Ansicht, zwei Finger zoomen. Mit dem Fingersymbol lässt sich auch das Zeichnen per Finger einschalten. Das Lasso wählt per Antippen oder Umkreisen aus. Ziehe die Auswahl, um sie zu verschieben. Der Radierer entfernt ganze Striche.
+- Eingefügte PDF-Seiten bilden einen festen Bildhintergrund. Ergänze darüber Texte, Bilder und Striche. Die Originaldatei bleibt unverändert. Eingabefelder, Links und durchsuchbarer PDF-Text werden dabei nicht übernommen.
+- Über den Notiztitel lassen sich Ordner, Projekt oder Aufgabe und die Sichtbarkeit ändern. Eine neue Notiz ist privat. Bei einem aktiven Supabase-Tracker kannst du sie für einen zugänglichen gemeinsamen Bereich freigeben. Mitglieder können sie lesen, exportieren und privat kopieren. Beim Archivieren endet die Freigabe nach erfolgreichem Abgleich. Fremde Kopien bleiben bestehen.
+- **Export** bietet Markdown für Text und eingefügte Bilder, PDF für die fertige Ansicht, SVG und Excalidraw für andere Programme sowie `.ttnote` für die vollständige Weiterbearbeitung im Tracker. Excalidraw übernimmt Text als Markdown-Quelltext und die einzelnen Striche. Für den Import als neue Notiz werden Freigaben und fremde Verknüpfungen verworfen.
+- Die Notizen sind getrennt von den Tracker-JSON-Dateien. Sichere wichtige Notizen zusätzlich als `.ttnote`. Die Größe einer einzelnen Notiz in der Cloud ist auf 32 MiB im JSON-Format begrenzt. Teile sehr große PDF-Skripte vor dem Import auf.
+
+Bei einer eigenen Supabase-Installation nach dem Tracker-Setup einmal [supabase/notes.sql](supabase/notes.sql) im SQL-Editor ausführen. Speicherwege und Prüfungen stehen in [ARCHITEKTUR.md](ARCHITEKTUR.md).

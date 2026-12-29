@@ -162,7 +162,23 @@ const trackerCloud = (() => {
     if (error?.message === 'profile_changed') throw Error('Der Nutzername hat sich geändert. Bitte suche erneut.');
     return checked(result);
   }
-  return { hosted, init, configure, login, signup, logout, spaces, get, people,
+  // Notebook payloads never enter a tracker document or its shared project mirror.
+  async function notebook(actor, operation, value) {
+    if (!actor || session?.accountId !== actor || !client) throw Error('Bitte erneut anmelden.');
+    let result;
+    if (operation === 'index') {
+      result = await client.from('tracker_notes').select('id,author,rev,shared_with,changed,title:body->>title,folder:body->>folder,archived:body->>archived,link:body->link')
+        .order('id').range(value, value+199);
+    } else if (operation === 'read') {
+      result = await client.from('tracker_notes').select('*').eq('id', value).single();
+    } else {
+      result = await client.rpc('tracker_note_save', { actor, note_id:value.id, prior:value.rev, audience:value.share || null, contents:value.body });
+    }
+    if (session?.accountId !== actor) throw Error('Konto gewechselt.');
+    if (result.error?.code === '23514' || result.error?.code === '413' || result.status === 413) throw Error('Notiz zu groß für die Cloud. Bitte lokal exportieren oder aufteilen.');
+    return checked(result);
+  }
+  return { notebook, hosted, init, configure, login, signup, logout, spaces, get, people,
     create: (doc, title, personal) => write(doc, null, 0, title, personal),
     put: (id, doc, etag) => write(doc, id, Number(JSON.parse(etag))),
     get session() { return session; }, get config() { return config; } };
