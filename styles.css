@@ -1546,3 +1546,5 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .duration-fields input { display: block; width: 100%; min-width: 0; margin-top: 6px; padding: 8px; font-size: 16px; }
 .correction-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 #time-clear { color: var(--danger); }
+
+#time-edit { grid-column: 1 / -1; }
