@@ -6007,7 +6007,7 @@ function createNotebook() {
   function status(){
     if(localFailure||warning) return report(localFailure||warning,true);
     const dirty=[...notes.values()].filter(r=>r.dirty).length;
-    report(current?.foreign?'Geteilt · Nur lesen':!owner?'Auf diesem Gerät gespeichert':dirty?'Lokal gespeichert · '+dirty+' ausstehend':latest||'Notizen im Konto');
+    report(current?.body.deletedAt?'Papierkorb · Nur lesen':current?.foreign?'Geteilt · Nur lesen':!owner?'Auf diesem Gerät gespeichert':dirty?'Lokal gespeichert · '+dirty+' ausstehend':latest||'Notizen im Konto');
   }
   function disk(){
     if(!database) database=new Promise((resolve,reject)=>{
@@ -6025,7 +6025,8 @@ function createNotebook() {
       const req=row?store.get([ns,row.id]):store.getAll(IDBKeyRange.bound([ns],[ns,[]]));
       if(row) req.onsuccess=()=>{
         if ((req.result?.token||'')!==token) { stale=true; return; }
-        store.put({...row,scope:ns});
+        if(row.body.purged && !row.dirty && row.rev===0)store.delete([ns,row.id]);
+        else store.put({...row,scope:ns});
       };
       tx.oncomplete=()=>resolve(row?!stale:req.result);
       tx.onabort=()=>reject(tx.error||Error('Speicher nicht verfügbar.'));
@@ -6063,6 +6064,7 @@ function createNotebook() {
   }
   function fork(body){
     const r={id:uuid(),rev:0,token:'',share:'',body:structuredClone(body)};
+    delete r.body.deletedAt; delete r.body.purged;
     r.body.archived=false; return r;
   }
   // Serialize metadata commits with local edits. Never replace a live editing surface.
@@ -6093,6 +6095,7 @@ function createNotebook() {
         }
         if(r?.dirty||r?.rev===row.rev&&r.share===(row.shared_with||''))continue;
         if(r&&current===r&&editor.open){warning='Neuere Fassung verfügbar. Schließen und abgleichen.';continue;}
+        if(current?.id===row.id && current.body.deletedAt && editor.open)closeEditor();
         const data=await call('read',row.id); if(!valid())return;
         validate(data.body);
         const next={id:data.id,body:data.body,changed:data.changed,rev:data.rev,share:data.shared_with||'',token:uuid(),dirty:false};
@@ -6132,6 +6135,14 @@ function createNotebook() {
           await queue(async()=>{
             if(!valid()||r.id!==out.id)return;
             const incoming={id:other.id,body:other.body,changed:other.changed,rev:other.rev,share:other.shared_with||'',token:uuid(),dirty:false};
+            // A stale purge must never overwrite a newer revision or create a blank copy.
+            if(r.body.purged || (r.body.deletedAt && incoming.body.purged)){
+              if(await local(ns,incoming,r.token)){
+                map.set(out.id,incoming);
+                warning=incoming.body.purged?'':'Die Notiz wurde zwischenzeitlich geändert und deshalb nicht endgültig gelöscht.';
+              }else warning='Weiterer Tab aktiv. Bitte neu laden.';
+              return;
+            }
             const copy={...fork(r.body),changed:r.changed,token:uuid(),dirty:true,mark:uuid()};
             copy.body.title=describe(copy.body)+' · Konfliktkopie';
             if(!await local(ns,copy,''))throw Error('Kopie konnte nicht angelegt werden.');
@@ -6204,34 +6215,110 @@ function createNotebook() {
       (target.space===r.share||link.space===r.share&&shared.owner_id===owner);
     return (target.space===link.space||mirror)&&(target.task?target.task===link.task:target.project===link.project);
   }
+  // A purge replaces all note contents with an empty version marker in the cloud.
+  // This lets offline devices distinguish a deletion from an incomplete listing.
+  const trashIcon = icon('M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7');
+  const restoreIcon = icon('M3 5v6h6M3 11a9 9 0 1 1 2 7');
+  function trashButton(action,label,r,symbolOnly=false){
+    const button=el('button');
+    button.type='button';
+    button.className=symbolOnly?'nb-trash':action==='purge'?'nb-danger':'nb-restore';
+    button.title=label;
+    button.setAttribute('aria-label',label+' · '+describe(r.body));
+    button.innerHTML=action==='restore'?restoreIcon:trashIcon;
+    if(!symbolOnly)button.append(el('span',label));
+    button.onclick=()=>changeNoteTrash(r,action);
+    return button;
+  }
+  $('open-trash').onclick=()=>{
+    filter='trash';
+    query=$('search').value='';
+    location.hash='#notizen';
+    renderList();
+  };
+  $('delete').innerHTML=trashIcon+'<span>Löschen</span>';
+  $('delete').onclick=()=>changeNoteTrash(current,'trash');
+
+  function changeNoteTrash(r,action){
+    if(!r||r.foreign||r.body.purged||scope()!==account||notes.get(r.id)!==r)return;
+    const remove=action==='trash', purge=action==='purge';
+    if(remove===!!r.body.deletedAt)return;
+    const title='„'+describe(r.body)+'“';
+    if(remove&&!confirm(title+' in den Papierkorb verschieben?'+
+      (r.share?' Die Freigabe endet beim nächsten erfolgreichen Abgleich.':'')+
+      (settings.open?' Noch nicht übernommene Einstellungen werden verworfen.':'')))return;
+    if(purge&&!confirm(title+' endgültig löschen? Alle Texte, Striche, Bilder und PDF-Seiten dieser Notiz gehen verloren. Das lässt sich nicht rückgängig machen.'))return;
+    if(current===r)finishType();
+    const ns=account, expected=r.mark, id=r.id;
+    queue(async()=>{
+      if(ns!==scope()||notes.get(id)!==r||r.mark!==expected||r.id!==id){
+        report('Die Notiz hat sich geändert. Bitte erneut prüfen.',true);
+        return;
+      }
+      const changed=new Date().toISOString();
+      const body=purge?{...fresh(),archived:true,purged:true}:structuredClone(r.body);
+      if(remove){body.deletedAt=changed;body.archived=true;}
+      else if(!purge){delete body.deletedAt;body.archived=false;}
+      const next={...r,body,share:'',changed,mark:uuid(),token:uuid(),dirty:!!owner};
+      if(!await local(ns,next,r.token||'')){
+        if(ns===account)report('Die Notiz wurde in einem anderen Tab geändert. Bitte neu laden.',true);
+        return;
+      }
+      if(ns!==account)return;
+      Object.assign(r,next);
+      if(purge&&!owner)notes.delete(id);
+      localFailure='';
+      if(current===r){
+        settings.close();
+        closeEditor();
+      }
+      renderList();status();schedule(80);
+    });
+  }
   function renderList(){
-    const list=[...notes.values()].filter(belongs).sort((a,b)=>String(b.changed).localeCompare(String(a.changed)));
+    const list=[...notes.values()].filter(r=>!r.body.purged&&belongs(r)).sort((a,b)=>String(b.changed).localeCompare(String(a.changed)));
     const folders=$('folders'), cards=$('cards'); folders.replaceChildren();cards.replaceChildren();
-    const groups=[['','Alle Notizen',r=>!r.body.archived],['shared','Geteilt',r=>!r.body.archived&&!!r.share]];
-    for(const name of [...new Set(list.map(r=>r.body.folder).filter(Boolean))].sort()) groups.push(['o'+name,name,r=>!r.body.archived&&r.body.folder===name]);
-    groups.push(['archive','Archiv',r=>!!r.body.archived]);
+    const active=r=>!r.body.archived&&!r.body.deletedAt;
+    const groups=[['','Alle Notizen',active],['shared','Geteilt',r=>active(r)&&!!r.share]];
+    for(const name of [...new Set(list.filter(active).map(r=>r.body.folder).filter(Boolean))].sort())
+      groups.push(['o'+name,name,r=>active(r)&&r.body.folder===name]);
+    groups.push(['archive','Archiv',r=>!!r.body.archived&&!r.body.deletedAt],
+      ['trash','Papierkorb',r=>!!r.body.deletedAt&&!r.foreign]);
+    $('trash-hint').hidden=filter!=='trash';
     if(!groups.some(g=>g[0]===filter))filter='';
     for(const [key,name,test] of groups){
       const b=el('button',name);b.append(el('small',list.filter(test).length));b.setAttribute('aria-pressed',String(filter===key));
-      b.onclick=()=>{filter=key;renderList();};folders.append(b);
+      b.onclick=()=>{
+        if(key==='trash'||filter==='trash')query=$('search').value='';
+        filter=key;renderList();
+      };folders.append(b);
       if(filter!==key)continue;
       for(const r of list.filter(test)){
         const d=r.body, snippet=d.pages.flatMap(p=>p.items.filter(i=>i.kind==='text').map(i=>i.text)).join(' ');
         if(query&&![d.title,d.folder,d.link?.label,snippet].join(' ').toLocaleLowerCase('de').includes(query))continue;
-        const card=el('button');
+        const tile=el('article');tile.className='nb-card';
+        const card=el('button');card.type='button';card.className='nb-open';
         const info=[isDocument(d)?'Textdokument':'',r.foreign?'Für dich freigegeben':r.share?'Geteilt':owner?'Privat':'Lokal',d.folder,d.link?.label].filter(Boolean).join(' · ');
         card.append(el('strong',describe(d)),el('span',snippet.slice(0,140)||info),el('small',(snippet?info+' · ':'')+new Date(r.changed).toLocaleDateString('de')+(r.dirty?' · ausstehend':'')));
         card.onclick=()=>attempt(async()=>{
-          if(!r.foreign)return openEditor(r);
+          if(notes.get(r.id)!==r||r.body.purged)return;
+          if(!r.foreign)return openEditor(d.deletedAt?{...r,foreign:true}:r);
           const data=await trackerCloud.notebook(owner,'read',r.id); validate(data.body);
           if(scope()===account&&notes.get(r.id)===r) openEditor({...r,body:data.body});
         });
-        cards.append(card);
+        tile.append(card);
+        if(!r.foreign && d.deletedAt){
+          const actions=el('div');actions.className='nb-row nb-trash-actions';
+          actions.append(trashButton('restore','Wiederherstellen',r),trashButton('purge','Endgültig löschen',r));
+          tile.append(actions);
+        }else if(!r.foreign)tile.append(trashButton('trash','Löschen',r,true));
+        cards.append(tile);
       }
     }
     if(!cards.childElementCount){
       const empty=el('div');empty.className='nb-empty';
-      empty.append(el('h2',filter||query?'Keine passenden Notizen':target?'Noch keine Notiz zu dieser Aufgabe':'Deine erste Notiz'),
+      if(filter==='trash'&&!query)empty.append(el('h2','Der Papierkorb ist leer.'));
+      else empty.append(el('h2',filter||query?'Keine passenden Notizen':target?'Noch keine Notiz zu dieser Aufgabe':'Deine erste Notiz'),
         el('p',filter||query?'Andere Suche oder anderen Ordner wählen.':'Erstelle ein Textdokument oder ein Blatt zum Zeichnen. Du kannst auch Text, Markdown, PDF und TaskTracker-Notizen importieren.'));
       cards.append(empty);
     }
@@ -6254,7 +6341,8 @@ function createNotebook() {
     $('mode-label').hidden=!adding||preserveFormat||d.pages.some(p=>p.background);
     updateFormat();
     $('paper').value=d.paper;
-    $('names').replaceChildren(...[...new Set([...notes.values()].map(n=>n.body.folder).filter(Boolean))].map(s=>new Option(s,s)));
+    $('names').replaceChildren(...[...new Set([...notes.values()].filter(n=>!n.body.deletedAt).map(n=>n.body.folder).filter(Boolean))].map(s=>new Option(s,s)));
+    $('delete').hidden=adding||!!r.foreign;
     $('archive').hidden=adding;$('archive').textContent=d.archived?'Wiederherstellen':'Archivieren';
     const links=$('link');links.replaceChildren(new Option('Ohne Verknüpfung',''));
     function add(label,link){
@@ -6296,7 +6384,10 @@ function createNotebook() {
     r.share=$('share').value;
     if(adding&&r.body.mode!=='a4'&&r.body.pages.length>1)joinPages(r.body);
     pending=null;settings.close();save(r);
-    if(adding)openEditor(r);else{header();if(!text)draw();}
+    if(adding){
+      if(filter==='trash'){filter='';query=$('search').value='';}
+      openEditor(r);
+    }else{header();if(!text)draw();}
   };
 
   // Safe Markdown layout: only text, numeric coordinates and whitelisted image types reach SVG.
@@ -6597,7 +6688,7 @@ function createNotebook() {
   }
   editor.oncancel=e=>{e.preventDefault();if(writing)finishType();else closeEditor();};
   $('exit').onclick=closeEditor;
-  $('copy').onclick=()=>{const r=fork(doc()); r.body.title=describe(doc())+' · Kopie'; r.body.link=null;save(r);openEditor(r);};
+  $('copy').onclick=()=>{if(filter==='trash'){filter='';query=$('search').value='';}const r=fork(doc()); r.body.title=describe(doc())+' · Kopie'; r.body.link=null;save(r);openEditor(r);};
   $('full').onclick=()=>attempt(async()=>{
     if(document.fullscreenElement)await document.exitFullscreen();
     else if(editor.requestFullscreen&&document.fullscreenEnabled){

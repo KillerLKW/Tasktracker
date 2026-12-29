@@ -5,7 +5,7 @@ process.chdir(require('node:fs').mkdtempSync(path.join(require('node:os').tmpdir
 const browser=await chromium.launch({channel:'msedge',headless:true});
 const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});p.setDefaultTimeout(4800);
 const errors=[];p.on('pageerror',err=>{errors.push(err.message);console.log(err.stack.slice(0,320))});
-const n=s=>p.locator('#nb-'+s),click=s=>n(s).click(),cards=p.locator('#nb-cards button');
+const n=s=>p.locator('#nb-'+s),click=s=>n(s).click(),cards=p.locator('#nb-cards .nb-open');
 try{
 await p.goto(url+'#notizen');await p.waitForFunction(()=>tasksLoaded&&!fileBusy);
 await p.evaluate(()=>{
@@ -34,13 +34,27 @@ await cards.first().click();await click('config');await n('share').selectOption(
 await p.waitForFunction(()=>[...remote.values()][0].shared_with==='shared');
 console.log('PASS intentional per-note sharing, task text copied');
 const as=acct=>p.evaluate(u=>{window.who=u;cloudLink.accountId=u;views.notes.refresh()},acct);
-await as('b');await cards.first().click();assert.equal(await n('tools').isVisible(),false);await n('preview').waitFor();
+await as('b');await cards.first().waitFor();assert.equal(await p.locator('.nb-trash').count(),0);await cards.first().click();assert.equal(await n('tools').isVisible(),false);await n('preview').waitFor();
 await click('preview-toggle');assert.equal(await n('content').isEditable(),false);
 await click('copy');assert.ok(await n('content').isEditable());assert.equal(await n('content').inputValue(),'Originaltext');await click('exit');await p.waitForFunction(()=>remote.size===2);
 await as('a');await cards.first().click();await click('config');await n('share').selectOption('');await click('submit');await click('exit');
 await p.waitForFunction(()=>![...remote.values()][0].shared_with);await as('b');await p.waitForFunction(()=>document.querySelector('#nb-status').textContent.includes('Synchronisiert'));
 assert.equal(await cards.count(),1);assert.match(await cards.first().textContent(),/Kopie/);
 console.log('PASS account isolation, readonly sharing, private copy, revocation');
+await as('a');await cards.first().click();await click('config');await n('share').selectOption('shared');await click('submit');await click('exit');
+await p.waitForFunction(()=>[...remote.values()][0].shared_with==='shared');
+await p.evaluate(()=>{window.disconnected=true;});
+await p.locator('.nb-trash').first().click();await p.waitForFunction(()=>document.querySelector('#nb-status').textContent.includes('offline'));
+assert.equal(await cards.count(),0);
+await p.evaluate(()=>{window.disconnected=false});await click('refresh');
+await p.waitForFunction(()=>!![...remote.values()][0].body.deletedAt);
+assert.equal(await p.evaluate(()=>[...remote.values()][0].shared_with),'');
+const group=label=>p.locator('#nb-folders button').filter({hasText:label}).click();
+await group('Papierkorb');await p.locator('.nb-restore').click();
+await p.waitForFunction(()=>![...remote.values()][0].body.deletedAt);
+assert.equal(await p.evaluate(()=>[...remote.values()][0].shared_with),'');
+await group('Alle Notizen');
+console.log('PASS offline trash, membership release, private restore');
 await as('a');await cards.first().click();await p.evaluate(()=>{window.disconnected=true;const r=[...remote.values()][0];r.body.title='Remote';r.rev++});
 await click('config');await n('title').fill('Meine Fassung');await click('submit');await click('exit');
 await p.waitForFunction(()=>document.querySelector('#nb-status').textContent.includes('offline'));
@@ -58,6 +72,26 @@ await click('remove');assert.equal(await p.locator('.nb-items > g').count(),0);a
 await p.waitForTimeout(460);await event('pointerdown',5,110,320,'touch');await event('pointerdown',6,155,320,'touch');const z=await n('fit').textContent();await event('pointermove',6,205,340,'touch');assert.notEqual(await n('fit').textContent(),z);
 await event('pointerup',6,205,340,'touch');await event('pointerup',5,110,320,'touch');
 console.log('PASS pen, palm suppression, lasso move, delete, undo, pinch');
+await click('exit');
+await click('new-text');await n('title').fill('Papierkorb-Test');await click('submit');await n('content').fill('Privater Inhalt');await click('exit');
+await p.waitForFunction(()=>[...remote.values()].some(r=>r.body.title==='Papierkorb-Test'));
+await p.evaluate(()=>{window.firstId=[...remote.values()].find(r=>r.body.title==='Papierkorb-Test').id;});
+const removeTest=async()=>{
+  await p.locator('.nb-card').filter({hasText:'Papierkorb-Test'}).locator('.nb-trash').click();
+  await p.waitForFunction(()=>!!remote.get(firstId).body.deletedAt);
+  await group('Papierkorb');
+};
+await removeTest();
+await p.evaluate(()=>{const other=remote.get(firstId);other.rev++;other.body.archived=false;delete other.body.deletedAt;other.body.title='Papierkorb-Test neuer Stand';});
+await p.locator('.nb-danger:visible').click();
+await p.waitForFunction(()=>document.querySelector('#nb-status').textContent.includes('zwischenzeitlich'));
+await group('Alle Notizen');await cards.filter({hasText:'neuer Stand'}).waitFor();
+await removeTest();await p.locator('.nb-danger:visible').click();
+await p.waitForFunction(()=>remote.get(firstId).body.purged);
+assert.ok(!JSON.stringify(await p.evaluate(()=>remote.get(firstId))).includes('Privater Inhalt'));
+assert.equal(await cards.count(),0);await group('Alle Notizen');
+assert.equal(await cards.filter({hasText:'Papierkorb-Test'}).count(),0);
+console.log('PASS stale purge rejected, final purge removed content, no blank copy');
 assert.deepEqual(errors,[]);
 }catch(e){console.error(e.message,await n('status').textContent().catch(()=>''),await n('state').textContent().catch(()=>''));await p.screenshot({path:'integration-error.png'});process.exitCode=1}finally{await browser.close()}
 })().catch(e=>{console.error(e.message.slice(0,480));process.exit(1)})

@@ -10,7 +10,7 @@ const out=ext=>path.join(dir,'text-'+suffix+ext);
 (async()=>{
  const browser=await (wk?webkit:chromium).launch(wk?{headless:true}:{channel:'msedge',headless:true});
  const p=await browser.newPage({viewport:phone?{width:390,height:844}:wk?{width:820,height:1100}:{width:1280,height:840},isMobile:wk||phone,hasTouch:wk||phone,acceptDownloads:true});
- const n=s=>p.locator('#nb-'+s), click=s=>n(s).click(), cards=p.locator('#nb-cards button');
+ const n=s=>p.locator('#nb-'+s), click=s=>n(s).click(), cards=p.locator('#nb-cards .nb-open');
  const source='# Vorlesung · Mechanik\n\n**Aufgabe** für nächste Woche\n- Lagerkräfte bestimmen\n- Maße prüfen\n\n$F = m \\cdot a$\n\n<em>kein HTML</em>\n';
  const shot=name=>p.screenshot({path:out(name+'.png')});
  const errors=[];

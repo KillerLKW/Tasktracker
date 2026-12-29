@@ -1853,8 +1853,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #nb-folders button[aria-pressed=true] { background:var(--accent-soft) }
 #nb-folders small { margin-left:auto }
 #nb-cards { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,242px),1fr));gap:12px; }
-#nb-cards button { min-height:138px; display:flex; flex-direction:column; align-items:stretch; justify-content:start; text-align:left; gap:9px; padding:16px; border-radius:17px; overflow-wrap:anywhere }
-#nb-cards button > * { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+#nb-cards .nb-open { min-height:138px; display:flex; flex-direction:column; align-items:stretch; justify-content:start; text-align:left; gap:9px; padding:16px; border-radius:17px; overflow-wrap:anywhere }
+#nb-cards .nb-open > * { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
 #nb-cards strong {font-size:16px}
 #nb-cards small,#nb-cards span {font-weight:400; color:var(--muted);line-height:1.45}
 #nb-cards small { margin-top:auto; font-size:12px }
@@ -1906,7 +1906,7 @@ dialog.nb-box { width:min(440px,calc(100vw - 24px)); max-width:100%;border-radiu
   #nb-pages { max-width:89px!important }
   #nb-tools input[type=range] {width:62px}
   #nb-fit { font-size:12px }
-  #nb-cards button { min-height:110px }
+  #nb-cards .nb-open { min-height:110px }
 }
 @media(max-height:500px) { #nb-edit .nb-row {padding:2px 4px} #nb-edit #nb-tools button {min-height:32px;width:32px} #nb-edit #nb-tools:has(+ #nb-pad + #nb-type:not([hidden])) {display:none} #nb-type { max-height:48% } }
 #nb-edit #nb-export {width:86px}
@@ -1985,4 +1985,25 @@ dialog.nb-box { width:min(440px,calc(100vw - 24px)); max-width:100%;border-radiu
   #nb-library > .nb-row:has(#nb-refresh:not([hidden])) #nb-import { grid-column:1 }
   #nb-library > .nb-row #nb-refresh { grid-column:2;grid-row:2 }
   #nb-library > .nb-row:has(#nb-refresh:not([hidden])) #nb-search {grid-column:1/-1}
+}
+
+/* Keep the delete action outside the button that opens the note. */
+#nb-cards .nb-card { position:relative;display:flex;flex-direction:column;min-width:0 }
+#nb-cards .nb-open { width:100%;flex:1 }
+#nb-cards .nb-card:has(.nb-trash) .nb-open strong { padding-right:34px }
+#nb-cards .nb-trash { position:absolute;right:6px;top:6px;border-color:transparent;background:transparent;color:var(--muted) }
+#nb-cards .nb-trash:hover,#nb-cards .nb-trash:focus-visible { background:var(--danger-bg); color:var(--danger) }
+#nb-cards .nb-trash svg {width:18px;height:18px}
+.nb button.nb-danger { color:var(--danger); background:var(--danger-bg);border-color:transparent }
+.nb button.nb-danger:hover:not(:disabled) { background:var(--danger);color:var(--surface) }
+#nb-cards .nb-card:has(.nb-trash-actions) { border-radius:17px;border:1px solid var(--border);background:var(--surface) }
+#nb-cards .nb-card:has(.nb-trash-actions) .nb-open { border:0;border-bottom-left-radius:0;border-bottom-right-radius:0;border-top-left-radius:16px;border-top-right-radius:16px }
+#nb-cards .nb-trash-actions { padding:6px;gap:6px }
+#nb-cards .nb-trash-actions button { flex:1 1 149px;font-size:13px;padding:8px 6px;min-height:42px }
+#nb-trash-hint {margin:0 0 12px}
+#nb-form #nb-delete {font-size:13px}
+#nb-open-trash { margin-top:10px }
+@media(max-width:440px) {
+  #nb-form #nb-delete:not([hidden]) ~ #nb-submit {flex-basis:100%}
+  #nb-form #nb-delete:not([hidden]), #nb-form #nb-archive:not([hidden]) {flex:1 1 auto}
 }
