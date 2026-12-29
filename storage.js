@@ -104,6 +104,33 @@ const taskTime = (() => {
   function transition(value, action, now = Date.now(), mode, configuration) {
     if (value != null && !valid(value)) throw new Error("Ungültige Zeiterfassung. Die Daten bleiben erhalten.");
     const s = structuredClone(value || fresh(mode));
+    if (action === "correct") {
+      if (s.startedAt !== null) throw new Error("Bitte den Timer zuerst pausieren.");
+      if (JSON.stringify(value) !== configuration.expected) throw new Error("Die Zeit wurde inzwischen geändert. Bitte erneut öffnen.");
+      const total = configuration.totalMs;
+      if (!Number.isSafeInteger(total) || total < 0) throw new Error("Ungültige Arbeitszeit.");
+      const corrected = fresh(s.mode, s.pomodoroSettings);
+      corrected.totalMs = total;
+      if (!total) return corrected;
+
+      // Keep older sessions on their original dates.
+      corrected.entries = s.entries;
+      let remove = s.totalMs - total;
+      while (remove > 0 && corrected.entries.length) {
+        const last = corrected.entries.at(-1);
+        if (last.durationMs > remove) {
+          last.durationMs -= remove;
+          break;
+        }
+        remove -= last.durationMs;
+        corrected.entries.pop();
+      }
+      if (total > s.totalMs) {
+        const durationMs = total - s.totalMs;
+        corrected.entries.push({ id: crypto.randomUUID(), at: now - durationMs, durationMs, mode: s.mode });
+      }
+      return corrected;
+    }
     if (action === "configure") {
       if (!validSettings(configuration)) throw new Error("Bitte ganze Minuten von 1 bis 180 und 1 bis 12 Runden eingeben.");
       if (s.startedAt !== null || s.elapsedMs > 0 || s.rounds > 0 || s.phase !== "focus") throw new Error("Bitte die aktuelle Sitzung zuerst beenden. Erfasste Arbeitszeit bleibt erhalten.");

@@ -27,7 +27,7 @@ jobs:
       - name: Checkout tested Drive release
         uses: actions/checkout@v6
         with:
-          ref: 94b7ec04eb385b5c17d05500423d27bdba143b2f
+          ref: 6c261ad6c7212aa14058188de393f176d567e5d5
           path: _drive
           persist-credentials: false
       - name: Configure Pages

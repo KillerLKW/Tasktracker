@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=semester-stats-1">
-    <script src="storage.js?v=stats-1" defer></script>
+    <link rel="stylesheet" href="styles.css?v=time-edit-1">
+    <script src="storage.js?v=time-edit-1" defer></script>
     <script src="cloud.js?v=main-projects-1" defer></script>
-    <script src="app.js?v=main-projects-1" defer></script>
+    <script src="app.js?v=time-edit-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -448,6 +448,7 @@
               <p id="time-status" role="status">Wähle eine Aufgabe aus.</p>
               <p class="time-help">Standard: zählt aufwärts. Pomodoro: Fokus und Pausen wechseln sich ab. Zeiten und Runden stellst du unter „Pomodoro einstellen“ ein. Jede Phase wird von dir gestartet. Nur Arbeitszeit zählt. Beenden setzt die Sitzung zurück; erfasste Zeiten und Einstellungen bleiben erhalten.</p>
               <p id="time-total">Erfasste Arbeitszeit: 00:00:00</p>
+              <button class="button" type="button" id="time-edit">Arbeitszeit bearbeiten</button>
               <ul id="time-history" aria-label="Zeiteinträge"></ul>
             </div>
           </details>
@@ -725,6 +726,24 @@
         <div class="dialog-actions">
           <button class="button" id="cancel-task" type="button">Abbrechen</button>
           <button class="button button-primary" id="save-task" type="submit">Aufgabe erstellen</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="task-dialog" id="time-correction" aria-labelledby="correction-title">
+      <form>
+        <h2 id="correction-title">Arbeitszeit bearbeiten</h2>
+        <p id="correction-task"></p>
+        <div class="duration-fields">
+          <label>Stunden<input name="hours" type="number" inputmode="numeric" min="0" max="9999999" required></label>
+          <label>Minuten<input name="minutes" type="number" inputmode="numeric" min="0" max="59" required></label>
+          <label>Sekunden<input name="seconds" type="number" inputmode="numeric" min="0" max="59" required></label>
+        </div>
+        <p>Die Korrektur beendet die Sitzung. Kürzungen betreffen die letzten Einträge zuerst. Zusätzliche Zeit wird als Eintrag bis jetzt erfasst.</p>
+        <p role="alert" hidden></p>
+        <button class="button" type="button" id="time-clear">Zeit zurücksetzen</button>
+        <div class="correction-actions">
+          <button type="button" class="button" id="time-cancel">Abbrechen</button>
+          <button type="submit" class="button primary">Speichern</button>
         </div>
       </form>
     </dialog>

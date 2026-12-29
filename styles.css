@@ -1819,3 +1819,10 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
   #stats-map .activity-metric { flex: 1 1 100%; }
   #stats-map .activity-metric button { flex: 1; }
 }
+
+#time-correction p { overflow-wrap: anywhere; font-size: 14px; }
+.duration-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.duration-fields label { min-width: 0; font-size: 13px; }
+.duration-fields input { display: block; width: 100%; min-width: 0; margin-top: 6px; padding: 8px; font-size: 16px; }
+.correction-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+#time-clear { color: var(--danger); }
