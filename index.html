@@ -9,7 +9,7 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=time-edit-1">
+    <link rel="stylesheet" href="styles.css?v=time-edit-2">
     <script src="storage.js?v=time-edit-1" defer></script>
     <script src="cloud.js?v=main-projects-1" defer></script>
     <script src="app.js?v=time-edit-1" defer></script>
@@ -416,7 +416,9 @@
               <svg class="time-ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="time-ring-track" cx="60" cy="60" r="54"/><circle id="time-ring-progress" cx="60" cy="60" r="54" pathLength="100"/></svg>
               <div class="time-clock-content"><output id="time-clock" role="timer" aria-label="Timer">00:00:00</output><span id="time-phase">Arbeitszeit</span></div>
             </div>
-            <div class="time-actions"><button class="button button-primary" id="time-toggle" type="button">Starten</button><button class="button" id="time-stop" type="button">Beenden</button></div>
+            <div class="time-actions"><button class="button button-primary" id="time-toggle" type="button">Starten</button><button class="button" id="time-stop" type="button">Beenden</button>
+              <button class="button" type="button" id="time-edit">Arbeitszeit bearbeiten</button>
+            </div>
             <ol class="time-phases" aria-label="Pomodoro-Phasen" hidden><li data-phase="focus">Fokus<span>25 min</span></li><li data-phase="short">Pause<span>5 min</span></li><li data-phase="long">Lange Pause<span>15 min</span></li></ol>
             <p class="time-phase-hint" id="time-phase-hint" hidden>Jede Phase wird von dir gestartet.</p>
             <details class="time-pomodoro-settings" id="time-pomodoro-settings" hidden>
@@ -448,7 +450,6 @@
               <p id="time-status" role="status">Wähle eine Aufgabe aus.</p>
               <p class="time-help">Standard: zählt aufwärts. Pomodoro: Fokus und Pausen wechseln sich ab. Zeiten und Runden stellst du unter „Pomodoro einstellen“ ein. Jede Phase wird von dir gestartet. Nur Arbeitszeit zählt. Beenden setzt die Sitzung zurück; erfasste Zeiten und Einstellungen bleiben erhalten.</p>
               <p id="time-total">Erfasste Arbeitszeit: 00:00:00</p>
-              <button class="button" type="button" id="time-edit">Arbeitszeit bearbeiten</button>
               <ul id="time-history" aria-label="Zeiteinträge"></ul>
             </div>
           </details>
