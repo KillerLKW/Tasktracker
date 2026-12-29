@@ -1037,7 +1037,7 @@ function createTimerView(app, views) {
 
   return Object.freeze({
     init: initTimerView, render: renderTimePanel, selectTask, openForTask,
-    createTaskButton: createTimeButton, formatTime: timeClock
+    createTaskButton: createTimeButton, formatTime: timeClock, recordedWork
   });
 }
 
@@ -1750,6 +1750,107 @@ function createHomeView(app, views) {
     return [...projects].sort((a, b) => compareProjectEntries(a, b, order));
   }
 
+  let projectRefresh = null;
+  function openProjectPage(key, name) {
+    const tracker = app.trackerGroups().find(group => group.active);
+    const scope = tracker?.scope;
+    const page = document.createElement('dialog');
+    page.setAttribute('aria-label', name);
+    page.id = 'project-overview';
+    const root = document.createElement('div');
+    page.append(root);
+    const content = root.attachShadow({mode:'open'});
+    content.innerHTML = `
+      <style>
+        :host {display:block; color:inherit; font:inherit; overflow-wrap:anywhere}
+        header,.line {display:flex;align-items:center;justify-content:space-between;gap:12px}
+        h1,h2,p {margin:0}
+        h1 {font-size:1.55rem;line-height:1.25}
+        h2 {font-size:1.05rem}
+        section {margin-top:24px}
+        button {font:inherit;color:inherit;cursor:pointer;background:transparent;border:0;
+          text-align:left;padding:10px 0;min-height:44px;overflow-wrap:anywhere}
+        button:hover {text-decoration:underline}
+        header button {font-weight:600}
+        .grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:0 28px}
+        .line {width:100%;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)}
+        small,p {opacity:.72;font-size:.88rem}
+        small {flex-shrink:0;font-variant-numeric:tabular-nums}
+        p {padding:10px 0}
+        summary {cursor:pointer;padding:12px 0}
+      </style>
+      <header><h1></h1><button autofocus>Zurück</button></header>
+      <div class="grid">
+        <section><header><h2>Aufgaben</h2><button>+ Aufgabe</button></header>
+          <div id="todo"></div><details><summary></summary><div id="done"></div></details>
+        </section>
+        <section><header><h2>Zeiten</h2><strong></strong></header><div id="times"></div></section>
+        <section><header><h2>Notizen</h2><button>+ Notiz</button></header><div id="notes"></div></section>
+        <section><header><h2>Dokumente</h2><button>+ Textdokument</button></header><div id="docs"></div></section>
+      </div>`;
+    const get = selector => content.querySelector(selector);
+    get('h1').textContent = name;
+    const [back, add, write, type] = content.querySelectorAll('button');
+    back.onclick = () => page.close();
+    add.onclick = () => views.editor.newTask({key, space:tracker?.id});
+    function row(list, title, detail, action) {
+      const button = document.createElement('button');
+      button.className = 'line';
+      button.textContent = title;
+      if (detail) {
+        const label = document.createElement('small');
+        label.textContent = detail;
+        button.append(label);
+      }
+      button.onclick = action;
+      list.append(button);
+    }
+    function renderTasks() {
+      if (scope !== app.trackerGroups().find(group => group.active)?.scope) {
+        page.close();
+        return;
+      }
+      const tasks = app.localTasks.filter(task => !task.deletedAt && projectKey(task) === key);
+      const date = task => task.dueDate || task.plannedDate || '';
+      tasks.sort((a,b) => (date(a)||'9999').localeCompare(date(b)||'9999'));
+      const todo = get('#todo'), done = get('#done'), times = get('#times');
+      for (const list of [todo, done, times]) list.replaceChildren();
+      let total = 0;
+      for (const task of tasks) {
+        const edit = () => views.editor.openTask(task.id);
+        const day = date(task);
+        row(task.completed ? done : todo, task.title, day && day.split('-').reverse().join('.'), edit);
+        const ms = task.timeTracking ? views.timer.recordedWork(task.timeTracking) : 0;
+        if (ms > 0) {
+          total += ms;
+          row(times, task.title, views.timer.formatTime(ms), edit);
+        }
+      }
+      if (!todo.childElementCount) todo.textContent = 'Keine offenen Aufgaben';
+      get('summary').textContent = 'Erledigt (' + done.childElementCount + ')';
+      get('strong').textContent = views.timer.formatTime(total);
+      if (!total) times.textContent = 'Keine Zeit erfasst';
+    }
+    page.style.cssText = 'width:min(920px,96vw);max-width:96vw;height:92dvh;max-height:96dvh;box-sizing:border-box;padding:clamp(16px,3vw,32px);overflow:auto;border:0;border-radius:20px;margin:auto';
+    document.body.append(page);
+    page.showModal();
+    renderTasks();
+    const stop = views.notes.projectLibrary(key, name, write, type, items => {
+      const notes = get('#notes'), docs = get('#docs');
+      notes.replaceChildren();
+      docs.replaceChildren();
+      for (const item of items) row(item.text ? docs : notes, item.title, '', item.open);
+      if (!notes.childElementCount) notes.textContent = 'Keine Notizen';
+      if (!docs.childElementCount) docs.textContent = 'Keine Dokumente';
+    });
+    projectRefresh = renderTasks;
+    page.onclose = () => {
+      projectRefresh = null;
+      stop();
+      page.remove();
+    };
+  }
+
   let lastTrackerScope;
   function renderProjectMenu() {
     const groups = app.trackerGroups();
@@ -1763,7 +1864,13 @@ function createHomeView(app, views) {
     const top = scroll.scrollTop;
     const focused = menu.contains(document.activeElement) ? document.activeElement.getAttribute('aria-controls') : null;
 
-    function select(key) {
+    async function select(key) {
+      if (key) {
+        await app.closeMobileMenu();
+        const project = projectMenuEntries().find(([id]) => id === key);
+        if (project) openProjectPage(key, project[1]);
+        return;
+      }
       app.taskScope.chooseOne();
       if (app.view === "notes") { app.closeMobileMenu(); views.notes.forProject(key, projectMenuEntries().find(([id]) => id === key)?.[1]); return; }
       if (app.view === "stats") { views.stats.selectProject(key); app.closeMobileMenu(); return; }
@@ -2544,7 +2651,7 @@ function createHomeView(app, views) {
     init: initHomeView, render: renderHomeView, updateFiltersForView: updateTaskFiltersForView,
     getFilters, resetFilters, updateProjectSelection, clearProjectFilter: () => { selectedProjectKey = ""; },
     showCompletedOnStart: () => { viewStatusFilters.home = "done"; },
-    projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, reorderProject,
+    projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, refreshProject: () => projectRefresh?.(), reorderProject,
     only: key=>{resetFilters();selectedProjectKey=key;updateProjectSelection();},
     change:(key,remove)=>{const name=projectMenuEntries().find(([k])=>k===key)?.[1];if(name)return changeProject(key,name,remove);},
     groupHomeTasks, createTaskActions, createPlanTodayButton, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, bindProjectMenu, createTaskProgress,
@@ -4011,6 +4118,7 @@ let quickSubtaskSaving = false;
 // Refresh date groups after midnight, including when returning from standby.
 let homeRefreshTimer;
 function refreshHomeTasks() {
+  views.home.refreshProject();
   views.notes.refresh();
   taskScope.controls();
   clearTimeout(homeRefreshTimer);
@@ -6019,7 +6127,8 @@ function createNotebook() {
   };
   const who=()=>cloudLink && cloudLink.accountId===trackerCloud.session?.accountId ? cloudLink.accountId : '';
   const scope=()=>who()?JSON.stringify([trackerCloud.config?.clientId,who()]):JSON.stringify(['local',viewApp.editorDraftScope()]);
-  const visible=()=>activeView==='notes'||related.open||editor.open||settings.open;
+  let projectUpdate = null;
+  const visible=()=>projectUpdate || activeView==='notes'||related.open||editor.open||settings.open;
   let account='', owner='', notes=new Map(), current=null, pending=null, target=null, filter='', query='', fetched=false;
   let database, chain=Promise.resolve(), syncPending=false, syncTimer, busy=false, latest='', warning='', localFailure='';
   const describe=b=>b?.title?.trim()||'Ohne Titel';
@@ -6231,15 +6340,15 @@ function createNotebook() {
   $('close-related').onclick=()=>related.close();
   related.onclose=()=>{document.getElementById('notes-view').append($('library'));target=null;renderList();};
   $('search').oninput=e=>{query=e.target.value.toLocaleLowerCase('de');renderList();};
-  function belongs(r){
+  function belongs(r, selection = target){
     const link=r.body.link;
-    if(!target)return true;
+    if(!selection)return true;
     if(!link)return false;
     const shared=(cloudSpaces||[]).find(s=>s.id===r.share);
     // A project owner's original and the member's scoped space use different space IDs.
-    const mirror=shared?.shared_key&&shared.shared_key===target.project&&target.project===link.project&&
-      (target.space===r.share||link.space===r.share&&shared.owner_id===owner);
-    return (target.space===link.space||mirror)&&(target.task?target.task===link.task:target.project===link.project);
+    const mirror=shared?.shared_key&&shared.shared_key===selection.project&&selection.project===link.project&&
+      (selection.space===r.share||link.space===r.share&&shared.owner_id===owner);
+    return (selection.space===link.space||mirror)&&(selection.task?selection.task===link.task:selection.project===link.project);
   }
   // A purge replaces all note contents with an empty version marker in the cloud.
   // This lets offline devices distinguish a deletion from an incomplete listing.
@@ -6349,6 +6458,7 @@ function createNotebook() {
   }
 
   function renderList(){
+    projectUpdate?.();
     const list=[...notes.values()].filter(r=>!r.body.purged&&belongs(r)).sort((a,b)=>String(b.changed).localeCompare(String(a.changed)));
     const folders=$('folders'), cards=$('cards'); folders.replaceChildren();cards.replaceChildren();
     const active=r=>!r.body.archived&&!r.body.deletedAt;
@@ -6404,8 +6514,8 @@ function createNotebook() {
     try{await action();}catch(e){report(e.message||'Die Datei konnte nicht gelesen werden.',true);}
     finally{busy=false;}
   }
-  function start(body=fresh(),preserveFormat=false){
-    body.link=target?{...target}:null; body.folder=filter.startsWith('o')?filter.slice(1):body.folder;
+  function start(body=fresh(),preserveFormat=false,link=target){
+    body.link=link?{...link}:null; body.folder=filter.startsWith('o')?filter.slice(1):body.folder;
     pending=fork(body); configure(pending,preserveFormat);
   }
   function configure(r,preserveFormat=false){
@@ -7321,7 +7431,24 @@ function createNotebook() {
       const url=a.href=URL.createObjectURL(file);editor.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status();
     });
   };
-  return {refresh,forTask,forProject,create};
+  function projectLibrary(key, name, write, type, show) {
+    const link = {space:cloudLink?.fileId||'', project:key.replace(/^(id|name):/,''), label:name};
+    projectUpdate = () => {
+      const items = [...notes.values()].filter(r => !r.body.purged && !r.body.deletedAt && belongs(r, link));
+      items.sort((a,b) => String(b.changed).localeCompare(String(a.changed)));
+      show(items.map(r => ({
+        title: describe(r.body) + (r.body.archived ? ' · Archiv' : ''),
+        text: isDocument(r.body),
+        open: () => openEditor(r)
+      })));
+    };
+    write.onclick = () => start(fresh(), false, link);
+    type.onclick = () => start(markdownNote('', ''), false, link);
+    refresh();
+    projectUpdate();
+    return () => { projectUpdate = null; };
+  }
+  return {refresh,forTask,forProject,create,projectLibrary};
 }
 
 // One delegated gesture layer for dynamic rows and dialogs. Native text and form actions stay intact.
