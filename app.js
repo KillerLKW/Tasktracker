@@ -797,6 +797,9 @@ function createTimerView(app, views) {
     if (statusOutput.textContent !== statusText) statusOutput.textContent = statusText;
     const unrecorded = running && (current.mode === "standard" || current.phase === "focus") ? Math.max(0, elapsed - current.elapsedMs) : 0;
     document.querySelector("#time-total").textContent = "Erfasste Arbeitszeit: " + timeClock(current.totalMs + unrecorded);
+    const edit = document.querySelector("#time-edit");
+    edit.disabled = locked || !task || running;
+    edit.textContent = running ? "Zum Bearbeiten zuerst pausieren" : "Arbeitszeit bearbeiten";
     const history = document.querySelector("#time-history");
     const historyKey = task?.id + ":" + JSON.stringify(current.entries);
     if (history.dataset.key !== historyKey) {
@@ -812,7 +815,7 @@ function createTimerView(app, views) {
   async function changeTime(action, id = selectedTimeTask, mode = timeModeSelect.value, configuration) {
     if (!app.canChangeFile() || !app.loaded || app.hasPendingDraft()) return false;
     const task = app.timeTargets().find(item => item.id === id);
-    if (!task || task.completed) return false;
+    if (!task || (task.completed && action !== "correct")) return false;
     const errorOutput = document.querySelector("#time-error");
     errorOutput.hidden = true;
     try {
@@ -825,6 +828,49 @@ function createTimerView(app, views) {
   }
 
   function initTimerView() {
+    const dialog = document.querySelector("#time-correction");
+    const form = dialog.querySelector("form");
+    const error = dialog.querySelector("[role=alert]");
+    const clear = dialog.querySelector("#time-clear");
+    let target, expected, original;
+    document.querySelector("#time-edit").addEventListener("click", () => {
+      const task = app.timeTargets().find(item => item.id === timeTaskSelect.value);
+      if (!task || task.timeTracking?.startedAt != null) return;
+      target = task.id;
+      expected = JSON.stringify(task.timeTracking);
+      original = task.timeTracking?.totalMs || 0;
+      const seconds = Math.floor(original / 1000);
+      form.elements.hours.value = Math.floor(seconds / 3600);
+      form.elements.minutes.value = Math.floor(seconds / 60) % 60;
+      form.elements.seconds.value = seconds % 60;
+      dialog.querySelector("#correction-task").textContent = task.title + " · " + timeClock(original);
+      clear.disabled = !original && !task.timeTracking?.rounds && !task.timeTracking?.elapsedMs;
+      error.hidden = true;
+      dialog.showModal();
+    });
+    dialog.querySelector("#time-cancel").onclick = () => dialog.close();
+    clear.onclick = () => saveCorrection(0);
+    form.onsubmit = event => {
+      event.preventDefault();
+      const { hours, minutes, seconds } = form.elements;
+      const total = hours.valueAsNumber * 3600 + minutes.valueAsNumber * 60 + seconds.valueAsNumber;
+      if (total && total === Math.floor(original / 1000)) return dialog.close();
+      saveCorrection(total * 1000);
+    };
+    async function saveCorrection(totalMs) {
+      if (!totalMs && !confirm("Gesamte Arbeitszeit und alle Zeiteinträge für „" + dialog.querySelector("#correction-task").textContent + "“ zurücksetzen?")) return;
+      const submit = form.querySelector("[type=submit]");
+      submit.disabled = clear.disabled = true;
+      const success = await changeTime("correct", target, undefined, { expected, totalMs });
+      submit.disabled = clear.disabled = false;
+      if (success) dialog.close();
+      else {
+        const output = document.querySelector("#time-error");
+        error.textContent = output.hidden ? "Speichern gerade nicht möglich. Bitte erneut versuchen." : output.textContent;
+        error.hidden = false;
+      }
+    }
+
     timeConfigForm.addEventListener("submit", async event => {
       event.preventDefault();
       if (!timeConfigForm.reportValidity()) return;
@@ -4152,7 +4198,7 @@ function timeTargets() {
 async function changeTime(action, id, mode, configuration) {
   if (!canChangeFile() || !tasksLoaded || trackerDraftPending()) return false;
   const task = timeTargets().find(t => t.id === id);
-  if (!task || task.completed) return false;
+  if (!task || (task.completed && action !== "correct")) return false;
   savingTask = true;
   updateFileStatus();
   try {
