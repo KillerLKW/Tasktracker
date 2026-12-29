@@ -9,10 +9,10 @@
     <title>Heute · tasktracker</title>
     <link rel="icon" href="apple-touch-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=notebook-1">
+    <link rel="stylesheet" href="styles.css?v=textdocs-1">
     <script src="storage.js?v=time-edit-1" defer></script>
     <script src="cloud.js?v=notebook-1" defer></script>
-    <script src="app.js?v=notebook-1" defer></script>
+    <script src="app.js?v=textdocs-1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -158,10 +158,11 @@
         <div class="nb" id="nb-library">
           <div class="nb-row">
             <button type="button" class="nb-main" id="nb-new">Neue Notiz</button>
+            <button type="button" id="nb-new-text" title="Neues Textdokument"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6M9 16h4"/></svg><span>Textdokument</span></button>
             <button type="button" id="nb-import">Importieren</button>
             <input id="nb-file" type="file" accept=".md,.markdown,.txt,.ttnote,.pdf" hidden>
             <input type="search" id="nb-search" placeholder="Notizen durchsuchen" aria-label="Notizen durchsuchen">
-            <button type="button" id="nb-refresh">Abgleichen</button>
+            <button type="button" id="nb-refresh" hidden>Abgleichen</button>
           </div>
           <div id="nb-status" role="status"></div>
           <div class="nb-columns">
@@ -777,8 +778,8 @@
         <div class="nb-row"><h2 id="nb-heading">Neue Notiz</h2><button id="nb-cancel" type="button" aria-label="Schließen"></button></div>
         <label>Titel<input id="nb-title" placeholder="Ohne Titel" maxlength="160" autocomplete="off"></label>
         <div class="nb-pair">
-          <label id="nb-mode-label">Format<select id="nb-mode"><option value="a4">DIN A4 · Seiten</option><option value="roll">Endlos · nach unten</option><option value="board">Freie Fläche</option></select></label>
-          <label>Papier<select id="nb-paper"><option value="grid">Kariert</option><option value="dots">Gepunktet</option><option value="lines">Liniert</option><option value="plain">Blanko</option></select></label>
+          <label id="nb-mode-label">Format<select id="nb-mode"><option value="text">Textdokument</option><option value="a4">DIN A4 · Seiten</option><option value="roll">Endlos · nach unten</option><option value="board">Freie Fläche</option></select></label>
+          <label id="nb-paper-label">Papier<select id="nb-paper"><option value="grid">Kariert</option><option value="dots">Gepunktet</option><option value="lines">Liniert</option><option value="plain">Blanko</option></select></label>
         </div>
         <label>Ordner<input id="nb-folder" placeholder="Ordner wählen oder anlegen" list="nb-names" maxlength="90" autocomplete="off"></label>
         <datalist id="nb-names"></datalist>
@@ -795,7 +796,7 @@
         <span id="nb-state" role="status"></span>
         <button id="nb-copy">Kopie</button>
         <button id="nb-config" aria-label="Notizeinstellungen"></button>
-        <select id="nb-export" aria-label="Exportieren"><option value="">Export</option><option value="md">Markdown (.md)</option><option value="pdf">PDF</option><option value="ttnote">TaskTracker (.ttnote)</option><option value="svg">SVG</option><option value="excalidraw">Excalidraw</option></select>
+        <select id="nb-export" aria-label="Exportieren"><option value="">Export</option><option value="md">Markdown (.md)</option><option value="txt">Text (.txt)</option><option value="pdf">PDF</option><option value="ttnote">TaskTracker (.ttnote)</option><option value="svg">SVG</option><option value="excalidraw">Excalidraw</option></select>
         <button id="nb-full" aria-label="Vollbild"></button>
       </div>
       <div id="nb-tools" class="nb-row" role="group" aria-label="Werkzeuge"></div>
@@ -803,6 +804,11 @@
       <section id="nb-type" hidden>
         <div class="nb-row" id="nb-markup"></div>
         <textarea id="nb-content" aria-label="Markdown-Text" placeholder="Schreiben oder Markdown einfügen …" spellcheck="true"></textarea>
+        <div id="nb-preview" tabindex="0" role="region" aria-label="Markdown-Vorschau" hidden></div>
+        <div class="nb-row" id="nb-text-footer" hidden>
+          <span id="nb-words"></span>
+          <button type="button" id="nb-preview-toggle" aria-pressed="false" aria-controls="nb-preview">Vorschau</button>
+        </div>
       </section>
       <div class="nb-row nb-bottom">
         <button id="nb-prev" aria-label="Vorige Seite"></button>

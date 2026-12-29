@@ -6152,13 +6152,13 @@ function createNotebook() {
     finally {syncPending=false;if(valid()){status(); if(!editor.open)renderList();}}
   }
   function refresh(){
-    $('new').disabled=$('import').disabled=!tasksLoaded;
+    $('new').disabled=$('new-text').disabled=$('import').disabled=!tasksLoaded;
     if(!tasksLoaded)return;
     if(account!==scope()){
       if(editor.open)editor.close(); if(settings.open)settings.close(); if(related.open)related.close();
       account=scope();owner=who();notes=new Map();current=pending=target=null;fetched=false;
       filter=query=warning=latest=localFailure=$('search').value='';$('cards').replaceChildren();$('folders').replaceChildren();
-      $('page').replaceChildren();$('content').value='';$('status').textContent='';
+      $('page').replaceChildren();$('preview').replaceChildren();$('content').value='';$('status').textContent='';
     }
     if(!visible()||fetched)return;
     fetched=true;
@@ -6219,7 +6219,7 @@ function createNotebook() {
         const d=r.body, snippet=d.pages.flatMap(p=>p.items.filter(i=>i.kind==='text').map(i=>i.text)).join(' ');
         if(query&&![d.title,d.folder,d.link?.label,snippet].join(' ').toLocaleLowerCase('de').includes(query))continue;
         const card=el('button');
-        const info=[r.foreign?'Für dich freigegeben':r.share?'Geteilt':owner?'Privat':'Lokal',d.folder,d.link?.label].filter(Boolean).join(' · ');
+        const info=[isDocument(d)?'Textdokument':'',r.foreign?'Für dich freigegeben':r.share?'Geteilt':owner?'Privat':'Lokal',d.folder,d.link?.label].filter(Boolean).join(' · ');
         card.append(el('strong',describe(d)),el('span',snippet.slice(0,140)||info),el('small',(snippet?info+' · ':'')+new Date(r.changed).toLocaleDateString('de')+(r.dirty?' · ausstehend':'')));
         card.onclick=()=>attempt(async()=>{
           if(!r.foreign)return openEditor(r);
@@ -6232,7 +6232,7 @@ function createNotebook() {
     if(!cards.childElementCount){
       const empty=el('div');empty.className='nb-empty';
       empty.append(el('h2',filter||query?'Keine passenden Notizen':target?'Noch keine Notiz zu dieser Aufgabe':'Deine erste Notiz'),
-        el('p',filter||query?'Andere Suche oder anderen Ordner wählen.':'Erstelle ein Blatt zum Schreiben und Zeichnen oder importiere ein PDF, eine Markdown-Datei oder eine TaskTracker-Notiz.'));
+        el('p',filter||query?'Andere Suche oder anderen Ordner wählen.':'Erstelle ein Textdokument oder ein Blatt zum Zeichnen. Du kannst auch Text, Markdown, PDF und TaskTracker-Notizen importieren.'));
       cards.append(empty);
     }
     $('refresh').hidden=!owner;
@@ -6242,16 +6242,17 @@ function createNotebook() {
     try{await action();}catch(e){report(e.message||'Die Datei konnte nicht gelesen werden.',true);}
     finally{busy=false;}
   }
-  function start(body=fresh()){
+  function start(body=fresh(),preserveFormat=false){
     body.link=target?{...target}:null; body.folder=filter.startsWith('o')?filter.slice(1):body.folder;
-    pending=fork(body); configure(pending);
+    pending=fork(body); configure(pending,preserveFormat);
   }
-  function configure(r){
+  function configure(r,preserveFormat=false){
     const d=r.body, adding=!!pending;
-    $('heading').textContent=adding?'Neue Notiz':'Notizeinstellungen';
     $('submit').textContent=adding?'Erstellen':'Übernehmen';
     $('title').value=d.title;$('folder').value=d.folder;
-    $('mode').value=d.mode;$('mode-label').hidden=!adding||d.pages.some(p=>p.background);
+    $('mode').value=isDocument(d)?'text':d.mode;
+    $('mode-label').hidden=!adding||preserveFormat||d.pages.some(p=>p.background);
+    updateFormat();
     $('paper').value=d.paper;
     $('names').replaceChildren(...[...new Set([...notes.values()].map(n=>n.body.folder).filter(Boolean))].map(s=>new Option(s,s)));
     $('archive').hidden=adding;$('archive').textContent=d.archived?'Wiederherstellen':'Archivieren';
@@ -6273,6 +6274,7 @@ function createNotebook() {
     $('share').onchange();settings.showModal();$('title').focus();
   }
   $('new').onclick=()=>start();
+  $('new-text').onclick=()=>start(markdownNote('',''));
   $('config').onclick=$('name').onclick=()=>configure(current);
   $('cancel').onclick=()=>settings.close();
   settings.onclose=()=>{pending=null;};
@@ -6285,11 +6287,16 @@ function createNotebook() {
     e.preventDefault();const r=pending||current; if(!r||r.foreign||scope()!==account)return;
     if($('share').value&&r.share!==$('share').value&&!confirm('Gesamte Notiz für „'+$('share').selectedOptions[0].text+'“ freigeben?'))return;
     const adding=!!pending;
-    Object.assign(r.body,{title:$('title').value.trim(),paper:$('paper').value,folder:$('folder').value.trim(),mode:$('mode').value,link:JSON.parse($('link').value||'null')});
+    const text = $('mode').value === 'text';
+    if (text) {
+      if (!r.body.pages[0].items.length) r.body.pages[0].items.push(textBox(''));
+      r.body.documentType = 'text';
+    } else if (r.body.documentType === 'text') delete r.body.documentType;
+    Object.assign(r.body,{title:$('title').value.trim(),paper:text?'plain':$('paper').value,folder:$('folder').value.trim(),mode:text?'roll':$('mode').value,link:JSON.parse($('link').value||'null')});
     r.share=$('share').value;
     if(adding&&r.body.mode!=='a4'&&r.body.pages.length>1)joinPages(r.body);
     pending=null;settings.close();save(r);
-    if(adding)openEditor(r);else{header();draw();}
+    if(adding)openEditor(r);else{header();if(!text)draw();}
   };
 
   // Safe Markdown layout: only text, numeric coordinates and whitelisted image types reach SVG.
@@ -6385,12 +6392,111 @@ function createNotebook() {
       flush();if(title)y+=4;
     }
     for(const block of blocks)svg+=group(0,block.y,block.svg);
-    return {svg:'<g font-family="Arial,sans-serif" color="'+item.color+'" fill="'+item.color+'">'+svg+'</g>',h:y,w:Math.max(30,max)};
+    return {svg:'<g font-family="Arial,sans-serif" color="'+item.color+'" fill="'+item.color+'">'+svg+'</g>',h:y,w:Math.max(30,max),blocks};
   }
   const textBox=(text,x=44,y=44,width=706)=>({kind:'text',x,y,text,width,color:'#202737'});
   function markdownNote(name,text){
-    const d=fresh(name);d.mode='roll';d.paper='plain';
+    const d=fresh(name);d.mode='roll';d.paper='plain';d.documentType='text';
     const box=textBox(text);d.pages[0].items.push(box);d.pages[0].h=Math.max(1123,100+textLayout(box).h);return d;
+  }
+  // A text document is one continuous source string. Keep its v1 representation
+  // readable by older clients. Never hide mixed content added by another editor.
+  function isDocument(d) {
+    return d?.documentType === 'text' && d.mode === 'roll' && d.pages.length === 1 &&
+      !d.pages[0].background && d.pages[0].items.length === 1 && d.pages[0].items[0].kind === 'text';
+  }
+  function updateFormat() {
+    const text = $('mode').value === 'text';
+    $('paper-label').hidden = text;
+    $('heading').textContent = text ? (pending ? 'Neues Textdokument' : 'Dokumenteinstellungen')
+      : (pending ? 'Neue Notiz' : 'Notizeinstellungen');
+  }
+  $('mode').onchange = updateFormat;
+  function showCounts() {
+    const text = $('content').value;
+    const words = text.match(/\S+/gu)?.length || 0;
+    const length = Array.from(text).length;
+    $('words').textContent = words.toLocaleString('de') + (words === 1 ? ' Wort' : ' Wörter') +
+      ' · ' + length.toLocaleString('de') + ' Zeichen';
+  }
+  function previewDocument() {
+    if (!current || !isDocument(doc()) || $('preview').hidden) return;
+    const preview = $('preview'), style = getComputedStyle(preview);
+    const width = Math.max(100, Math.floor(preview.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)));
+    const source = $('content').value;
+    if (!source.trim()) { preview.textContent = 'Noch kein Text.'; return; }
+    const result = textLayout({text:source, width, color:'currentColor'});
+    preview.innerHTML = svgRoot([0,0,width,result.h+6],result.svg);
+  }
+  function reading(show) {
+    const input = $('content'), toggle = $('preview-toggle');
+    input.hidden = show;
+    $('markup').hidden = show || !!current.foreign;
+    $('preview').hidden = !show;
+    toggle.textContent = show ? (current.foreign ? 'Quelltext' : 'Schreiben') : 'Vorschau';
+    toggle.setAttribute('aria-pressed',String(show));
+    if (show) {
+      previewDocument();
+      $('preview').scrollTop = 0;
+    } else {
+      $('preview').replaceChildren();
+      input.focus({preventScroll:true});
+    }
+  }
+  $('preview-toggle').onclick = () => reading($('preview').hidden);
+  let previewWidth = 0;
+  new ResizeObserver(([entry]) => {
+    if (previewWidth === entry.contentRect.width) return;
+    previewWidth = entry.contentRect.width;
+    if (previewWidth) previewDocument();
+  }).observe($('preview'));
+  function documentView(on) {
+    editor.classList.toggle('nb-document',on);
+    editor.setAttribute('aria-label',on ? 'Textdokument' : 'Notiz bearbeiten');
+    $('pad').hidden = editor.querySelector('.nb-bottom').hidden = on;
+    $('text-footer').hidden = !on;
+    $('type').hidden = !on;
+    $('done').hidden = on;
+    $('markup').hidden = false;
+    $('content').readOnly = on && !!current.foreign;
+    $('content').hidden = false;
+    $('content').placeholder = on ? 'Hier schreiben …' : 'Schreiben oder Markdown einfügen …';
+    $('preview').hidden = true;
+    $('preview').replaceChildren();
+    for (const opt of $('export').options) {
+      opt.hidden = opt.disabled = on ? ['svg','excalidraw'].includes(opt.value) : opt.value === 'txt';
+    }
+    if (!on) return;
+    $('content').value = pg().items[0].text;
+    $('content').setSelectionRange(0,0);
+    $('content').scrollTop = 0;
+    showCounts();
+    reading(!!current.foreign);
+  }
+  // Paginate the already laid-out rows. This preserves inline styles and keeps
+  // the source independent of the current window size and PDF page breaks.
+  function textPages(d) {
+    const source = d.pages[0].items[0].text;
+    const blocks = textLayout(textBox(source)).blocks;
+    const pages = [];
+    let lineTop = 0, bottom = 0, lines = [];
+    function appendPage() {
+      const item = textBox('');
+      const svg = '<g font-family="Arial,sans-serif" color="#202737" fill="#202737">' + lines.join('') + '</g>';
+      layouts.set(item,{text:item.text,width:item.width,color:item.color,value:{svg,w:item.width,h:bottom}});
+      pages.push({...emptyPage(),items:[item]});
+      lines = [];
+    }
+    for (const block of blocks) {
+      if (lines.length && block.y + block.h - lineTop > 1035) {
+        appendPage();
+        lineTop = block.y;
+      }
+      lines.push(group(0,block.y-lineTop,block.svg));
+      bottom = block.y + block.h - lineTop;
+    }
+    if (lines.length) appendPage();
+    return {...d,mode:'a4',paper:'plain',pages};
   }
   function joinPages(d){
     const out=emptyPage();let y=0;
@@ -6468,7 +6574,7 @@ function createNotebook() {
   const doc=()=>current.body, pg=()=>doc().pages[page];
   function header(){
     $('name').textContent=describe(doc());$('name').disabled=current.foreign;
-    $('pdf').hidden=doc().mode!=='a4';$('config').hidden=!!current.foreign;$('tools').hidden=!!current.foreign;
+    $('pdf').hidden=doc().mode!=='a4';$('config').hidden=!!current.foreign;$('tools').hidden=!!current.foreign||isDocument(doc());
     $('copy').textContent=current.foreign?'Eigene Kopie':'Kopie';
     $('add').hidden=!!current.foreign||doc().mode!=='a4';
     $('pages').replaceChildren(...doc().pages.map((p,i)=>new Option((i+1)+' / '+doc().pages.length,String(i))));
@@ -6480,11 +6586,14 @@ function createNotebook() {
     current=r; page=0;undo=[];redo=[];selection=[];gesture=null;touches.clear();writing=null;
     $('type').hidden=true;$('content').value='';
     if(!editor.open)editor.showModal();
-    header();setTool(r.foreign?'hand':'pen');fit();
+    header();
+    const text = isDocument(r.body);
+    documentView(text);
+    if (!text) { setTool(r.foreign?'hand':'pen'); fit(); }
   }
   function closeEditor(){
     if(localFailure&&!confirm('Speichern fehlgeschlagen. Ohne Export schließen?'))return;
-    finishType();editor.close();current=null;sheet.replaceChildren();paperCache=null;undo=[];redo=[];selection=[];gesture=null;touches.clear();pinch=null;$('content').value='';renderList();status();schedule(80);
+    finishType();editor.close();current=null;sheet.replaceChildren();paperCache=null;undo=[];redo=[];selection=[];gesture=null;touches.clear();pinch=null;$('content').value='';$('preview').replaceChildren();renderList();status();schedule(80);
   }
   editor.oncancel=e=>{e.preventDefault();if(writing)finishType();else closeEditor();};
   $('exit').onclick=closeEditor;
@@ -6524,7 +6633,7 @@ function createNotebook() {
     if(e.ctrlKey||e.metaKey)magnify(Math.exp(-e.deltaY*.005),e.clientX-b.left,e.clientY-b.top);
     else{dx-=e.deltaX;dy-=e.deltaY;position();extend();}
   };
-  new ResizeObserver(()=>{if(editor.open&&current)position();}).observe(pad);
+  new ResizeObserver(()=>{if(editor.open&&current&&!isDocument(doc()))position();}).observe(pad);
   function extend(){
     if(doc().mode!=='roll'||current.foreign)return;
     const p=pg();
@@ -6623,6 +6732,13 @@ function createNotebook() {
     writing=null;selection=[];$('type').hidden=true;changed();
   }
   $('content').oninput=e=>{
+    if(!current||current.foreign)return;
+    if(isDocument(doc())){
+      pg().items[0].text=e.target.value;
+      showCounts();
+      save(current);
+      return;
+    }
     if(!writing)return;
     writing.text=e.target.value;adjust(writing);draw();save(current);
     if(doc().mode==='a4'&&layout(writing).h>pg().h)report('Text länger als die Seite. Bitte auf mehrere Felder oder Seiten verteilen.',true);
@@ -6635,7 +6751,7 @@ function createNotebook() {
   }
   button('markup','done','Fertig',null,finishType).className='nb-main';
   editor.addEventListener('keydown',e=>{
-    if(e.target.matches('textarea,input,select')||current?.foreign)return;
+    if(!current||isDocument(doc())||e.target.matches('textarea,input,select')||current.foreign)return;
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click();}
     if((e.key==='Delete'||e.key==='Backspace')&&selection.length){e.preventDefault();$('remove').click();}
   });
@@ -6830,8 +6946,8 @@ function createNotebook() {
       d=JSON.parse(await f.text());validate(d);d.link=null;d.archived=false;
     }else if(ext==='pdf'){d=fresh(name);d.pages=await readPDF(f);d.paper='plain';}
     else if(['txt','md','markdown'].includes(ext))d=markdownNote(name,await f.text());
-    else throw Error('Bitte .md, .ttnote oder .pdf wählen.');
-    return ()=>{start(d);status();};
+    else throw Error('Bitte .txt, .md, .ttnote oder .pdf wählen.');
+    return ()=>{start(d,ext==='ttnote');status();};
   });
   fileInput('sheet',async f=>{
     if(doc().mode!=='a4')throw Error('PDF-Seiten lassen sich in DIN-A4-Notizen einfügen. Alternativ als eigene Notiz importieren.');
@@ -6939,7 +7055,11 @@ function createNotebook() {
     attempt(async()=>{
       const d=structuredClone(doc());validate(d);
       let file;
-      if(format==='pdf'){report('PDF wird erstellt …');file=await pdfFile(d);}
+      if(format==='pdf'){report('PDF wird erstellt …');file=await pdfFile(isDocument(d)?textPages(d):d);}
+      else if(format==='txt'||format==='md'&&isDocument(d)){
+        const mime=format==='txt'?'text/plain':'text/markdown';
+        file=new Blob([d.pages[0].items[0].text],{type:mime+';charset=utf-8'});
+      }
       else if(format==='svg')file=new Blob([svgFile(d)],{type:'image/svg+xml;charset=utf-8'});
       else if(format==='md'){
         const md=d.pages.map(p=>p.items.filter(i=>i.kind==='text'||i.kind==='image').sort((a,b)=>a.y-b.y||a.x-b.x).map(i=>i.kind==='text'?i.text:'![Bild]('+i.src+')').join('\n\n')).join('\n\n---\n\n');

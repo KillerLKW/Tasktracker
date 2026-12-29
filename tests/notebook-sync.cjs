@@ -34,7 +34,9 @@ await cards.first().click();await click('config');await n('share').selectOption(
 await p.waitForFunction(()=>[...remote.values()][0].shared_with==='shared');
 console.log('PASS intentional per-note sharing, task text copied');
 const as=acct=>p.evaluate(u=>{window.who=u;cloudLink.accountId=u;views.notes.refresh()},acct);
-await as('b');await cards.first().click();assert.equal(await n('tools').isVisible(),false);await click('copy');assert.ok(await n('tools').isVisible());await click('exit');await p.waitForFunction(()=>remote.size===2);
+await as('b');await cards.first().click();assert.equal(await n('tools').isVisible(),false);await n('preview').waitFor();
+await click('preview-toggle');assert.equal(await n('content').isEditable(),false);
+await click('copy');assert.ok(await n('content').isEditable());assert.equal(await n('content').inputValue(),'Originaltext');await click('exit');await p.waitForFunction(()=>remote.size===2);
 await as('a');await cards.first().click();await click('config');await n('share').selectOption('');await click('submit');await click('exit');
 await p.waitForFunction(()=>![...remote.values()][0].shared_with);await as('b');await p.waitForFunction(()=>document.querySelector('#nb-status').textContent.includes('Synchronisiert'));
 assert.equal(await cards.count(),1);assert.match(await cards.first().textContent(),/Kopie/);

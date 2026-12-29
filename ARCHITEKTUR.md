@@ -4,6 +4,7 @@
 | --- | --- |
 | Oberfläche | `index.html`, `styles.css`, `app.js` mit `createNotebook()`, Route `#notizen`. Darstellung, Gesten, Export und Import sind Teil des ausgelieferten Skripts. |
 | Daten | Version 1 mit Seiten, Papier, frei positionierten Objekten, optionaler Verknüpfung und Ordner. Eigene Notizen in IndexedDB `tasktracker-notebook-v1/docs`, nach Supabase-Projekt und Konto bzw. lokalem Arbeitsbereich getrennt. Bestehende Tracker und Kurztexte bleiben im bisherigen Speicher. |
+| Textdokumente | `documentType: "text"` kennzeichnet ein fortlaufendes Textdokument mit einem Textobjekt im bisherigen formatkompatiblen Seitenmodell. `documentView` öffnet den Editor, `textPages` verteilt den formatierten Text beim PDF-Export auf A4-Seiten. Gemischte Inhalte bleiben auf der Zeichenfläche sichtbar. |
 | Abgleich | `cloud.js` mit `trackerCloud.notebook` und `supabase/notes.sql` mit `tracker_notes` und `tracker_note_save`. Optimistische Revision je Notiz, lokale Versionsmarke je Registerkarte, private Konfliktkopien. Mitglieder lesen über die bestehende Zugriffsprüfung von `tracker_spaces`. Die Freigabe ist getrennt von der Aufgabenverknüpfung und wird nicht in die Exportdatei übernommen. |
 | PDF | Mozilla PDF.js 5.6.205 (Apache-2.0) ist mit Lizenz im HTML enthalten. Die unveränderten Module `pdfjs-dist/legacy/build/pdf.min.mjs` und `pdf.worker.min.mjs` sind jeweils gzip-komprimiert und Base64-kodiert in `pdfjs-lib` und `pdfjs-worker`. Erst ein PDF-Import entpackt sie lokal. Kein externer Dienst, kein Build vor dem Start. |
 | Veröffentlichung | Der bestehende Pages-Workflow liefert die sieben freigegebenen Website-Dateien auf `/` und `/supabase/` aus. SQL, Prüfungen und Dokumentation sind nicht im Website-Artefakt. Der separate Drive-Stand bleibt unverändert. |
@@ -15,3 +16,5 @@ Aus dem Repository-Stamm mit Node und separat bereitgestellten Testabhängigkeit
 - `node tests/notebook.cjs` prüft Eingabe, Export, erneuten Import und Wiederherstellung. Für WebKit zusätzlich `wk`, für Telefonbreite `wk phone` anhängen.
 - `node tests/notebook-sync.cjs` prüft Aufgabenkontext, Freigabe, Kontowechsel, Offlinekonflikte, Stift und Gesten mit einer simulierten Cloud.
 - `node tests/notebook-db.cjs` prüft die SQL-Einrichtung und drei Testidentitäten in einer flüchtigen Datenbank.
+
+- `node tests/text-documents.cjs` prüft Textdokumente, Vorschau, Speichern, Export, Seitenumbrüche und den Wechsel zur Zeichenfläche. Auch mit `wk` und `wk phone` ausführbar.

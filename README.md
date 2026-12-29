@@ -87,6 +87,8 @@ In den Einstellungen können Eigentümer Einladungen zurücknehmen und Zugriffe 
 
 ## Notizbuch
 
+Mit **Notizen → Textdokument** schreibst du auf einer durchgehenden Seite. Wähle **Vorschau**, um die Markdown-Formatierung zu prüfen. Mit **Schreiben** kommst du zurück. Unter **Export** findest du den eingegebenen Text als `.txt` oder `.md`, die formatierte Fassung als PDF mit automatischen Seitenumbrüchen und die bearbeitbare TaskTracker-Datei `.ttnote`. Importierte `.txt`- und `.md`-Dateien öffnen sich standardmäßig als Textdokument. **Neue Notiz** öffnet weiterhin ein Blatt für Handschrift und frei platzierte Inhalte.
+
 Unter **Menü → Notizen** kannst du ein Blatt anlegen oder eine Markdown-Datei, ein PDF oder eine `.ttnote` importieren. Aus einer Aufgabe oder dem Timer öffnet **Notizbuch öffnen** die zugehörigen Notizen. Der bisherige kurze Aufgabentext bleibt separat gespeichert. Bei geteilten Projekten bleibt dieser Kurztext Teil der geteilten Aufgabe.
 
 - Wähle DIN A4 für einzelne Seiten, eine nach unten wachsende Seite oder eine freie Fläche. Papier gibt es blanko, kariert, liniert oder gepunktet.

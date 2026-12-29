@@ -30,7 +30,7 @@ assert.equal((await PDFDocument.load(fs.readFileSync(suffix+'.pdf'))).getPageCou
 await click('exit');await p.reload();await p.locator('#nb-cards button').first().waitFor();await shot('saved');await p.locator('#nb-cards button').first().click();assert.equal(await p.locator('.nb-items > g').count(),3);await click('exit');
 await f('file').setInputFiles(suffix+'.ttnote');await click('submit');await click('eraser');box=await f('page').boundingBox();await p.mouse.click(...point(120,380));assert.equal(await p.locator('.nb-items > g').count(),2);await click('exit');
 await f('file').setInputFiles(suffix+'.pdf');await f('submit').waitFor({timeout:14000});await click('submit');await p.locator('.nb-bg image').waitFor();await shot('pdf');await down('pdf');await click('exit');
-await f('file').setInputFiles(suffix+'.md');await click('submit');assert.equal(await p.locator('.nb-items > g').count(),1);await click('exit');
+await f('file').setInputFiles(suffix+'.md');await click('submit');assert.equal(await f('content').inputValue(),fs.readFileSync(suffix+'.md','utf8'));assert.ok(await f('pad').isHidden());await click('exit');
 assert.deepEqual(errors,[]); console.log('PASS '+suffix);
 }catch(e){console.error(e.message,await f('status').textContent().catch(()=>''),await f('state').textContent().catch(()=>''));await shot('error');process.exitCode=1}finally{await browser.close()}
 })().catch(e=>{console.error(e.message.slice(0,450));process.exit(1)})

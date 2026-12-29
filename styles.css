@@ -1916,3 +1916,73 @@ dialog.nb-box { width:min(440px,calc(100vw - 24px)); max-width:100%;border-radiu
 #nb-color::-moz-color-swatch {border:0}
 #nb-edit #nb-name {font-size:15px}
 @media(max-width:365px){#nb-edit #nb-name {min-width:36px} #nb-edit #nb-export {width:72px} #nb-edit #nb-copy {font-size:12px}}
+
+/* Text documents share notebook storage and Markdown controls, without the drawing surface. */
+#nb-edit.nb-document #nb-type {
+  display:flex;
+  flex:1 1 0;
+  flex-direction:column;
+  min-height:0;
+  max-height:none;
+  overflow:hidden;
+}
+#nb-edit.nb-document #nb-markup { flex:none; gap:5px }
+#nb-edit.nb-document #nb-markup button { min-width:38px; font-size:15px; padding:6px 9px }
+#nb-fmt-F { font-weight:750 }
+#nb-fmt-K { font-style:italic }
+#nb-edit.nb-document :is(#nb-content,#nb-preview) {
+  flex:1 1 0;
+  display:block;
+  min-height:0;
+  width:100%;
+  max-width:824px;
+  margin:0 auto;
+  padding:clamp(20px,4vw,48px) clamp(18px,4vw,50px);
+  border:0;
+  border-radius:0;
+  background:var(--surface);
+  color:var(--text);
+  font:400 18px/1.7 "Segoe UI",system-ui,sans-serif;
+  resize:none;
+  overflow:auto;
+  overscroll-behavior:contain;
+  tab-size:4;
+  outline-offset:-2px;
+}
+#nb-edit.nb-document #nb-content:focus { outline:none; caret-color:var(--accent) }
+#nb-edit.nb-document #nb-preview svg { display:block; max-width:100%; height:auto; user-select:text }
+#nb-edit.nb-document #nb-text-footer {
+  justify-content:space-between;
+  flex:none;
+  border-top:1px solid var(--border);
+  padding:6px max(14px,calc((100% - 734px) / 2));
+}
+#nb-words { color:var(--muted); font-size:13px }
+#nb-preview-toggle { color:var(--accent) }
+@media(max-width:720px) {
+  #nb-library > .nb-row { gap:6px }
+  #nb-library > .nb-row button { padding:7px 9px }
+  #nb-edit.nb-document #nb-content { font-size:17px }
+}
+@media(max-width:429px) {
+  #nb-new-text svg { display:none }
+  #nb-library > .nb-row :is(#nb-new,#nb-new-text,#nb-import) {flex:1 1 auto;padding-inline:5px;font-size:13px}
+  #nb-library > .nb-row #nb-search {flex:1 1 140px;order:1}
+  #nb-library #nb-refresh {order:2}
+  #nb-edit.nb-document #nb-markup button {padding:4px 6px; min-width:30px}
+}
+
+#nb-form .nb-pair:has(#nb-mode-label[hidden]):has(#nb-paper-label[hidden]) {display:none}
+#nb-library > .nb-row button { min-width:max-content }
+@media(max-width:429px) {
+  #nb-library > .nb-row { display:grid; grid-template-columns:1fr 1.18fr 1fr }
+  #nb-library > .nb-row #nb-search { grid-column:1 / -1; width:100% }
+  #nb-library > .nb-row:has(#nb-refresh:not([hidden])) #nb-search { grid-column:1 / 3 }
+}
+@media(max-width:355px) {
+  #nb-library > .nb-row { grid-template-columns:1fr 1fr }
+  #nb-library > .nb-row #nb-import { grid-column:1 / -1 }
+  #nb-library > .nb-row:has(#nb-refresh:not([hidden])) #nb-import { grid-column:1 }
+  #nb-library > .nb-row #nb-refresh { grid-column:2;grid-row:2 }
+  #nb-library > .nb-row:has(#nb-refresh:not([hidden])) #nb-search {grid-column:1/-1}
+}
