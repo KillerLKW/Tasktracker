@@ -1586,7 +1586,7 @@ function createTaskEditor(app, views) {
     setupRepeatControls("task");
     setupRepeatControls("options");
 
-    document.querySelector('#new-task').addEventListener('click',()=>openNewTask());
+    document.querySelector('#new-task').addEventListener('click',()=>openNewTask(views.home.projectDefaults() || {}));
     document.querySelector("#close-task").addEventListener("click", closeTaskDialog);
     document.querySelector("#cancel-task").addEventListener("click", closeTaskDialog);
     taskDialog.addEventListener("cancel", event => { event.preventDefault(); closeTaskDialog(); });
@@ -1719,7 +1719,7 @@ function createHomeView(app, views) {
     else filterPosition.after(filterSection);
     filterStatus.value = viewStatusFilters[app.view] || "open";
     for (const input of [filterStatus, filterDue, filterPlanned]) input.closest("label").hidden = app.view === "trash";
-    filterSection.hidden = ["time", "settings", "today", "stats", "notes"].includes(app.view);
+    filterSection.hidden = ["time", "settings", "today", "stats", "notes", "project"].includes(app.view);
     updateFilterInteractivity();
   }
 
@@ -1750,66 +1750,132 @@ function createHomeView(app, views) {
     return [...projects].sort((a, b) => compareProjectEntries(a, b, order));
   }
 
-  let projectRefresh = null;
-  function openProjectPage(key, name) {
+  let projectPage;
+  function openProjectPage(key) {
+    const scope = app.trackerGroups().find(group => group.active)?.scope;
+    if (app.view === 'project' && history.state?.key === key && history.state.scope === scope) return;
+    history.pushState({key, scope}, '', '#projekt');
+    updateView();
+    document.querySelector('.page').scrollTop = 0;
+  }
+
+  function refreshProject() {
+    const {key, scope} = history.state || {};
     const tracker = app.trackerGroups().find(group => group.active);
-    const scope = tracker?.scope;
-    const page = document.createElement('dialog');
-    page.setAttribute('aria-label', name);
+    const name = app.view === 'project' && app.loaded && key && tracker?.scope === scope
+      ? projectMenuEntries().find(([id]) => id === key)?.[1] : '';
+    if (projectPage && (!name || projectPage.key !== key || projectPage.scope !== scope || projectPage.name !== name)) {
+      projectPage.stop();
+      projectPage = null;
+    }
+    if (app.view !== 'project') return;
+    const title = name || (app.loaded ? 'Projekt nicht verfügbar' : 'Projekt');
+    const heading = document.querySelector('#welcome-title');
+    if (heading.textContent !== title) heading.textContent = title;
+    document.title = title + ' · tasktracker';
+    document.querySelector('#new-task').hidden = !name;
+    if (!name) return;
+    if (!projectPage) {
+      projectPage = createProjectPage(key, name, tracker);
+      heading.focus({preventScroll:true, focusVisible:false});
+    }
+    projectPage.render();
+  }
+
+  function createProjectPage(key, name, tracker) {
+    const page = document.createElement('section');
     page.id = 'project-overview';
-    const root = document.createElement('div');
-    page.append(root);
-    const content = root.attachShadow({mode:'open'});
+    page.setAttribute('aria-labelledby','welcome-title');
+    document.querySelector('.welcome').after(page);
+    const content = page.attachShadow({mode:'open'});
     content.innerHTML = `
       <style>
-        :host {display:block; color:inherit; font:inherit; overflow-wrap:anywhere}
-        header,.line {display:flex;align-items:center;justify-content:space-between;gap:12px}
-        h1,h2,p {margin:0}
-        h1 {font-size:1.55rem;line-height:1.25}
-        h2 {font-size:1.05rem}
-        section {margin-top:24px}
-        button {font:inherit;color:inherit;cursor:pointer;background:transparent;border:0;
-          text-align:left;padding:10px 0;min-height:44px;overflow-wrap:anywhere}
-        button:hover {text-decoration:underline}
-        header button {font-weight:600}
-        .grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:0 28px}
-        .line {width:100%;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)}
-        small,p {opacity:.72;font-size:.88rem}
-        small {flex-shrink:0;font-variant-numeric:tabular-nums}
-        p {padding:10px 0}
-        summary {cursor:pointer;padding:12px 0}
+        :host {display:block;container-type:inline-size;overflow-wrap:anywhere}
+        * {box-sizing:border-box}
+        .layout {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);gap:20px;align-items:start}
+        aside {display:grid;gap:20px;min-width:0}
+        section {background:var(--surface);border:1px solid var(--border);border-radius:18px;min-width:0}
+        header,.line,.metric,summary {display:flex;align-items:center;gap:12px}
+        header {padding:18px 22px;min-height:72px}
+        h2 {margin:0;font-size:18px;letter-spacing:-.4px;font-weight:650;flex:1}
+        svg {width:21px;height:21px;color:var(--accent);flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+        button,summary {font:inherit;color:inherit;cursor:pointer;background:none;border:0;text-align:left}
+        button:hover,summary:hover {background:var(--hover)}
+        button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outline-offset:-3px}
+        header button {font-size:14px;font-weight:600;color:var(--accent);border-radius:10px;padding:8px 12px;background:var(--accent-soft)}
+        .line {width:100%;padding:14px 22px;border-top:1px solid var(--border);font-weight:500;min-height:54px}
+        .line:last-child {border-radius:0 0 17px 17px}
+        .line span {flex:1;min-width:0}
+        small,summary,p,.metric {font-size:14px;color:var(--muted)}
+        small {font-variant-numeric:tabular-nums;white-space:nowrap}
+        .metric {justify-content:space-between;margin:0 22px 10px}
+        strong {color:var(--accent);font-weight:650;font-variant-numeric:tabular-nums}
+        .track {background:var(--surface-alt);height:7px;border-radius:6px;overflow:hidden;margin:0 22px 22px}
+        .track div {height:100%;background:var(--accent);border-radius:inherit}
+        .dot {width:16px;height:16px;border:1.6px solid var(--control-border);border-radius:50%;flex:none}
+        #done .line {color:var(--muted)}
+        #done .dot {background:var(--accent-soft);border-color:transparent;color:var(--accent);font-size:12px;display:grid;place-content:center}
+        summary {border-top:1px solid var(--border);padding:15px 22px;font-weight:600}
+        summary::before {content:'›';font-size:19px;line-height:1}
+        details[open] summary::before {transform:rotate(90deg)}
+        p {margin:0;padding:0 22px 20px}
+        #times .line {font-size:14px;font-weight:400}
+        #times small {color:var(--text);font-weight:600}
+        @container (max-width:740px) {
+          .layout,aside {grid-template-columns:minmax(0,1fr);gap:14px}
+          header,.line,summary {padding:14px 16px;gap:9px}
+          header {min-height:62px}
+          h2 {font-size:16px}
+          .line {font-size:15px}
+          .metric,.track {margin-inline:16px}
+          p {padding:0 16px 16px}
+          header button {padding:8px}
+        }
       </style>
-      <header><h1></h1><button autofocus>Zurück</button></header>
-      <div class="grid">
-        <section><header><h2>Aufgaben</h2><button>+ Aufgabe</button></header>
-          <div id="todo"></div><details><summary></summary><div id="done"></div></details>
+      <div class="layout">
+        <section>
+          <header><svg viewBox="0 0 24 24"><path d="M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9"/></svg><h2>Aufgaben</h2></header>
+          <div class="metric"><span id="progress"></span><strong id="percent"></strong></div>
+          <div class="track"><div></div></div>
+          <div id="todo"></div>
+          <details><summary></summary><div id="done"></div></details>
         </section>
-        <section><header><h2>Zeiten</h2><strong></strong></header><div id="times"></div></section>
-        <section><header><h2>Notizen</h2><button>+ Notiz</button></header><div id="notes"></div></section>
-        <section><header><h2>Dokumente</h2><button>+ Textdokument</button></header><div id="docs"></div></section>
+        <aside>
+          <section><header><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><h2>Zeiten</h2><strong></strong></header><div id="times"></div></section>
+          <section><header><svg viewBox="0 0 24 24"><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8M9 15l1-4 9-9 3 3-9 9z"/></svg><h2>Notizen</h2><button>+ Notiz</button></header><div id="notes"></div></section>
+          <section><header><svg viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6"/></svg><h2>Dokumente</h2><button>+ Textdokument</button></header><div id="docs"></div></section>
+        </aside>
       </div>`;
     const get = selector => content.querySelector(selector);
-    get('h1').textContent = name;
-    const [back, add, write, type] = content.querySelectorAll('button');
-    back.onclick = () => page.close();
-    add.onclick = () => views.editor.newTask({key, space:tracker?.id});
+    const [write, type] = content.querySelectorAll('button');
+    function empty(list, message) {
+      if (list.childElementCount) return;
+      const hint = document.createElement('p');
+      hint.textContent = message;
+      list.append(hint);
+    }
     function row(list, title, detail, action) {
       const button = document.createElement('button');
       button.className = 'line';
-      button.textContent = title;
+      if (list.id === 'todo' || list.id === 'done') {
+        const dot = document.createElement('i');
+        dot.className = 'dot';
+        dot.setAttribute('aria-hidden','true');
+        if (list.id === 'done') dot.textContent = '✓';
+        button.append(dot);
+      }
+      const label = document.createElement('span');
+      label.textContent = title;
+      button.append(label);
       if (detail) {
-        const label = document.createElement('small');
-        label.textContent = detail;
-        button.append(label);
+        const info = document.createElement('small');
+        info.textContent = detail;
+        button.append(info);
       }
       button.onclick = action;
       list.append(button);
     }
-    function renderTasks() {
-      if (scope !== app.trackerGroups().find(group => group.active)?.scope) {
-        page.close();
-        return;
-      }
+    function render() {
       const tasks = app.localTasks.filter(task => !task.deletedAt && projectKey(task) === key);
       const date = task => task.dueDate || task.plannedDate || '';
       tasks.sort((a,b) => (date(a)||'9999').localeCompare(date(b)||'9999'));
@@ -1826,29 +1892,29 @@ function createHomeView(app, views) {
           row(times, task.title, views.timer.formatTime(ms), edit);
         }
       }
-      if (!todo.childElementCount) todo.textContent = 'Keine offenen Aufgaben';
-      get('summary').textContent = 'Erledigt (' + done.childElementCount + ')';
-      get('strong').textContent = views.timer.formatTime(total);
-      if (!total) times.textContent = 'Keine Zeit erfasst';
+      const count = done.childElementCount;
+      const percent = tasks.length ? Math.round(100 * count / tasks.length) + '%' : '0%';
+      get('#progress').textContent = count + ' von ' + tasks.length + ' erledigt';
+      get('#percent').textContent = percent;
+      get('.track div').style.width = percent;
+      get('details').hidden = !count;
+      get('summary').textContent = 'Erledigt (' + count + ')';
+      get('aside strong').textContent = views.timer.formatTime(total);
+      empty(todo, 'Keine offenen Aufgaben');
+      empty(times, 'Keine Zeit erfasst');
     }
-    page.style.cssText = 'width:min(920px,96vw);max-width:96vw;height:92dvh;max-height:96dvh;box-sizing:border-box;padding:clamp(16px,3vw,32px);overflow:auto;border:0;border-radius:20px;margin:auto';
-    document.body.append(page);
-    page.showModal();
-    renderTasks();
-    const stop = views.notes.projectLibrary(key, name, write, type, items => {
+    const unsubscribe = views.notes.projectLibrary(key, name, write, type, items => {
       const notes = get('#notes'), docs = get('#docs');
       notes.replaceChildren();
       docs.replaceChildren();
       for (const item of items) row(item.text ? docs : notes, item.title, '', item.open);
-      if (!notes.childElementCount) notes.textContent = 'Keine Notizen';
-      if (!docs.childElementCount) docs.textContent = 'Keine Dokumente';
+      empty(notes, 'Noch keine Notizen');
+      empty(docs, 'Noch keine Dokumente');
     });
-    projectRefresh = renderTasks;
-    page.onclose = () => {
-      projectRefresh = null;
-      stop();
+    return {key, scope:tracker.scope, name, space:tracker.id, render, stop() {
+      unsubscribe();
       page.remove();
-    };
+    }};
   }
 
   let lastTrackerScope;
@@ -1868,14 +1934,14 @@ function createHomeView(app, views) {
       if (key) {
         await app.closeMobileMenu();
         const project = projectMenuEntries().find(([id]) => id === key);
-        if (project) openProjectPage(key, project[1]);
+        if (project) openProjectPage(key);
         return;
       }
       app.taskScope.chooseOne();
       if (app.view === "notes") { app.closeMobileMenu(); views.notes.forProject(key, projectMenuEntries().find(([id]) => id === key)?.[1]); return; }
       if (app.view === "stats") { views.stats.selectProject(key); app.closeMobileMenu(); return; }
       selectedProjectKey = projectMenuEntries().some(([id]) => id === key) ? key : "";
-      if (["today", "time", "settings", "trash"].includes(app.view)) location.hash = "#aufgaben";
+      if (["today", "time", "settings", "trash", "project"].includes(app.view)) location.hash = "#aufgaben";
       app.refreshTasks();
       updateProjectSelection();
       app.closeMobileMenu();
@@ -2141,7 +2207,8 @@ function createHomeView(app, views) {
   function updateProjectSelection() {
     let selectedName = "";
     document.querySelectorAll(".project-menu-button").forEach(button => {
-      const selected = !app.taskScope.active() && button.dataset.projectKey === (app.view === "stats" ? views.stats.project() : selectedProjectKey);
+      const selected = app.view === 'project' ? button.dataset.projectKey === history.state?.key :
+        !app.taskScope.active() && button.dataset.projectKey === (app.view === "stats" ? views.stats.project() : selectedProjectKey);
       button.setAttribute("aria-pressed", String(selected));
       if (selected) selectedName = button.dataset.fullLabel;
     });
@@ -2651,7 +2718,7 @@ function createHomeView(app, views) {
     init: initHomeView, render: renderHomeView, updateFiltersForView: updateTaskFiltersForView,
     getFilters, resetFilters, updateProjectSelection, clearProjectFilter: () => { selectedProjectKey = ""; },
     showCompletedOnStart: () => { viewStatusFilters.home = "done"; },
-    projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, refreshProject: () => projectRefresh?.(), reorderProject,
+    projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, refreshProject, projectDefaults: () => projectPage && {key:projectPage.key, space:projectPage.space}, reorderProject,
     only: key=>{resetFilters();selectedProjectKey=key;updateProjectSelection();},
     change:(key,remove)=>{const name=projectMenuEntries().find(([k])=>k===key)?.[1];if(name)return changeProject(key,name,remove);},
     groupHomeTasks, createTaskActions, createPlanTodayButton, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, bindProjectMenu, createTaskProgress,
@@ -3242,6 +3309,7 @@ let fileMessage = "";
 let completionUndo = null;
 function routeView() {
   switch (location.hash) {
+    case "#projekt": if (history.state?.key) return "project"; return "today";
     case "#papierkorb": return "trash";
     case "#nutzer": return "users";
     case "#einstellungen": return "settings";
@@ -4220,7 +4288,7 @@ function updateView() {
   if (activeView === "users" && previous !== "users") {
     selectedShareProject = previous === "today" ? views.today.project() : views.home.getFilters().project;
   }
-  if (previous !== activeView) document.querySelector(".page").scrollTop = 0;
+  if (previous !== activeView || activeView === "project") document.querySelector(".page").scrollTop = 0;
   document.body.classList.toggle("is-today", activeView === "today");
   views.today.updateView();
   document.querySelector(".welcome").classList.toggle("is-home-heading", ["home", "week"].includes(activeView));
@@ -4228,6 +4296,7 @@ function updateView() {
   document.querySelector(".page").classList.toggle("is-home-view", activeView === "home");
   document.body.classList.toggle("is-home-page", activeView === "home");
   views.home.updateFiltersForView();
+  if (previous === "project" || activeView === "project") views.home.updateProjectSelection();
   document.querySelectorAll(".task-section").forEach(section => { section.hidden = activeView !== "home"; });
   document.querySelector("#trash-view").hidden = activeView !== "trash";
   document.querySelector("#week-view").hidden = activeView !== "week";
@@ -4266,6 +4335,9 @@ function updateView() {
 
 document.querySelectorAll("[data-view]").forEach(link => link.addEventListener("click", closeMobileMenu));
 window.addEventListener("hashchange", updateView);
+window.addEventListener("popstate", () => {
+  if (activeView === "project" && routeView() === "project") updateView();
+});
 const semesterDialog = document.querySelector("#semester-dialog");
 const semesterPauses = document.querySelector("#semester-pauses");
 function currentSemester() {
