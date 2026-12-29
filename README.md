@@ -101,3 +101,15 @@ Unter **Menü → Notizen** kannst du ein Blatt anlegen oder eine Markdown-Datei
 - Die Notizen sind getrennt von den Tracker-JSON-Dateien. Sichere wichtige Notizen zusätzlich als `.ttnote`. Die Größe einer einzelnen Notiz in der Cloud ist auf 32 MiB im JSON-Format begrenzt. Teile sehr große PDF-Skripte vor dem Import auf.
 
 Bei einer eigenen Supabase-Installation nach dem Tracker-Setup einmal [supabase/notes.sql](supabase/notes.sql) im SQL-Editor ausführen. Speicherwege und Prüfungen stehen in [ARCHITEKTUR.md](ARCHITEKTUR.md).
+
+## Kontextmenüs und Mehrfachauswahl
+
+Mit der rechten Maustaste, der Menütaste oder Umschalt + F10 öffnest du die Aktionen zum aktuellen Element. Auf dem Touchscreen halte es etwa eine halbe Sekunde gedrückt. Die drei Punkte bieten einen weiteren Zugang. Ein normaler Klick öffnet wie bisher die Aufgabe. Zum Sortieren in „Heute“ den Punktgriff ziehen oder am Titel Alt + ↑/↓ drücken. Die Pfeiltasten funktionieren auch direkt am Griff.
+
+- Halte die Plus-Schaltfläche gedrückt, um eine Aufgabe, Vorlesung, ein Tutorium, ein Blatt, ein Textdokument oder einen freien Timer zu starten. Auf einer Wochenzelle sind Projekt und Woche schon vorgegeben. Wähle den Tag für die Bearbeitung.
+- Wähle bei einer Aufgabe „Mehrere auswählen“. Tippe weitere Aufgaben an und verwende die untere Leiste für morgen, Erledigen oder weitere Aktionen. Dort kannst du auch Termine, Fristen, Projekt, Status und Papierkorb für die Auswahl ändern. Escape oder das Kreuz beendet die Auswahl. Die Auswahl ist vorübergehend und gilt in der aktuellen Ansicht. Auch ausgeblendete ausgewählte Aufgaben zählen mit.
+- Die Bearbeitungsplanung lässt die Frist unverändert. Eine heute fällige Aufgabe bleibt deshalb auch nach dem Umplanen unter „Heute“ sichtbar. Änderungen an Serienterminen betreffen die gewählten Vorkommen. „Duplizieren“ erstellt eine neue Einzelaufgabe mit eigener Checkliste, ohne Zeiten, Notizen und Wiederholungsplan.
+- Mehrere Tracker werden einzeln gespeichert. Bei einem Fehler bleiben nicht gespeicherte Aufgaben ausgewählt. Für Projektwechsel wähle Aufgaben aus einem einzigen Tracker. In geteilten Projekten können Mitglieder die zugeordneten Aufgaben sehen. Projektverknüpfungen und Freigaben lassen sich nur mit den vorhandenen Rechten verwalten. Unterprojekte setzen einen Tracker mit Projektstruktur voraus.
+- In den Aufgabenlisten und im Editor haben auch Unteraufgaben eigene Menüs. Beim Umwandeln in eine Aufgabe bleibt die Arbeitszeit an der bisherigen Aufgabe. Für die Umwandlung Änderungen im Editor zuerst speichern.
+- Weitere Aktionen findest du an Projekt- und Trackernamen, beim Mini-Timer und in der Zeiterfassung, an den Statistikfeldern und im Papierkorb. Eingabefelder behalten das Systemmenü.
+- Im Notizbuch gibt es Menüs an Notizkarten und Ordnern. Auf A4-Blättern öffnest du Seitenaktionen über die drei Punkte neben dem Seiten-Plus. Über das Lasso und die drei Punkte in der Werkzeugleiste kannst du Inhalte kopieren, duplizieren, skalieren und entfernen. Die Zwischenablage für Zeichenobjekte ist nur im geöffneten Tab und im selben Notizbereich verfügbar. Eigene Freigaben und fremde Leserechte bleiben getrennt.

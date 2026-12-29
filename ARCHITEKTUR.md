@@ -20,3 +20,18 @@ Aus dem Repository-Stamm mit Node und separat bereitgestellten Testabhängigkeit
 
 - `node tests/text-documents.cjs` prüft Textdokumente, Vorschau, Speichern, Export, Seitenumbrüche und den Wechsel zur Zeichenfläche. Auch mit `wk` und `wk phone` ausführbar.
 - `node tests/note-trash.cjs` prüft Papierkorb, Abbruch, Wiederherstellung und endgültiges Löschen. Wie bei den übrigen Browsertests sind `wk` und `wk phone` möglich. `node tests/notebook-sync.cjs` prüft zusätzlich Freigabeentzug, Offline-Löschung und konkurrierende Versionen.
+
+## Kontextmenüs, Gesten und Mehrfachauswahl
+
+| Bereich | Zuständigkeit |
+| --- | --- |
+| Auslösen und Darstellung | `createContextActions()` in `app.js` verwaltet Ziele in einer WeakMap, delegiert Rechtsklick, Tastatur und langes Drücken (500 ms, 9 CSS-Pixel Toleranz) und öffnet einen Dialog. `styles.css` enthält die Regeln unter `.cx-*`. Das Sortieren in Heute läuft am separaten Griff. |
+| Auswahl | `cx.task` bindet Zeilen, `cx.sync` gleicht die Leiste nach dem Rendern ab. Eine Auswahl lebt nur im Arbeitsspeicher. Aufgaben aus „Alle Tracker“ behalten ihre Herkunft über `taskScope`. Der Projektwechsel bleibt auf einen Tracker begrenzt. |
+| Speichern | `changeSelectedTask`, `taskStorage.changeSelection` und `trackerFiles.changeSelection` in `storage.js` prüfen den erwarteten Zustand. Browseraufgaben werden in einer IndexedDB-Transaktion bearbeitet. Pro Dokument wird eine geprüfte Kopie an die vorhandene Entwurfs- oder Cloud-Speicherung gegeben. Keine gemeinsame Transaktion über mehrere Tracker. |
+| Projekte und Notizen | Projektaktionen nutzen den Trackerwechsel mit den vorhandenen Speicherprüfungen. `createNotebook()` kapselt Karten-, Ordner-, Seiten- und Auswahlaktionen, Verlauf und die temporäre Objektkopie je Notizbereich. |
+
+Aus dem Repository-Stamm mit Node und Playwright, Edge und WebKit ausführen. Die Tests verwenden synthetische Daten und frische Browserkontexte.
+
+- `node tests/context-actions.cjs` prüft Rechtsklick, Tastatur, Touch-Toleranz, Aktionen, Mehrfachauswahl, Woche, Statistik und Notizbuch. Optional eine Breite 1366, 834, 390 oder 320 als Argument angeben.
+- `node tests/context-actions.cjs --gestures` prüft Sortierung, Timer, Zeichenobjekte, Seiten und Symbolzentrierung.
+- `node tests/context-data.cjs` prüft atomare Browseränderungen, Serien, Projekthierarchien, Umwandlung, mehrere Tracker mit gleichen Aufgaben-IDs und Versionskonflikte mit simulierten Cloud-Aufrufen.

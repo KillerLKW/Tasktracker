@@ -308,6 +308,31 @@ const taskDetails = {
 };
 
 // Browser tasks and file recovery drafts remain separate.
+
+// Apply only the chosen fields. The caller validates a whole group before committing it.
+function changeSelectedTask(record, op, file) {
+  if (!record || record.deletedAt || !taskDetails.valid(record)) throw Error('Aufgabe nicht verfügbar oder unbekanntes Format.');
+  const field = file ? 'planned' : 'plannedDate', due = file ? 'due' : 'dueDate';
+  switch (op.kind) {
+    case 'plan': case 'due': {
+      const key = op.kind === 'plan' ? field : due;
+      if ((record[key] || '') === op.value) return;
+      taskRepeat.preserveMoveSchedule(record, record);
+      record[key] = op.value;
+      if (record.repeatRule && !record[field] && !record[due]) throw Error('Ein Serientermin benötigt mindestens ein Datum.');
+      break;
+    }
+    case 'project': record[file ? 'projectId' : 'project'] = op.value; break;
+    case 'checklist': record.checklist = structuredClone(op.value); break;
+    case 'trash': taskTrash.apply(record, 'trash'); break;
+    case 'done':
+      if (taskCompletion.isDone(record) === op.value) return;
+      taskCompletion.apply(record, op.value);
+      if (file) record.progress = op.value ? 100 : 0;
+      break;
+    default: throw Error('Unbekannte Aktion.');
+  }
+}
 const taskStorage = (() => {
   let connection;
 
@@ -588,7 +613,35 @@ const taskStorage = (() => {
     });
   }
 
-  return { load, add, setCompleted, updateTime, updateTimes, updateDetails, updatePlannedDate, deleteTask, loadFreeTime, updateFreeTime,
+
+  // A stale row aborts all writes in this IndexedDB transaction, including new occurrences.
+  async function changeSelection(expected, op, semester) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('tasks', 'readwrite'), store = tx.objectStore('tasks');
+      let failure;
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(failure || tx.error || Error('Auswahl konnte nicht gespeichert werden.'));
+      for (const before of expected) {
+        const get = store.get(before.id);
+        get.onsuccess = () => {
+          try {
+            const row = get.result;
+            if (!validTask(row) || !trackerMerge.equal(row, before)) throw Error('Aufgabe inzwischen geändert. Bitte neu laden.');
+            changeSelectedTask(row, op, false);
+            if (!validTask(row)) throw Error('Ungültige Änderung.');
+            if (op.kind === 'done' && op.value && !before.completed) taskRepeat.addToStore(store, row, semester);
+            store.put(row);
+          } catch (error) { failure = error; tx.abort(); }
+        };
+      }
+      if (op.add) {
+        if (!validTask(op.add)) { failure = Error('Ungültige neue Aufgabe.'); tx.abort(); return; }
+        store.add(op.add);
+      }
+    });
+  }
+  return { changeSelection, load, add, setCompleted, updateTime, updateTimes, updateDetails, updatePlannedDate, deleteTask, loadFreeTime, updateFreeTime,
     loadProjectOrder: async () => (await draftOperation("get", undefined, "project-order")) || [], saveProjectOrder,
     loadProjectStyles: async () => (await draftOperation("get", undefined, "project-styles")) || [],
     loadDraft: () => draftOperation("get"),
@@ -810,5 +863,19 @@ const trackerFiles = (() => {
     next.updatedAt = new Date().toISOString();
     return validate(next);
   }
-  return { parse, validate, toTasks, append, fromTasks, projectLabels, completeTask, updateDetails, updatePlannedDate, deleteTask };
+
+  function changeSelection(doc, expected, op) {
+    const next = structuredClone(doc), byId = new Map(next.tasks.map(t => [t.id,t]));
+    if (op.kind === 'project' && doc.sharedProjectId && op.value !== doc.sharedProjectId) throw Error('Das Projekt ist fest zugeordnet.');
+    for (const before of expected) {
+      const row = byId.get(before.id);
+      if (!row || !trackerMerge.equal(row, before)) throw Error('Aufgabe inzwischen geändert. Bitte neu laden.');
+      changeSelectedTask(row, op, true);
+      if (op.kind === 'done' && op.value && !taskCompletion.isDone(before)) appendNext(next, row);
+    }
+    if (op.add) appendToDocument(next, op.add);
+    next.updatedAt = new Date().toISOString();
+    return validate(next);
+  }
+  return { changeSelection, parse, validate, toTasks, append, fromTasks, projectLabels, completeTask, updateDetails, updatePlannedDate, deleteTask };
 })();

@@ -318,6 +318,7 @@ function createWeekView(app, views) {
       copy.className = 'week-table';
       copy.setAttribute('role', 'presentation');
       copy.append(table.querySelector('colgroup').cloneNode(true), table.querySelector('thead').cloneNode(true));
+      [...copy.querySelectorAll('thead th')].slice(1).forEach((th,i)=>{const key=table.tHead.rows[0].cells[i+1].dataset.projectKey; if(key)views.home.bindProjectMenu(th,key);});
       viewport.append(copy);
     }
     updateStickyWeekHeader();
@@ -354,6 +355,7 @@ function createWeekView(app, views) {
       const heading = document.createElement("h3");
       heading.className = "mobile-week-heading";
       appendWeekLabel(heading, week, isCurrentWeek, weeks);
+      cx.bind(heading,()=>cx.weekMenu(section.dataset.weekStart),true);
       const header = document.createElement('div'); header.className = 'mobile-week-header';
       header.append(heading); section.append(header);
       const groups = [];
@@ -388,7 +390,7 @@ function createWeekView(app, views) {
         const open = items.filter(task => !task.completed).length;
         const done = items.length - open;
         count.textContent = [open ? open + " offen" : "", done ? done + " erledigt" : ""].filter(Boolean).join(" · ");
-        views.home.bindProjectMenu(summary, columns[index].key);
+        views.home.bindProjectMenu(summary, columns[index].key, section.dataset.weekStart);
         summary.append(name, views.home.createProjectProgress(columns[index].key, columns[index].project), count);
         project.append(summary, createWeekTaskList(items, now, dateFormat));
         section.append(project);
@@ -402,6 +404,7 @@ function createWeekView(app, views) {
         empty.className = "mobile-week-empty";
         empty.textContent = "Keine Aufgaben für diese Woche.";
         section.append(empty);
+        cx.bind(empty,()=>cx.weekMenu(section.dataset.weekStart),true);
       }
       result.append(section);
     }
@@ -441,9 +444,11 @@ function createWeekView(app, views) {
       const label = document.createElement("th");
       label.scope = "row";
       appendWeekLabel(label, week, isCurrentWeek, weeks, true);
+      cx.bind(label,()=>cx.weekMenu(tr.dataset.weekStart),true);
       tr.append(label);
-      for (const cellTasks of week.cells) {
+      for (const [index,cellTasks] of week.cells.entries()) {
         const cell = document.createElement("td");
+        cx.bind(cell,()=>cx.weekMenu(tr.dataset.weekStart,columns[index].key),!cellTasks.length);
         if (cellTasks.length) {
           cell.append(createWeekTaskList(cellTasks, now, dateFormat));
         } else {
@@ -800,6 +805,7 @@ function createTimerView(app, views) {
       button.type = "button";
       button.disabled = locked;
       button.setAttribute("aria-current", String(task.id === selectedId));
+      cx.bind(button,()=>cx.timer(task.id));
       const info = document.createElement("span");
       const title = document.createElement("strong");
       title.textContent = task.title;
@@ -1146,7 +1152,8 @@ function createTaskEditor(app, views) {
     return rule;
   }
 
-  function openNewTask() {
+  let templateSteps=[];
+  function openNewTask(prefill={}) {
     if (!app.canChangeFile() || app.hasPendingDraft()) return;
     taskForm.reset();
     if (app.view === "today") taskPlanned.value = app.localDateKey(new Date());
@@ -1160,6 +1167,31 @@ function createTaskEditor(app, views) {
     taskError.hidden = true;
     document.querySelector("#task-storage-note").textContent = app.editingStorageMessage();
     app.taskScope.prepareNewTask();
+    templateSteps=[];
+    const {copy,space,type,day}=prefill;
+    let {key}=prefill;
+    const dest=document.getElementById('task-destination');
+    if(space&&app.taskScope.active()){
+      if(![...dest.options].some(o=>o.value===space))throw Error('Zieltracker nicht verfügbar.');
+      dest.value=space;dest.dispatchEvent(new Event('change'));
+    }
+    const kind=document.getElementById('task-type');
+    if(type)kind.value=type;
+    if(day)taskPlanned.value=day;
+    if(copy){
+      const values=taskDetails.values(copy);
+      taskTitle.value=copy.title;kind.value=values.taskType;
+      taskPlanned.value=taskDue.value='';
+      document.getElementById('task-estimate').value=values.estimate||'';
+      key=views.home.projectKey(copy);
+      templateSteps=values.checklist.map(item=>({id:crypto.randomUUID(),text:item.text,done:false}));
+      document.getElementById('task-storage-note').textContent+=' Einzelaufgabe mit '+templateSteps.length+' offenen Unteraufgaben, ohne Zeiten, Notizen oder Wiederholung.';
+    }
+    if(key!==undefined){
+      if(key==='name:')key='';
+      if(![...taskProject.options].some(o=>o.value===key))throw Error('Zielprojekt nicht mehr verfügbar.');
+      taskProject.value=key;updateTaskNewProject();
+    }
     taskDialog.showModal();
     beginEditor("task");
   }
@@ -1187,6 +1219,7 @@ function createTaskEditor(app, views) {
         project: projectName,
         ...(app.hasDocument && projectChoice.startsWith("id:") ? { projectId: projectChoice.slice(3) } : {}),
         taskType: document.querySelector("#task-type").value, repeatRule: readRepeatControls("task"),
+        ...(templateSteps.length?{checklist:structuredClone(templateSteps)}:{}),
         completed: false, createdAt: new Date().toISOString(),
       };
       await app.persistNewTask(task);
@@ -1254,6 +1287,8 @@ function createTaskEditor(app, views) {
     return button;
   }
   function bindTaskOptionsRow(row, task) {
+    const tools=row.querySelector('.task-actions')||row.querySelector('.week-task-title,.task-completion-heading');
+    cx.task(row,task,tools);
     row.addEventListener("click", event => {
       if (!event.target.closest("button, input, label, a, select, textarea")) openTaskOptions(task.id);
     });
@@ -1319,6 +1354,24 @@ function createTaskEditor(app, views) {
     if (optionsDialog.open) document.querySelector("#options-add-subtask").focus();
   }
 
+  function changeStep(id,kind,pos) {
+    if(editorSessions.get('options')?.pending||app.saving)return;
+    const index=optionsChecklist.findIndex(s=>s.id===id);
+    if(index<0)return;
+    if(kind==='insert'){
+      if(optionsChecklist.length>=1000)throw Error('Höchstens 1000 Unteraufgaben.');
+      optionsChecklist.splice(pos,0,{id:crypto.randomUUID(),text:'',done:false});
+    }else if(kind==='move')optionsChecklist.splice(pos,0,...optionsChecklist.splice(index,1));
+    else if(kind==='remove')optionsChecklist.splice(index,1);
+    else pos=index;
+    renderOptionsChecklist();persistEditor('options');
+    const inputs=document.querySelectorAll('#options-subtasks input[type=text]');
+    const input=inputs[Math.min(pos,inputs.length-1)];input?.focus();if(kind==='focus')input?.select();
+  }
+  function step(id,stepId,kind,pos) {
+    openTaskOptions(id);
+    if(optionsDialog.open&&optionsTaskId===id)changeStep(stepId,kind,pos);
+  }
   function renderOptionsChecklist() {
     const rows = optionsChecklist.map((item, index) => {
       const row = document.createElement("li"); row.className = "options-subtask";
@@ -1345,7 +1398,12 @@ function createTaskEditor(app, views) {
         const next = document.querySelectorAll("#options-subtasks input[type=text]")[Math.min(index, optionsChecklist.length - 1)];
         (next || document.querySelector("#options-add-subtask")).focus();
       });
-      row.append(done, text, remove, duration); return row;
+      row.append(done, text, remove, duration);
+      cx.bind(row,()=>cx.subtask(item,optionsChecklist,(kind,pos)=>changeStep(item.id,kind,pos),async()=>{
+        if(editorDirty('options'))throw Error('Bitte die Aufgabe vor der Umwandlung speichern.');
+        if(await cx.convert(optionsTaskId,item)){finishEditor('options');optionsDialog.close();}
+      }));
+      const more=cx.more(row,item.text||'Unteraufgabe');remove.before(more);return row;
     });
     document.querySelector("#options-subtasks").replaceChildren(...rows);
     updateOptionsProgress();
@@ -1446,7 +1504,7 @@ function createTaskEditor(app, views) {
   function editorInput(prefix) {
     const { form } = editorElements(prefix);
     return { controls: [...form.querySelectorAll("input[id], select[id], textarea[id]")].map(input => ({ id: input.id, value: input.value, checked: input.checked, label: input.tagName === "SELECT" ? input.selectedOptions[0]?.textContent : undefined })),
-      ...(prefix === "options" ? { checklist: structuredClone(optionsChecklist) } : {}) };
+      ...(prefix === "options" ? { checklist: structuredClone(optionsChecklist) } : {templateSteps:structuredClone(templateSteps)}) };
   }
   function editorDirty(prefix) {
     const session = editorSessions.get(prefix);
@@ -1507,7 +1565,10 @@ function createTaskEditor(app, views) {
         optionsChecklist = structuredClone(saved.input.checklist); optionsCompleted = document.querySelector("#options-status").value === "done";
         renderOptionsChecklist(); updateOptionsNewProject();
       }
-      if (prefix === "task") updateTaskNewProject();
+      if (prefix === "task") {
+        templateSteps=Array.isArray(saved.input.templateSteps)&&taskDetails.valid({checklist:saved.input.templateSteps})?structuredClone(saved.input.templateSteps):[];
+        updateTaskNewProject();
+      }
       updateRepeatControls(prefix); session.pending = false; notice.hidden = true; persistEditor(prefix);
     });
     discard.addEventListener("click", () => { try { if (localStorage.getItem(key) !== session.stored) throw new Error(); localStorage.removeItem(key); session.stored = null; session.pending = false; lockEditorDraft(prefix, false); notice.hidden = true; } catch { message.textContent = "Entwurf wurde in einem anderen Fenster geändert oder konnte nicht entfernt werden. Bitte erneut öffnen."; } });
@@ -1525,7 +1586,7 @@ function createTaskEditor(app, views) {
     setupRepeatControls("task");
     setupRepeatControls("options");
 
-    document.querySelector("#new-task").addEventListener("click", openNewTask);
+    document.querySelector('#new-task').addEventListener('click',()=>openNewTask());
     document.querySelector("#close-task").addEventListener("click", closeTaskDialog);
     document.querySelector("#cancel-task").addEventListener("click", closeTaskDialog);
     taskDialog.addEventListener("cancel", event => { event.preventDefault(); closeTaskDialog(); });
@@ -1592,6 +1653,7 @@ function createTaskEditor(app, views) {
 
   return Object.freeze({
     init: initTaskEditor, openTask: openTaskOptions, openChecklist,
+    newTask:openNewTask, step,
     createTaskButton: createTaskOptionsButton, bindTaskRow: bindTaskOptionsRow,
     updateProjectOptions: updateTaskProjectOptions,
     isOpen: () => taskDialog.open || optionsDialog.open,
@@ -1735,10 +1797,11 @@ function createHomeView(app, views) {
         grip.title = "Ziehen oder mit den Pfeiltasten verschieben";
         grip.disabled = !app.canChangeFile() || app.hasPendingDraft();
         bindProjectDrag(grip, row, key);
-        bindProjectMenu(button, key);
+
         row.append(grip);
       }
       row.append(button);
+      if(key){cx.bind(button,()=>cx.projectMenu(key,group));cx.more(button,name,row);}
       return row;
     }
 
@@ -1763,6 +1826,7 @@ function createHomeView(app, views) {
       kind.textContent = group.label;
       title.append(kind);
       head.append(disclosure(group.scope, '', group.title, body),title);
+      cx.bind(title,()=>cx.tracker(group));cx.more(title,group.title,head);
       section.append(head,body);
       const rows = group.active ? entries : group.projects.map(p => ['id:' + p.id, p.name]);
       const byId = new Map(group.projects.map(p => ['id:' + p.id,p]));
@@ -1800,59 +1864,15 @@ function createHomeView(app, views) {
     updateProjectSelection();
   }
 
-  function bindProjectMenu(element, key) {
-    if (!key || key === "name:" || !projectMenuEntries().some(([id]) => id === key)) return;
-    element.style.webkitTouchCallout = "none";
-    element.style.userSelect = "none";
-    element.addEventListener("contextmenu", event => {
-      event.preventDefault();
-      showProjectMenu(key, event.clientX, event.clientY);
-    });
-    let timer;
-    function cancel() { clearTimeout(timer); }
-    element.addEventListener("pointerdown", event => {
-      cancel();
-      if (event.pointerType === "touch") {
-        timer = setTimeout(() => showProjectMenu(key, event.clientX, event.clientY), 550);
-      }
-    });
-    for (const type of ["pointerup", "pointercancel", "pointerleave", "pointermove"]) {
-      element.addEventListener(type, cancel);
-    }
+  function bindProjectMenu(element,key,week) {
+    if(!key)return;
+    element.dataset.projectKey=key;
+    cx.bind(element,()=>cx.projectMenu(key,undefined,week),element.tagName==='TH');
   }
-
-  function showProjectMenu(key, x, y) {
-    if (!app.canChangeFile() || app.hasPendingDraft() || app.taskScope.active() || document.querySelector("#project-actions")) return;
-    const entry = projectMenuEntries().find(([id]) => id === key);
-    if (!entry) return;
-    const scope = JSON.stringify(app.editorDraftScope());
-    const menu = document.createElement("dialog");
-    menu.id = "project-actions";
-    menu.setAttribute("aria-label", entry[1]);
-    menu.style.cssText = "position:fixed;inset:auto;margin:0;padding:5px;width:min(220px,95vw);border:0;border-radius:13px;background:Canvas;color:CanvasText;box-shadow:0 6px 26px #0003";
-    for (const label of ["Projektnotizen", "Projekt bearbeiten", "Projekt löschen"]) {
-      const action = document.createElement("button");
-      action.type = "button";
-      action.className = "project-menu-button";
-      action.textContent = label;
-      action.onclick = () => {
-        menu.close();
-        if (scope !== JSON.stringify(app.editorDraftScope())) return;
-        if (label === "Projektnotizen") views.notes.forProject(key,entry[1]); else changeProject(key, entry[1], label === "Projekt löschen");
-      };
-      menu.append(action);
-    }
-    menu.onclick = event => { if (event.target === menu) menu.close(); };
-    menu.onclose = () => menu.remove();
-    document.body.append(menu);
-    menu.showModal();
-    menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth - 5)) + "px";
-    menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight - 5)) + "px";
-  }
-
   async function changeProject(key, label, remove) {
     if (!app.canChangeFile() || app.hasPendingDraft() || app.taskScope.active()) return;
     if (!projectMenuEntries().some(([id, title]) => id === key && title === label)) return;
+    if (fileDocument?.sharedProjectId || (remove && cloudLink && cloudSpaces?.some(s=>s.owner_id===cloudLink.owner&&s.shared_key===key.slice(3)))) throw Error('Verknüpftes Projekt kann nicht gelöscht werden.');
     const current = key.startsWith("id:") ? fileDocument.projects.find(p => p.id === key.slice(3)).name : key.slice(5);
     let name = "";
     if (remove) {
@@ -2404,6 +2424,7 @@ function createHomeView(app, views) {
       label.append(checkbox, text);
       if (item.subtaskTimeMs) label.append(subtaskDuration(item));
       row.append(label); list.append(row);
+      cx.quickStep(row,task,item);
     }
     const edit = document.createElement("button"); edit.type = "button"; edit.className = "quick-subtask-edit";
     edit.textContent = "Bearbeiten / hinzufügen";
@@ -2524,6 +2545,8 @@ function createHomeView(app, views) {
     getFilters, resetFilters, updateProjectSelection, clearProjectFilter: () => { selectedProjectKey = ""; },
     showCompletedOnStart: () => { viewStatusFilters.home = "done"; },
     projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, reorderProject,
+    only: key=>{resetFilters();selectedProjectKey=key;updateProjectSelection();},
+    change:(key,remove)=>{const name=projectMenuEntries().find(([k])=>k===key)?.[1];if(name)return changeProject(key,name,remove);},
     groupHomeTasks, createTaskActions, createPlanTodayButton, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, bindProjectMenu, createTaskProgress,
     expandChecklist: id => quickSubtaskExpansion.add(checklistKey(id)),
     checklistRefreshDelay: () => Math.max(0, quickSubtaskTouchUntil - Date.now()),
@@ -2685,7 +2708,15 @@ function createTodayView(app, views) {
   }
   function bindOrder(row, task, title) {
     row.dataset.dayId = task.id;
-    title.title = "Gedrückt halten und verschieben oder Alt + Pfeiltasten";
+    const grip=cx.button('„'+task.title+'“ verschieben','grip');
+    grip.classList.add('cx-grip');grip.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown');
+    title.before(grip);title.title='Aktionen per Rechtsklick oder langem Drücken';
+    grip.addEventListener('keydown',event=>{
+      if(!['ArrowUp','ArrowDown'].includes(event.key))return;
+      event.preventDefault();
+      move(task.id,queue[queue.indexOf(task)+(event.key==='ArrowUp'?-1:1)]?.id);
+      [...day.querySelectorAll('.cx-grip')].find(b=>b.closest('[data-day-id]')?.dataset.dayId===task.id)?.focus();
+    });
     title.addEventListener("keydown", event => {
       if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
       event.preventDefault();
@@ -2714,33 +2745,13 @@ function createTodayView(app, views) {
       drag.target = hover?.dataset.dayId;
       if (hover !== row) hover?.classList.add("day-target");
     };
-    title.addEventListener("contextmenu", event => { if (drag) event.preventDefault(); });
-    title.addEventListener("touchstart", event => {
-      if (event.touches.length === 1) begin(event.touches[0].clientX, event.touches[0].clientY, 350);
-    }, { passive: true });
-    title.addEventListener("touchmove", event => track(event.touches[0].clientX, event.touches[0].clientY, event), { passive: false });
-    title.addEventListener("touchend", event => {
-      if (drag?.active && event.cancelable) event.preventDefault();
-      endDrag(true);
+    grip.addEventListener('pointerdown',e=>{
+      if(e.button!==0||!e.isPrimary)return;
+      e.preventDefault();begin(e.clientX,e.clientY,0);grip.setPointerCapture(e.pointerId);
     });
-    title.addEventListener("touchcancel", () => endDrag());
-    title.draggable = matchMedia("(any-pointer: fine)").matches;
-    title.addEventListener("dragstart", event => {
-      if (drag) { event.preventDefault(); return; }
-      event.dataTransfer.setData("application/x-tasktracker-day", "reorder");
-      begin(event.clientX, event.clientY, 0);
-    });
-    title.addEventListener("dragend", () => endDrag());
-    row.addEventListener("dragover", event => {
-      if (!drag) return;
-      event.preventDefault();
-      drag.hover?.classList.remove("day-target");
-      drag.hover = row; drag.target = task.id; row.classList.add("day-target");
-    });
-    row.addEventListener("drop", event => {
-      if (!drag) return;
-      event.preventDefault(); endDrag(true);
-    });
+    grip.addEventListener('pointermove',e=>{if(drag?.row===row)track(e.clientX,e.clientY,e);});
+    grip.addEventListener('pointerup',()=>endDrag(true));
+    for(const ev of ['pointercancel','lostpointercapture'])grip.addEventListener(ev,()=>{if(drag?.row===row)endDrag();});
   }
 
   function timerButton(task, primary) {
@@ -2822,6 +2833,7 @@ function createTodayView(app, views) {
     info.append(header, heading, meta);
     card.append(info, bottom);
     if (!running) bindOrder(card, task, title);
+    cx.task(card,task,header);
   }
 
   function listRow(task, group) {
@@ -2830,11 +2842,13 @@ function createTodayView(app, views) {
     const projectName = task.project || "Ohne Projekt";
     const detail = group === "overdue" ? projectName + " · " + new Date((task.dueDate || task.plannedDate) + "T12:00:00").toLocaleDateString("de-DE") : projectName;
     title.append(element("span", "day-row-project", detail));
+    if(task.estimate)title.lastElementChild.append(element('span','cx-time',' · '+task.estimate+' min'));
     row.append(views.home.createCompletionCheckbox(task), title);
     if (task.estimate) row.append(element("span", "day-row-time", task.estimate + " min"));
     if (group === "overdue") row.append(views.home.createPlanTodayButton(task));
     if (!task.completed) row.append(timerButton(task, false));
     if (group === "more") bindOrder(row, task, title);
+    cx.task(row,task,row);
     return row;
   }
 
@@ -2912,7 +2926,8 @@ function createTodayView(app, views) {
     get("empty").querySelector("strong").textContent = filtering ? "Keine passenden offenen Tagesaufgaben." :
       done.length ? "Alles für heute erledigt." : "Für heute ist noch nichts geplant.";
   }
-  return { render, updateView, tick, project: () => project.value, isDragging: () => !!drag };
+  return { promote, count:()=>queue.length,inQueue:id=>queue.some(t=>t.id===id),isFirst:id=>queue[0]?.id===id,
+      last:id=>saveOrder([...queue.map(t=>t.id).filter(k=>k!==id),id]),render, updateView, tick, project: () => project.value, isDragging: () => !!drag };
 }
 
 "use strict";
@@ -3437,6 +3452,7 @@ function createTaskScope() {
   }
   function find(id) { return source(id)?.task || tasks.find(task => task.id === id); }
   return { active, controls, find, refresh, retry, chooseOne, toggle, source, remote, save, projectOptions, titleFor,
+    sources,uniqueLabel,
     targetSpace, prepareNewTask, freeTimers, timerTasks, projectTasks, get labels() { projectTasks(); return labels; } };
 }
 
@@ -3592,6 +3608,7 @@ function createStatisticsView(app, views) {
         const item = element("li");
         const line = element("div", "stats-line");
         line.append(row.task ? views.editor.createTaskButton(row.task) : element("span", "", "Ohne Aufgabe"));
+          if(row.task)cx.task(line,row.task);
         const meta = element("span", "stats-meta");
         if (row.done) meta.append(element("span", "stats-finished", "Erledigt"));
         if (row.ms && (!day || rows.length > 1 || groups.length > 1)) meta.append(element("span", "stats-duration", duration(row.ms)));
@@ -3623,6 +3640,7 @@ function createStatisticsView(app, views) {
       track.style.setProperty("--share", data.days / count * 100 + "%");
       button.append(track);
       button.addEventListener("click", () => { selectProject(key); project.focus({ preventScroll: true }); });
+      cx.stats(button,key,names.get(key));
       bars.push(button);
     }
     get("bars").replaceChildren(...bars);
@@ -3738,6 +3756,7 @@ function createStatisticsView(app, views) {
           group.ms ? duration(group.ms) : "Keine Zeit erfasst"].filter(Boolean).join(" · ");
         button.setAttribute("aria-label", summary);
         button.title = [summary, ...group.rows.slice(0, 4).map(row => row.task?.title)].filter(Boolean).join("\n");
+        cx.stats(button,key,summary,day);
         button.addEventListener("click", () => {
           picked = active ? null : { key, day };
           anchor = day;
@@ -3888,6 +3907,7 @@ function createStatisticsView(app, views) {
 }
 
 const views = {};
+const cx=createContextActions();
 views.home = createHomeView(viewApp, views);
 views.week = createWeekView(viewApp, views);
 views.timer = createTimerView(viewApp, views);
@@ -3946,6 +3966,10 @@ function renderTrashTasks() {
       button.textContent = label; button.disabled = !canChangeFile() || trackerDraftPending();
       button.addEventListener("click", () => changeTrashTask(task.id, expected, action)); actions.append(button);
     }
+    cx.bind(row,()=>[task.title,[
+      ['Inhalt und Zeiten ansehen',()=>{details.open=true;details.scrollIntoView({block:'nearest'});},'list'],
+      ['Wiederherstellen',()=>changeTrashTask(task.id,expected,'restore'),'back'],
+      ['Endgültig löschen …',()=>changeTrashTask(task.id,expected,'purge'),'trash']]],true);
     row.append(title, metadata, details, actions); return row;
   }));
   document.querySelector("#trash-count").textContent = String(visible.length);
@@ -4004,6 +4028,7 @@ function refreshHomeTasks() {
     views.timer.render();
     if (activeView === "week") { views.week.updateRange(); views.week.render(now); }
   }
+  cx.sync();
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   homeRefreshTimer = setTimeout(refreshHomeTasks, midnight.getTime() - now.getTime() + 100);
 }
@@ -5322,7 +5347,7 @@ document.addEventListener("visibilitychange", pollPiChanges);
 // Editor drafts are local input snapshots, never replacements for tracker documents.
 // The menu uses the active working copy, plus project metadata from other accessible trackers.
 function spaceProjects(space) {
-  const active = cloudLink?.fileId === space.id;
+  const active = (cloudLink?.fileId || '') === space.id;
   const rows = active ? fileDocument?.projects : space.project_rows;
   return Array.isArray(rows) ? rows.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string') : [];
 }
@@ -6167,6 +6192,7 @@ function createNotebook() {
     if(!tasksLoaded)return;
     if(account!==scope()){
       if(editor.open)editor.close(); if(settings.open)settings.close(); if(related.open)related.close();
+      clip=null;
       account=scope();owner=who();notes=new Map();current=pending=target=null;fetched=false;
       filter=query=warning=latest=localFailure=$('search').value='';$('cards').replaceChildren();$('folders').replaceChildren();
       $('page').replaceChildren();$('preview').replaceChildren();$('content').value='';$('status').textContent='';
@@ -6275,6 +6301,53 @@ function createNotebook() {
       renderList();status();schedule(80);
     });
   }
+
+  function noteMenu(r,card) {
+    const d=r.body;
+    const valid=()=>scope()===account && notes.get(r.id)===r&&!r.body.purged;
+    const show=async fn=>{if(!valid())throw Error('Bitte Notizliste aktualisieren.');
+      if(r.foreign){
+        const data=await trackerCloud.notebook(owner,'read',r.id);validate(data.body);
+        if(!valid())return;openEditor({...r,body:data.body});
+      }else openEditor(r);
+      fn?.();
+    };
+    const field=key=>()=>show(()=>{configure(current);$(key).focus();});
+    const exportAs=code=>()=>show(()=>{$('export').value=code;$('export').dispatchEvent(new Event('change'));});
+    const formats=[...$('export').options].filter(o=>o.value&&(r.foreign|| (isDocument(d)?!['svg','excalidraw'].includes(o.value):o.value!=='txt')));
+    const exports=r.foreign?()=>show(()=>$('export').focus()):formats.map(o=>[o.text,exportAs(o.value),'note']);
+    const copy=[r.foreign?'Eigene Kopie':'Duplizieren',()=>show(()=>$('copy').click()),'copy'];
+    if(d.deletedAt)return [describe(d),[
+      ['Ansehen',()=>card.click(),'note'],['Privat wiederherstellen',()=>changeNoteTrash(r,'restore'),'back'],
+      ['Endgültig löschen …',()=>changeNoteTrash(r,'purge'),'trash']]];
+    return [describe(d),[
+      !r.foreign&&['Umbenennen …',field('title'),'edit'],
+      !r.foreign&&['Ordner oder Verknüpfung',[
+        ['In Ordner verschieben …',field('folder'),'folder'],['Verknüpfung ändern …',field('link'),'list']
+      ],'folder'],
+      copy,['Exportieren',exports,'note'],
+      !r.foreign&&owner&&!d.archived&&['Freigabe verwalten …',field('share'),'share'],
+      !r.foreign&&[d.archived?'Aus Archiv holen':'Archivieren',async()=>{
+        if(!valid())throw Error('Notiz inzwischen geändert.');
+        if(r.share&&!confirm('Beim Archivieren endet die Freigabe mit dem nächsten Abgleich. Fortfahren?'))return;
+        d.archived=!d.archived;if(d.archived)r.share='';await save(r);renderList();
+      },'folder'],
+      !r.foreign&&['In den Papierkorb …',()=>changeNoteTrash(r,'trash'),'trash']
+    ],r.foreign?'Für dich freigegeben · Nur Lesen':r.share?'Geteilt':owner?'Privat':'Lokal'];
+  }
+  function folderMenu(key,name) {
+    const inFolder=action=>()=>{filter=key;query=$('search').value='';renderList();action();};
+    return [name,[
+      ['Neues Blatt',inFolder(()=>start()),'edit'],
+      ['Neues Textdokument',inFolder(()=>start(markdownNote('',''))),'note'],
+      ['Importieren …',inFolder(()=>$('file').click()),'add']
+    ]];
+  }
+  function create(text){
+    refresh();if(!tasksLoaded)return;
+    target=null;filter=query=$('search').value='';start(text?markdownNote('',''):fresh());
+  }
+
   function renderList(){
     const list=[...notes.values()].filter(r=>!r.body.purged&&belongs(r)).sort((a,b)=>String(b.changed).localeCompare(String(a.changed)));
     const folders=$('folders'), cards=$('cards'); folders.replaceChildren();cards.replaceChildren();
@@ -6288,6 +6361,7 @@ function createNotebook() {
     if(!groups.some(g=>g[0]===filter))filter='';
     for(const [key,name,test] of groups){
       const b=el('button',name);b.append(el('small',list.filter(test).length));b.setAttribute('aria-pressed',String(filter===key));
+      if(key.startsWith('o')||key==='')cx.bind(b,()=>folderMenu(key,name));
       b.onclick=()=>{
         if(key==='trash'||filter==='trash')query=$('search').value='';
         filter=key;renderList();
@@ -6307,6 +6381,7 @@ function createNotebook() {
           if(scope()===account&&notes.get(r.id)===r) openEditor({...r,body:data.body});
         });
         tile.append(card);
+        cx.bind(tile,()=>noteMenu(r,card));cx.more(tile,describe(d));
         if(!r.foreign && d.deletedAt){
           const actions=el('div');actions.className='nb-row nb-trash-actions';
           actions.append(trashButton('restore','Wiederherstellen',r),trashButton('purge','Endgültig löschen',r));
@@ -6668,6 +6743,7 @@ function createNotebook() {
     $('pdf').hidden=doc().mode!=='a4';$('config').hidden=!!current.foreign;$('tools').hidden=!!current.foreign||isDocument(doc());
     $('copy').textContent=current.foreign?'Eigene Kopie':'Kopie';
     $('add').hidden=!!current.foreign||doc().mode!=='a4';
+    pageActions.hidden=$('add').hidden;objectActions.disabled=clip?.account!==account;
     $('pages').replaceChildren(...doc().pages.map((p,i)=>new Option((i+1)+' / '+doc().pages.length,String(i))));
     $('pages').value=page;$('prev').disabled=!page;$('next').disabled=page===doc().pages.length-1;
     status();
@@ -6753,6 +6829,7 @@ function createNotebook() {
       layer.insertAdjacentHTML('beforeend','<rect x="'+(x-3)+'" y="'+(y-3)+'" width="'+(w+6)+'" height="'+(h+6)+'" rx="3" fill="#3157d509" stroke="#3157d5" stroke-width="'+1.5/zoom+'" stroke-dasharray="5 3"/>');
     }
     $('remove').hidden=!selection.length;
+    objectActions.disabled=!selection.length&&clip?.account!==account;
     $('smaller').hidden=$('larger').hidden=!selection.length||!selection.every(i=>i.kind!=='ink');
     $('edit-text').hidden=selection.length!==1||selection[0].kind!=='text'||!!writing;
   }
@@ -6777,7 +6854,7 @@ function createNotebook() {
     finishType();page=clamp(index,0,doc().pages.length-1);selection=[];header();fit();
   }
   $('prev').onclick=()=>go(page-1);$('next').onclick=()=>go(page+1);$('pages').onchange=e=>go(+e.target.value);
-  $('add').onclick=()=>{finishType();checkpoint();doc().pages.splice(page+1,0,emptyPage());go(page+1);save(current);};
+  $('add').onclick=()=>changePage('insert',page+1);
   const tools={hand:['Verschieben','M6 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v8c0 7-9 7-12 3l-4-6q1-3 4-1l2 2'],
     pen:['Stift','M4 20l1-5L17 3l4 4L9 19zM14 6l4 4'],marker:['Textmarker','M4 16l8-8 5 5-8 8H4zM11 9l5-6 5 5-5 5M3 21h15'],
     eraser:['Radierer','M3 14L14 3l7 7-10 10H8zM7 10l7 7M10 20h11'],
@@ -6810,6 +6887,89 @@ function createNotebook() {
   button('tools','remove','Auswahl entfernen','M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',()=>{
     finishType();checkpoint();pg().items=pg().items.filter(i=>!selection.includes(i));selection=[];changed();
   });
+
+  const pageActions=cx.button('Seitenaktionen');pageActions.id='nb-page-actions';
+  $('add').after(pageActions);
+  function changePage(action,to) {
+    if(!current||current.foreign||doc().mode!=='a4')return;
+    if(action==='delete'&&(doc().pages.length<2||!confirm('Seite '+(page+1)+' mit allen Inhalten entfernen?')))return;
+    if(['copy','insert'].includes(action)&&doc().pages.length>=500)throw Error('Höchstens 500 Seiten pro Notiz.');
+    finishType();checkpoint();
+    const arr=doc().pages;
+    if(action==='delete')arr.splice(page,1);
+    else if(action==='move')arr.splice(to,0,...arr.splice(page,1));
+    else arr.splice(to,0,action==='copy'?structuredClone(pg()):emptyPage());
+    go(to);save(current);
+  }
+  function pageMenu(){
+    if(!current||current.foreign||doc().mode!=='a4')return;
+    const docNow=current,n=page;
+    return ['Seite '+(page+1)+' von '+doc().pages.length,[
+      ['Davor einfügen',()=>changePage('insert',page),'up'],
+      ['Danach einfügen',()=>changePage('insert',page+1),'down'],
+      ['Seite duplizieren',()=>changePage('copy',page+1),'copy'],
+      doc().pages.length>1&&['Seite verschieben …',async()=>{
+        const value=await cx.ask('Seite verschieben','Neue Position','number',page+1,[], 'Position zwischen 1 und '+doc().pages.length,{min:1,max:doc().pages.length,required:true});
+        if(current===docNow&&n===page&&value&&+value!==n+1)changePage('move',+value-1);
+      },'list'],
+      doc().pages.length>1&&['Seite löschen …',()=>changePage('delete',page),'trash']
+    ]];
+  }
+  cx.bind($('add'),pageMenu);cx.bind(pageActions,pageMenu);
+  pageActions.onclick=()=>cx.open(pageActions);
+  let clip=null;
+  function paste(items,at){
+    if(!current||current.foreign||!items.length)return;
+    finishType();checkpoint();setTool('lasso');
+    const [x,y]=union(items);
+    selection=structuredClone(items);
+    for(const i of selection){i.x+=at?at[0]-x:16;i.y+=at?at[1]-y:16;adjust(i);}
+    pg().items.push(...selection);changed();
+  }
+  function resizeSelection(scale) {
+    checkpoint();const [x,y]=union(selection);
+    for(const item of selection) {
+      item.x=x+(item.x-x)*scale;item.y=y+(item.y-y)*scale;
+      if(item.kind==='ink'){
+        item.points=item.points.map(([u,v,p])=>[u*scale,v*scale,p]);item.width=clamp(item.width*scale,.2,100);
+      }else{
+        if(item.kind==='image')item.height*=scale;
+        item.width=clamp(item.width*scale,40,doc().mode==='board'?8000:pg().w);
+      }
+      adjust(item);
+    }
+    changed();
+  }
+  const objectActions=button('tools','object-actions','Auswahlaktionen',null,()=>cx.open(objectActions));
+  objectActions.replaceChildren(cx.icon('more'));objectActions.classList.add('cx-dot');objectActions.disabled=true;
+  function objectMenu(pos) {
+    if(!current||current.foreign||isDocument(doc())||writing||gesture?.pen||pinch||touches.size>1)return;
+    if(pos&&gesture&&!['move','lasso','pan'].includes(gesture.kind))return;
+    const at=pos?point({clientX:pos.x,clientY:pos.y}):null;
+    if(gesture?.kind==='move'){
+      for(const [j,item] of selection.entries())[item.x,item.y]=gesture.starts[j];
+    }
+    if(at&&!selection.some(i=>inside(i,at))){
+      const hit=pg().items.findLast(i=>i.kind==='ink'?hitInk(i,at):inside(i,at));
+      if(hit){selection=[hit];tool='lasso';for(const name in tools)$(name).setAttribute('aria-pressed',String(name===tool));}
+      else if(clip?.account!==account)return;
+      else selection=[];
+    }
+    if(!selection.length&&clip?.account!==account)return;
+    if(gesture?.kind==='move')undo.pop();
+    gesture=null;touches.clear();pinch=null;draw();
+    const existing=selection.length>0;
+    return [existing?selection.length+' ausgewählt':'Zeichenblatt',[
+      selection.length===1&&selection[0].kind==='text'&&['Text ändern',()=>beginType(selection[0]),'edit'],
+      existing&&['Kopieren',()=>{clip={account,items:structuredClone(selection)};objectActions.hidden=false;report('Auswahl kopiert');},'copy'],
+      existing&&['Duplizieren',()=>paste(selection),'copy'],
+      clip?.account===account&&['Einfügen',()=>paste(clip.items,at),'add'],
+      existing&&['Größer',()=>resizeSelection(1.2),'up'],existing&&['Kleiner',()=>resizeSelection(1/1.2),'down'],
+      existing&&['Auswahl entfernen',()=>$('remove').click(),'trash']
+    ]];
+  }
+  cx.bind(pad,objectMenu);cx.bind(objectActions,()=>objectMenu());
+
   function beginType(i,add=false){
     finishType();checkpoint();if(add)pg().items.push(i);
     writing=i;selection=[i];$('type').hidden=false;$('content').value=i.text;draw();
@@ -7161,5 +7321,600 @@ function createNotebook() {
       const url=a.href=URL.createObjectURL(file);editor.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status();
     });
   };
-  return {refresh,forTask,forProject};
+  return {refresh,forTask,forProject,create};
+}
+
+// One delegated gesture layer for dynamic rows and dialogs. Native text and form actions stay intact.
+function createContextActions() {
+  const by = id => document.getElementById(id);
+  const el = (tag, cls, label) => {
+    const n = document.createElement(tag); n.className = cls;
+    if (tag === 'button') n.type = 'button';
+    if (label != null) n.textContent = label;
+    return n;
+  };
+  const path = {
+    more:'M5 12h.2M12 12h.2M19 12h.2', close:'M6 6l12 12M6 18L18 6', next:'M9 5l7 7-7 7',
+    back:'M20 12H4m7-7-7 7 7 7', add:'M4 12h16M12 4v16', done:'M4 12l5 5L20 6',
+    date:'M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 14h1m3 0h1m3 0h1m-9 4h1m3 0h1',
+    time:'M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 8v5l3 2M10 1h4',
+    edit:'M4 16L17 3l4 4L8 20l-5 1ZM14 6l4 4', select:'M3 4h7v7H3Zm0 10h7v7H3Zm11 3 2 2 5-6M14 7h7',
+    note:'M5 3h15v18H5ZM3 8h4m-4 4h4m-4 4h4M10 7h6', folder:'M3 5h7l3 3h8v12H3Z',
+    trash:'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
+    copy:'M3 8h13v13H3ZM8 5V3h13v13h-2', up:'M12 21V4m-7 7 7-7 7 7',down:'M12 3v17m-7-7 7 7 7-7',
+    share:'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 20v-1a7 5 0 0 1 14 0v1M18 5q5 3 0 6m1 4q3 1 3 5',
+    stats:'M4 3v17h17M9 15V9m5 6V5m5 10v-3', grip:'M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1',
+    play:'M6 4l14 8-14 8Z',pause:'M8 4v16M16 4v16',stop:'M5 5h14v14H5Z',list:'M3 6h18M3 12h18M3 18h18'
+  };
+  function icon(key) {
+    const wrap=el('span','cx-icon'); wrap.setAttribute('aria-hidden','true');
+    wrap.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(['grip','more'].includes(key)?3.4:1.75)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+(path[key]||path.list)+'"/></svg>';
+    return wrap;
+  }
+  function button(label, symbol='more') {
+    const b=el('button','cx-dot'); b.title=label;b.setAttribute('aria-label',label);
+    b.append(icon(symbol));return b;
+  }
+  const builders=new WeakMap(), popup=el('dialog','cx-popup'), toast=el('div','cx-toast');
+  popup.id='context-actions';toast.setAttribute('role','status');toast.hidden=true;
+  const bar=el('div','cx-bar'), count=el('strong',''), finish=button('Auswahl beenden','close');
+  bar.hidden=true;bar.setAttribute('role','region');bar.setAttribute('aria-label','Mehrfachauswahl');
+  count.setAttribute('aria-live','polite');
+  document.body.append(popup,toast,bar);
+  let hold, shield, notice, origin, point, currentScope, history=[], blocked=false;
+  const scope=()=>JSON.stringify([viewApp.editorDraftScope(),taskScope.active(),fileDocument?.id,activeView]);
+  function say(message) {
+    clearTimeout(notice);toast.textContent=message;toast.hidden=false;
+    notice=setTimeout(()=>toast.hidden=true,3400);
+  }
+  const run=async fn=>{try {await fn();}catch(e){window.alert(e.message||'Die Aktion konnte nicht abgeschlossen werden.');}};
+  function bind(node,build,keyboard=false) {
+    node.dataset.cx=''; builders.set(node,build);
+    if(keyboard) {node.tabIndex=0; node.setAttribute('aria-haspopup','dialog');}
+  }
+  function more(node,label,container=node) {
+    const b=button('Aktionen für '+label); b.classList.add('cx-more');b.setAttribute('aria-haspopup','dialog');
+    b.onclick=e=>{e.preventDefault();e.stopPropagation();open(node,b);};container.append(b);return b;
+  }
+  function close(focus=true) {
+    if(popup.open)popup.close();
+    if(focus && origin?.isConnected)origin.focus({preventScroll:true});
+    history=[];origin=null;
+  }
+  function place() {
+    if(!popup.open)return;
+    const vp=window.visualViewport;
+    const left=vp?.offsetLeft||0, top=vp?.offsetTop||0, w=vp?.width||innerWidth,h=vp?.height||innerHeight;
+    const sheet=w<=560;
+    popup.classList.toggle('cx-sheet',sheet);
+    popup.style.maxHeight=Math.max(110,h-24)+'px';popup.style.maxWidth=Math.max(120,w-16)+'px';
+    const x=sheet?(w-popup.offsetWidth)/2:Math.min(w-popup.offsetWidth-8,point.x);
+    const y=sheet?h-popup.offsetHeight-8:Math.min(h-popup.offsetHeight-8,point.y);
+    popup.style.left=(left+Math.max(8,x))+'px';popup.style.top=(top+Math.max(8,y))+'px';
+  }
+  const back=()=>{if(history.length<2)return close(); history.pop();render();};
+  function render() {
+    const [title,entries,extra]=history.at(-1),header=el('div','cx-head'), list=el('div','cx-list');
+    const cancel=button('Schließen','close');cancel.onclick=()=>close();
+    if(history.length>1){const b=button('Zurück','back');b.onclick=back;header.append(b);}
+    header.append(el('strong','',title),cancel);popup.setAttribute('aria-label',title);
+    popup.replaceChildren(header);
+    if(extra)popup.append(el('div','cx-hint',extra));
+    popup.append(list);
+    for(const entry of entries.filter(Boolean)) {
+      const [label,action,symbol]=entry, group=Array.isArray(action);
+      const b=el('button','cx-command'+(symbol==='trash'?' cx-danger':''));
+      b.append(icon(symbol),el('span','',label));
+      if(group)b.append(icon('next'));
+      b.onclick=()=>{
+        if(scope()!==currentScope){close();say('Ansicht geändert. Bitte erneut auswählen.');return;}
+        if(group){history.push([label,action]);render();return;}
+        close();run(action);
+      };
+      list.append(b);
+    }
+    if(!popup.open)popup.showModal();
+    popup.scrollTop=0;place();list.firstElementChild?.focus({preventScroll:true});
+  }
+  function open(node,from=node,p) {
+    if(blocked || popup.open || !node?.isConnected)return false;
+    try {
+      const spec=builders.get(node)?.(p);
+      if(!spec?.[1]?.some(Boolean))return false;
+      const r=from.getBoundingClientRect(); origin=from;point=p||{x:r.left,y:r.bottom};
+      currentScope=scope();history=[spec];render();return true;
+    } catch(e){say(e.message);return false;}
+  }
+  popup.oncancel=e=>{e.preventDefault();close();};
+  popup.onclick=e=>{if(e.target===popup){const r=popup.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}};
+  popup.onkeydown=e=>{
+    const a=[...popup.querySelectorAll('.cx-command')],i=a.indexOf(e.target);
+    if(e.key==='ArrowLeft'){e.preventDefault();back();return;}
+    if(e.key==='ArrowRight'&&e.target.children.length===3&&i>=0){e.preventDefault();e.target.click();return;}
+    const idx={Home:0,End:a.length-1,ArrowDown:(i+1)%a.length,ArrowUp:i<=0?a.length-1:i-1}[e.key];
+    if(Number.isInteger(idx)){e.preventDefault();a[idx]?.focus();}
+  };
+  window.addEventListener('resize',place);
+  window.visualViewport?.addEventListener('resize',place);
+  const denied='input,textarea,select,a,[contenteditable=true],.project-drag-handle,.week-task-drag-handle,.cx-grip,.cx-dot,.quick-subtasks>summary,.tree-toggle,.nb-trash,.trash-row details,.time-notes';
+  function target(e) {
+    const t=e.target, node=t.closest?.('[data-cx]');
+    if(!node||popup.open||t.closest(denied)||node.matches(':disabled'))return;
+    const child=t.closest('button');
+    if(child&&node.contains(child)&&child!==node&&!child.matches('.task-open,.nb-open,[data-cx-main]'))return;
+    return node;
+  }
+  const stop=()=>{clearTimeout(hold?.timer);hold=null;};
+  const guard=(node,x,y)=>{shield={node,x,y,until:performance.now()+850};};
+  const xy=e=>({x:e.clientX,y:e.clientY});
+  document.addEventListener('contextmenu',e=>{
+    if(popup.open){if(shield||popup.contains(e.target))e.preventDefault();return;}
+    const n=target(e);if(!n)return;
+    stop();
+    if(open(n,e.target.closest('button')||n,e.clientX||e.clientY?xy(e):null)) {
+      e.preventDefault();e.stopPropagation();guard(n,e.clientX,e.clientY);
+    }
+  },true);
+  document.addEventListener('pointerdown',e=>{
+    stop();shield=null;
+    if(!e.isPrimary || e.button!==0 || e.pointerType!=='touch')return;
+    const node=target(e);if(!node)return;
+    const pos=xy(e),from=e.target.closest('button')||node;
+    hold={...pos,id:e.pointerId,timer:setTimeout(()=>{
+      stop(); if(open(node,from,pos))guard(node,pos.x,pos.y);
+    },500)};
+  },true);
+  document.addEventListener('pointermove',e=>{
+    if(hold&&e.pointerId===hold.id&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>9)stop();
+  },true);
+  for(const name of ['pointerup','pointercancel','lostpointercapture','scroll','visibilitychange'])document.addEventListener(name,stop,true);
+  window.addEventListener('blur',stop);
+  window.addEventListener('hashchange',()=>{toast.hidden=true;if(popup.open)close(false);});
+  document.addEventListener('click',e=>{
+    if(shield&&performance.now()<shield.until&&e.detail&&(shield.node.contains(e.target)||Math.hypot(e.clientX-shield.x,e.clientY-shield.y)<28)){
+      e.preventDefault();e.stopImmediatePropagation();shield=null;return;
+    }
+    const row=e.target.closest?.('[data-cx-task]');
+    if(selected&&row&&!e.target.closest('.cx-more')){
+      e.preventDefault();e.stopImmediatePropagation();toggle(row.dataset.cxTask);
+    }
+  },true);
+  document.addEventListener('keydown',e=>{
+    if(popup.open)return;
+    if(e.key==='Escape'&&selected&&!document.querySelector('dialog:modal')){e.preventDefault();end();return;}
+    if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){
+      const node=target(e);if(node&&open(node,e.target)){e.preventDefault();e.stopPropagation();}
+    }
+  },true);
+  function ask(title, label, type, value='', options=[], hint='',attrs={}) {
+    return new Promise(resolve=>{
+      const dlg=el('dialog','cx-form'),form=el('form',''),tag=el('label','',label);
+      const field=el(type==='select'?'select':'input','');
+      if(type==='select')for(const [v,t] of options)field.add(new Option(t,v));else field.type=type;
+      Object.assign(field,attrs);field.value=value;
+      const cancel=el('button','button','Abbrechen'),submit=el('button','button button-primary','Übernehmen');
+      submit.type='submit';cancel.onclick=()=>dlg.close();
+      tag.append(field);form.append(el('h2','',title),tag);
+      if(hint)form.append(el('p','',hint));
+      const row=el('div','');row.append(cancel,submit);form.append(row);dlg.append(form);document.body.append(dlg);
+      let result=null;const before=scope();
+      form.onsubmit=e=>{e.preventDefault();result=field.value;dlg.close();};
+      dlg.setAttribute('aria-label',title);
+      dlg.onclose=()=>{dlg.remove();resolve(scope()===before?result:null);};
+      dlg.showModal();field.focus();if(type==='text')field.select();
+    });
+  }
+
+
+  let selected=null, selectionScope;
+  function writable() {
+    if(!tasksLoaded||!canChangeFile()||trackerDraftPending()||quickSubtaskSaving||cloudBusy||cloudSyncBusy)throw Error('Bearbeitung pausiert. Bitte laufenden Speichervorgang oder Entwurf zuerst abschließen.');
+  }
+  function snap(id) {
+    const raw=displayTaskRecord(id), other=taskScope.remote(id);
+    if(!raw||raw.deletedAt)throw Error('Die Aufgabe ist nicht mehr verfügbar.');
+    return {id,before:structuredClone(raw),source:other?.space.id||'',context:scope()};
+  }
+  function check(item) {
+    if(scope()!==item.context||(taskScope.remote(item.id)?.space.id||'')!==item.source||!trackerMerge.equal(item.before,displayTaskRecord(item.id)))
+      throw Error('„'+item.before.title+'“ wurde geändert. Bitte erneut auswählen.');
+  }
+  function end() {selected=null;sync();}
+  function toggle(id) {
+    if(!selected){selected=new Map();selectionScope=scope();}
+    try {
+      if(selected.has(id))selected.delete(id);else selected.set(id,snap(id));
+      sync();
+    } catch(e){say(e.message);}
+  }
+  function sync() {
+    if(!selected&&bar.hidden)return;
+    if(selected&&selectionScope!==scope())selected=null;
+    bar.hidden=!selected;
+    document.body.classList.toggle('cx-selecting',!!selected);
+    count.textContent=(selected?.size||0)+' ausgewählt';
+    for(const b of bar.querySelectorAll('.button'))b.disabled=!selected?.size;
+    for(const row of document.querySelectorAll('[data-cx-task]')) {
+      const active=!!selected?.has(row.dataset.cxTask);
+      row.classList.toggle('cx-picked',active);
+      const t=row.querySelector('.task-open');
+      if(t){if(selected)t.setAttribute('aria-pressed',String(active));else t.removeAttribute('aria-pressed');}
+    }
+  }
+  const dateAt=(d,n=0)=>{const a=d?new Date(d+'T12:00:00'):new Date();a.setDate(a.getDate()+n);return localDateKey(a);};
+  const dayLabel=d=>new Date(d+'T12:00:00').toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'});
+  async function commit(items,op) {
+    writable();items.forEach(check);
+    const groups=new Map();
+    for(const x of items){if(!groups.has(x.source))groups.set(x.source,[]);groups.get(x.source).push(x);}
+    if(op.add&&items.length!==1)throw Error('Nur eine Aufgabe kann umgewandelt werden.');
+    if(groups.size>1&&!confirm(items.length+' Aufgaben in '+groups.size+' Trackern ändern? Jeder Tracker wird einzeln gespeichert. Bei einem Fehler bleiben bereits gespeicherte Änderungen erhalten.'))return;
+    savingTask=blocked=true;updateFileStatus();
+    let saved=0;
+    try {
+      for(const rows of groups.values()){
+        rows.forEach(check);
+        const first=rows[0], expected=rows.map(i=>i.before),other=taskScope.remote(first.id);
+        if(other)await taskScope.save(other.space,trackerFiles.changeSelection(other.space.doc,expected,op));
+        else if(fileDocument){
+          const next=trackerFiles.changeSelection(fileDocument,expected,op);
+          await saveWorkingDraft(next);
+          fileDocument=next;tasks=trackerFiles.toTasks(next);fileDirty=true;fileMessage='';
+        }else{
+          await taskStorage.changeSelection(expected,op,currentSemester());tasks=await taskStorage.load();
+        }
+        completionUndo=null;by('completion-feedback').hidden=true;
+        saved+=rows.length;for(const item of rows)selected?.delete(item.id);
+      }
+      if(selected&&!selected.size)selected=null;
+      say(saved===1?'Änderung gespeichert':saved+' Aufgaben aktualisiert');
+      return true;
+    } catch(error) {
+      throw Error((saved?saved+' von '+items.length+' Aufgaben gespeichert. Übrige Auswahl prüfen. ':'')+error.message);
+    } finally {
+      savingTask=blocked=false;updateProjectOptions();refreshHomeTasks();sync();updateFileStatus();
+    }
+  }
+  function status(items,value) {
+    const changes=items.filter(i=>taskCompletion.isDone(i.before)!==value);
+    if(!changes.length){say('Alle ausgewählten Aufgaben haben schon diesen Status.');return;}
+    if(selected)return commit(items,{kind:'done',value});
+    const item=items[0];writable();check(item);
+    return completeTaskFromCard(item.id,{checked:value});
+  }
+  const nameOf=items=>items.length===1?'„'+items[0].before.title+'“':items.length+' Aufgaben';
+  function trash(items) {
+    if(confirm(nameOf(items)+' in den Papierkorb verschieben? Zeiten und Unteraufgaben bleiben erhalten.'))return commit(items,{kind:'trash'});
+  }
+  async function projectMove(items) {
+    const first=items[0],doc=taskScope.remote(first.id)?.space.doc||fileDocument;
+    if(items.some(i=>i.source!==first.source))throw Error('Bitte für den Projektwechsel nur Aufgaben aus einem Tracker auswählen.');
+    if(doc?.sharedProjectId)throw Error('Im freigegebenen Bereich ist das Projekt fest vorgegeben.');
+    const choices=taskScope.projectOptions(first.id).filter(([id])=>id!=='name:');
+    const old=doc?first.before.projectId:first.before.project;
+    const value=await ask('Projekt wechseln',nameOf(items),'select',old?(doc?'id:':'name:')+old:'',[['','Ohne Projekt'],...choices],
+      cloudLink?'In einem geteilten Projekt werden auch Anmerkungen, Unteraufgaben und Zeiten für Mitglieder sichtbar.':'Der Tracker bleibt gleich.');
+    if(value===null)return;
+    const key=value.slice(doc?3:5);
+    if(cloudLink&&!confirm('Projektzuordnung ändern? Je nach Projekt erhalten oder verlieren Mitglieder Zugriff auf die gesamte Aufgabe.'))return;
+    await commit(items,{kind:'project',value:key});
+  }
+  async function schedule(items,kind,value) {
+    const first=taskDetails.values(items[0].before);
+    const hint=items.some(i=>i.before.repeatRule)?'Gilt nur für die gewählten Serientermine.':'';
+    if(value===undefined)value=await ask(kind==='plan'?'Bearbeitung planen':'Frist ändern',nameOf(items),'date',items.length>1?'':kind==='plan'?first.plannedDate:first.dueDate,[],hint,{required:true});
+    if(value===null)return;
+    if(kind==='plan'&&value){
+      const late=items.filter(i=>{const d=taskDetails.values(i.before).dueDate;return d&&d<value;});
+      if(late.length&&!confirm('Die geplante Bearbeitung liegt bei '+late.length+' Aufgabe(n) nach der Frist. Trotzdem einplanen?'))return;
+    }
+    await commit(items,{kind,value});
+  }
+  function dates(items) {
+    const plan=v=>schedule(items,'plan',v);
+    return [['Für heute planen',()=>plan(dateAt()),'date'],['Für morgen planen',()=>plan(dateAt('',1)),'date'],
+      ['Datum wählen …',()=>plan(),'date'],['Planung entfernen',()=>plan(''),'back'],
+      ['Frist ändern …',()=>schedule(items,'due'),'edit'],['Frist entfernen',()=>schedule(items,'due',''),'back']];
+  }
+  function bulk() {
+    const items=[...selected.values()];
+    return [nameOf(items),[
+      ['Termin ändern',dates(items),'date'],['Projekt wechseln …',()=>projectMove(items),'folder'],
+      ['Erledigen',()=>status(items,true),'done'],['Wieder öffnen',()=>status(items,false),'back'],
+      ['In den Papierkorb …',()=>trash(items),'trash']
+    ],items.some(t=>t.before.repeatRule)?'Nur ausgewählte Serientermine':''];
+  }
+  const apply=el('button','button button-primary','Aktionen'),tomorrow=el('button','button','Morgen'),complete=el('button','button','Erledigen');
+  bind(apply,bulk);apply.onclick=()=>open(apply);
+  tomorrow.onclick=()=>run(()=>schedule([...selected.values()],'plan',dateAt('',1)));
+  complete.onclick=()=>run(()=>status([...selected.values()],true));
+  finish.onclick=end;bar.append(count,tomorrow,complete,apply,finish);
+
+
+  const jump=hash=>{if(location.hash!=='#'+hash)location.hash=hash;updateView();};
+  function onTimer(id,fn) {
+    if(!timeTargets().some(t=>t.id===id))throw Error('Timer nicht mehr verfügbar.');
+    views.timer.openForTask(id);fn?.();
+  }
+  async function clockAction(id,command) {
+    writable();
+    const all=timeTargets(), t=all.find(x=>x.id===id);
+    if(!t||t.completed)throw Error('Diese Aufgabe kann nicht mehr gestartet werden.');
+    const running=all.find(x=>x.id!==id&&x.timeTracking?.startedAt!=null);
+    if(command==='start'&&running){
+      if(!confirm('„'+running.title+'“ pausieren und zu „'+t.title+'“ wechseln?'))return;
+      command='switch';
+    }
+    if(await changeTime(command,id,t.timeTracking?.mode||'standard')) {
+      views.timer.selectTask(id);views.timer.render();
+      say(command==='pause'?'Timer pausiert':command==='stop'?'Sitzung beendet':'Timer läuft · '+t.title);
+    }
+  }
+  function clockButton(t) {
+    const running=t.timeTracking?.startedAt!=null;
+    const label=running?'Pausieren':timeTargets().some(x=>x.timeTracking?.startedAt!=null)?'Timer wechseln …':
+      t.timeTracking?.elapsedMs?'Fortsetzen':t.timeTracking?.phase&&t.timeTracking.phase!=='focus'?'Pause starten':'Timer starten';
+    return [label,()=>clockAction(t.id,running?'pause':'start'),running?'pause':'play'];
+  }
+  const noteAction=t=>['Aufgabennotizen',()=>views.notes.forTask(t.id,displayTaskRecord(t.id)?.description||''),'note'];
+  const timeLog=id=>['Zeitprotokoll',()=>onTimer(id,()=>{const d=document.querySelector('.time-details');d.open=true;d.scrollIntoView({block:'nearest'}); }),'time'];
+  function timer(id,mini=false) {
+    const t=timeTargets().find(x=>x.id===id);if(!t)return;
+    const s=t.timeTracking,active=s?.startedAt!=null, task=!!displayTaskRecord(id);
+    return [t.title,[
+      !t.completed&&clockButton(t),
+      !t.completed&&(active||s?.elapsedMs||s?.rounds||s&&s.phase!=='focus')&&['Sitzung beenden',()=>clockAction(id,'stop'),'stop'],
+      ['Aufgabe wechseln …',async()=>{
+        const k=await ask('Timer wechseln','Aufgabe','select',id,timeTargets().filter(a=>!a.completed).map(a=>[a.id,a.title+(a.project?' · '+a.project:'')]),'Der bisherige Timer wird beim Start pausiert.');
+        if(k!=null&&k!==id)await clockAction(k,'start');
+      },'list'],
+      task&&noteAction(t), timeLog(id),
+      !active&&['Arbeitszeit bearbeiten …',()=>onTimer(id,()=>by('time-edit').click()),'edit'],
+      !active&&!t.completed&&['Pomodoro einstellen …',async()=>{
+        writable();
+        if(s?.mode!=='pomodoro'){
+          if((s?.elapsedMs||s?.rounds)&&!confirm('Zur Pomodoro-Zeiterfassung wechseln? Die Sitzung endet, die Arbeitszeit bleibt erhalten.'))return;
+          if(!await changeTime('mode',id,'pomodoro'))return;
+        }
+        onTimer(id,()=>{const d=by('time-pomodoro-settings');d.open=true;d.scrollIntoView({block:'nearest'});});
+      },'time'],
+      mini&&['Mini-Timer ausblenden',()=>by('timer-visibility').click(),'down'],
+      task&&['Aufgabe bearbeiten',()=>views.editor.openTask(id),'edit']
+    ],t.project];
+  }
+  function newTask(opt={}) {
+    writable();views.editor.newTask(opt);
+  }
+  function createMenu(opt={}) {
+    return [['Aufgabe',()=>newTask(opt),'add'],['Vorlesung',()=>newTask({...opt,type:'lecture'}),'note'],
+      ['Tutorium',()=>newTask({...opt,type:'tutorial'}),'list']];
+  }
+  function quick() {
+    return ['Neu erstellen',[...createMenu(),
+      ['Handschriftliche Notiz',()=>views.notes.create(false),'edit'],
+      ['Textdokument',()=>views.notes.create(true),'note'],
+      ['Freier Timer',async()=>{if(timeTargets()[0].timeTracking?.startedAt==null)await clockAction('','start');onTimer('');},'time']]];
+  }
+  function taskMenu(id) {
+    if(selected)return ['Mehrfachauswahl',[[selected.has(id)?'Aus Auswahl entfernen':'Zur Auswahl hinzufügen',()=>toggle(id),'select'],
+      selected.size&&['Auswahl bearbeiten',bulk()[1],'list'],['Auswahl beenden',end,'close']]];
+    const t=viewApp.tasks.find(x=>x.id===id);if(!t||t.deletedAt)return;
+    const one=snap(id),items=[one],today=activeView==='today',queued=today&&views.today.inQueue(id);
+    const open=field=>{writable();check(one);views.editor.openTask(id);if(field&&!by('options-'+field)?.disabled)by('options-'+field)?.focus();};
+    const duplicate=()=>{check(one);if(!taskDetails.valid(one.before))throw Error('Diese Aufgabe enthält nicht unterstützte Angaben.');newTask({copy:one.before,space:one.source||cloudLink?.fileId});};
+    const moreActions=[
+      ['Bearbeiten',()=>open(),'edit'],['Unteraufgabe hinzufügen',()=>{open();by('options-add-subtask').click();},'add'],
+      ['Zeitschätzung ändern',()=>open('estimate'),'time'],
+      ['Projekt wechseln …',()=>projectMove(items),'folder'],
+      ['Duplizieren …',duplicate,'copy'],t.repeatRule&&['Wiederholung ansehen',()=>{open();by('options-more').open=true;by('options-repeat').focus();},'date'],
+      timeLog(id),['In den Papierkorb …',()=>trash(items),'trash']
+    ];
+    const order=queued&&t.timeTracking?.startedAt==null&&views.today.count()>1;
+    const week=activeView==='week';
+    const shift=n=>schedule(items,'plan',dateAt(t.plannedDate||t.dueDate,n*7));
+    const timing=dates(items);
+    if(week)timing.unshift(['Eine Woche früher',()=>shift(-1),'up'],['Eine Woche später',()=>shift(1),'down']);
+    if(order)moreActions.unshift(['Ganz nach oben',()=>views.today.promote(id),'up'],['Ganz nach unten',()=>views.today.last(id),'down']);
+    if(t.plannedDate===dateAt())timing.splice(week?2:0,1);
+    const choose=['Mehrere auswählen',()=>{check(one);toggle(id);},'select'];
+    const actions=t.completed?[
+      ['Wieder öffnen',()=>status(items,false),'back'],timeLog(id),noteAction(t),['Als Vorlage verwenden …',duplicate,'copy'],
+      ['Bearbeiten',()=>open(),'edit'],choose,['In den Papierkorb …',()=>trash(items),'trash']
+    ]:[
+      order&&!views.today.isFirst(id)&&['Als Nächstes',()=>views.today.promote(id),'up'],
+      week&&['Eine Woche später',()=>shift(1),'down'],
+      ['Termin ändern',week?timing.filter(a=>a[0]!=='Eine Woche später'):timing,'date'],clockButton(t),noteAction(t),
+      ['Erledigen',()=>status(items,true),'done'],choose,['Weitere Aktionen',moreActions,'more']
+    ];
+    return [t.title,actions,[t.project,t.repeatRule?'Nur dieser Serientermin':'',t.dueDate?'Frist '+dayLabel(t.dueDate):''].filter(Boolean).join(' · ')];
+  }
+  function task(row,t,container) {
+    row.dataset.cxTask=t.id;bind(row,()=>taskMenu(t.id));
+    if(container)more(row,t.title,container);
+  }
+  async function convert(id,item) {
+    const one=snap(id),t=one.before,step=t.checklist?.find(x=>x.id===item.id);
+    if(!step||!trackerMerge.equal(item,step))throw Error('Bitte die Unteraufgabe zuerst speichern.');
+    const title=await ask('Eigene Aufgabe erstellen','Titel','text',step.text,[],'Entfernt diesen Schritt aus der Checkliste. Erfasste Arbeitszeit bleibt bei der bisherigen Aufgabe.',{required:true,maxLength:fileDocument?1000:300});
+    if(!title?.trim())return;
+    const add={id:crypto.randomUUID(),title:title.trim(),project:t.project||'',plannedDate:'',dueDate:'',completed:step.done,createdAt:new Date().toISOString()};
+    if(fileDocument)add.projectId=t.projectId||'';
+    if(step.done&&step.subtaskDoneOn)add.completedAt=step.subtaskDoneOn+'T12:00:00';
+    if(title.trim()!==step.text)add.description=step.text;
+    return commit([one],{kind:'checklist',value:t.checklist.filter(x=>x.id!==step.id),add});
+  }
+  function subtask(item,list,apply,convertStep) {
+    const i=list.indexOf(item),insert=pos=>()=>apply('insert',pos);
+    return [item.text||'Unteraufgabe',[
+      ['Umbenennen',()=>apply('focus',i),'edit'],['Darüber einfügen',insert(i),'add'],['Darunter einfügen',insert(i+1),'add'],
+      i>0&&['Nach oben',()=>apply('move',i-1),'up'],i+1<list.length&&['Nach unten',()=>apply('move',i+1),'down'],
+      ['Text kopieren',async()=>{await navigator.clipboard.writeText(item.text);say('Text kopiert');},'copy'],
+      ['In Aufgabe umwandeln …',convertStep,'list'],['Entfernen …',()=>{if(confirm('Unteraufgabe entfernen?'))return apply('remove',i);},'trash']
+    ]];
+  }
+  function quickStep(row,t,item) {
+    bind(row,()=>{
+      const one=snap(t.id);
+      return subtask(item,t.checklist,async(kind,pos)=>{
+        check(one);writable();
+        if(kind==='focus'||kind==='insert')return views.editor.step(t.id,item.id,kind,pos);
+        const list=structuredClone(one.before.checklist), index=list.findIndex(i=>i.id===item.id);
+        if(index<0)throw Error('Unteraufgabe wurde geändert.');
+        const [step]=list.splice(index,1);
+        if(kind==='move')list.splice(pos,0,step);
+        await commit([one],{kind:'checklist',value:list});
+      },()=>{check(one);return convert(t.id,item);});
+    });
+    more(row,item.text,row);
+  }
+
+
+  // A column in the combined view may be projected from another tracker.
+  function projectInfo(key,source) {
+    const groups=trackerGroups();
+    let group=source?groups.find(g=>g.scope===source.scope):groups.find(g=>g.active);
+    if(!source && taskScope.active()){
+      const t=viewApp.tasks.find(t=>views.home.projectKey(t)===key);
+      if(t){
+        const ref=taskScope.source(t.id);
+        group=groups.find(g=>g.id===ref.space.id);key=views.home.projectKey(ref.task);
+      }
+    }
+    if(!group)throw Error('Tracker nicht mehr verfügbar.');
+    const project=key.startsWith('id:')?group.projects.find(p=>p.id===key.slice(3)):null;
+    const label=project?.name||(key.startsWith('name:')?key.slice(5):'')||'Ohne Projekt';
+    if(key.startsWith('id:')&&!project)throw Error('Projektliste bitte aktualisieren.');
+    return {group,key,label,project};
+  }
+  async function within(group,action) {
+    await closeMobileMenu();
+    if(!group.active)await switchSidebarTracker(group,'',()=>{});
+    if(!trackerGroups().some(g=>g.active&&g.scope===group.scope))return;
+    if(taskScope.active())taskScope.chooseOne();
+    if(taskScope.active())throw Error('Bitte den Tracker einzeln öffnen.');
+    return action();
+  }
+  async function inGroup(group,opt) {
+    await closeMobileMenu();
+    if(taskScope.active()&&taskScope.sources().some(s=>s.id===group.id))return newTask({...opt,space:group.id});
+    return within(group,()=>newTask(opt));
+  }
+  function access(g,key='all') {
+    const value=JSON.stringify([g.id,key]);
+    jump('nutzer');const target=by('cloud-target');
+    if(![...target.options].some(o=>o.value===value))throw Error('Zugriff kann hier nicht verwaltet werden.');
+    target.value=value;showProjectControls();by('cloud-sharing').open=true;target.focus();
+  }
+  const owner=g=>!!g.id&&cloudSpaces?.some(s=>s.id===g.id&&s.owner_id===trackerCloud.session?.accountId);
+  function tracker(g) {
+    const single=fn=>()=>within(g,fn);
+    return [g.title,[
+      ['Nur diesen Tracker anzeigen',single(()=>{views.home.only('');jump('aufgaben');}),'folder'],
+      ['Aufgabe hier anlegen …',()=>inGroup(g,{}),'add'],
+      ['Statistik',single(()=>{jump('statistik');views.stats.selectProject('');}),'stats'],
+      g.id&&['Jetzt synchronisieren',single(()=>by('cloud-sync').click()),'time'],
+      owner(g)&&['Zugriff verwalten …',single(()=>{if(g.label==='Privat')jump('nutzer');else access(g); }),'share'],
+      ['Tracker-Einstellungen',single(()=>jump('einstellungen')),'list']
+    ],g.label];
+  }
+  async function hierarchy(key,parentOnly=false) {
+    writable();
+    const before=fileDocument, id=key.slice(3),parent=before?.projects.find(p=>p.id===id);
+    if(!parent||before.sharedProjectId)return;
+    const next=structuredClone(before);
+    if(parentOnly){
+      const exclude=new Set([id]);
+      for(let changed=true;changed;){
+        changed=false;
+        for(const p of before.projects)if(exclude.has(p.parentId)&&!exclude.has(p.id)){exclude.add(p.id);changed=true;}
+      }
+      const options=[['','Oberste Ebene'],...[...trackerFiles.projectLabels(before)].filter(([k])=>!exclude.has(k))];
+      const selected=await ask('Projekt verschieben','Übergeordnetes Projekt','select',parent.parentId||'',options);
+      if(selected===null||selected===(parent.parentId||''))return;
+      next.projects.find(p=>p.id===id).parentId=selected;
+    }else{
+      const name=(await ask('Unterprojekt anlegen',parent.name,'text','',[], 'Das Unterprojekt hat eigene Freigaben.',{required:true,maxLength:100}))?.trim();
+      if(!name)return;
+      if(next.projects.some(p=>p.parentId===id&&p.name===name))throw Error('Dieses Unterprojekt existiert bereits.');
+      next.projects.push({name,id:crypto.randomUUID(),parentId:id,collapsed:false});
+    }
+    writable();if(before!==fileDocument)throw Error('Projekt inzwischen geändert. Bitte erneut versuchen.');
+    next.updatedAt=new Date().toISOString();trackerFiles.validate(next);
+    savingTask=true;
+    try{await saveWorkingDraft(next);fileDocument=next;tasks=trackerFiles.toTasks(next);fileDirty=true;fileMessage='';}
+    finally{savingTask=false;updateProjectOptions();refreshHomeTasks();updateFileStatus();}
+  }
+  function projectMenu(key,source,week) {
+    const info=projectInfo(key,source),{group:g,project:p,label}=info;
+    const k=info.key, single=fn=>()=>within(g,fn);
+    const valid=k!=='name:',cloud=cloudSpaces?.find(s=>s.id===g.id);
+    const fixed=!!(cloud?.shared_key||(g.active&&fileDocument?.sharedProjectId));
+    const linked=p&&cloudSpaces?.some(s=>s.shared_key===p.id&&s.owner_id===cloud?.owner_id);
+    const manage=valid&&!fixed&&[
+      ['Umbenennen …',single(()=>views.home.change(k,false)),'edit'],
+      p&&['Übergeordnetes Projekt ändern …',single(()=>hierarchy(k,true)),'folder'],
+      ...[-1,1].map(n=>[n<0?'Nach oben':'Nach unten',single(()=>{
+        const keys=views.home.projectMenuEntries().map(([id])=>id).filter(id=>!p||g.projects.find(q=>'id:'+q.id===id)?.parentId===p.parentId);
+        const dest=keys[keys.indexOf(k)+n];if(dest)return views.home.reorderProject(k,dest,n>0);
+        say('Keine weitere Position.');
+      }),n<0?'up':'down']),
+      !linked&&['Projekt löschen …',single(()=>views.home.change(k,true)),'trash']
+    ];
+    return [label,[
+      week&&['Aufgabe in dieser Woche …',()=>dayInWeek(week,g,k,'task'),'date'],
+      ['Neue Aufgabe hier …',()=>inGroup(g,{key:k}),'add'],
+      p&&!fixed&&['Neues Unterprojekt …',single(()=>hierarchy(k)),'folder'],
+      ['Nur dieses Projekt',single(()=>{views.home.only(k);jump(activeView==='week'?'woche':'aufgaben');}),'list'],
+      valid&&['Projektnotizen',single(()=>views.notes.forProject(k,label)),'note'],
+      ['Projektstatistik',single(()=>{jump('statistik');views.stats.selectProject(k); }),'stats'],
+      owner(g)&&p&&['Zugriff verwalten …',single(()=>access(g,fixed?'all':k)),'share'],
+      manage&&['Projekt verwalten',manage,'more']
+    ],g.title];
+  }
+  async function dayInWeek(start,g,key,type) {
+    const options=Array.from({length:7},(_,i)=>{const d=dateAt(start,i);return [d,dayLabel(d)];});
+    const day=await ask('Tag auswählen','Bearbeitung','select',options.find(([d])=>d===dateAt())?.[0]||start,options);
+    if(day==null)return;
+    const opt={type,day};if(key!==undefined)opt.key=key;
+    if(g)return inGroup(g,opt);
+    newTask(opt);
+  }
+  function weekMenu(start,key) {
+    const info=key?projectInfo(key):null;
+    const create=type=>dayInWeek(start,info?.group,info?.key,type);
+    return [(info?info.label+' · ':'')+dayLabel(start)+' – '+dayLabel(dateAt(start,6)),[
+      ['Aufgabe hier anlegen …',()=>create('task'),'add'],
+      ['Vorlesung hier anlegen …',()=>create('lecture'),'note'],
+      ['Tutorium hier anlegen …',()=>create('tutorial'),'list'],
+      ['Nur diese Woche',()=>views.week.showWeeks(new Date(start+'T12:00:00'),1),'date'],
+      ['Semester einstellen …',openSemesterDialog,'edit']
+    ],info?.group.title];
+  }
+  function stats(node,key,label,day) {
+    bind(node,()=>{
+      const free=key.startsWith('free:');
+      const timerView=async()=>{
+        const s=taskScope.sources().find(s=>'free:'+taskScope.uniqueLabel(s)===key);
+        if(s){const g=trackerGroups().find(g=>g.id===s.id);return within(g,()=>onTimer(''));}
+        if(taskScope.active())throw Error('Tracker ist nicht mehr verfügbar.');
+        onTimer('');
+      };
+      return [label,[
+        day&&['Tagesdetails',()=>{if(node.getAttribute('aria-pressed')!=='true')node.click();else by('stats-selection').scrollIntoView();},'list'],
+        day&&['Woche öffnen',()=>{views.home.only(free?'':key);jump('woche');views.week.showWeeks(new Date(day+'T12:00:00'),1);},'date'],
+        ['Statistik filtern',()=>views.stats.selectProject(key),'stats'],
+        free?['Freier Timer',timerView,'time']:['Aufgaben anzeigen',()=>{views.home.only(key);jump('aufgaben');},'list'],
+        !free&&key!=='name:'&&['Projektnotizen',()=>{
+          const info=projectInfo(key);if(info.key!=='name:')return within(info.group,()=>views.notes.forProject(info.key,info.label));
+        },'note']
+      ]];
+    });
+  }
+  for(const id of ['new-task','mobile-new-task'])bind(by(id),quick);
+  bind(by('timer-mini'),()=>timer(by('timer-mini').dataset.taskId??by('time-task').value,true));
+  for(const id of ['time-clock','time-task-title'])bind(by(id),()=>timer(by('time-task').value),true);
+  bind(by('scope-all'),()=>['Alle Tracker',[
+    ['Tracker aktualisieren',()=>cloudAction(refreshCloudSpaces),'list'],['Neue Aufgabe …',async()=>{await closeMobileMenu();newTask();},'add']
+  ]]);
+  return {bind,open,button,more,say,sync,task,taskMenu,quickStep,subtask,convert,timer,projectMenu,tracker,weekMenu,stats,ask,icon};
 }
