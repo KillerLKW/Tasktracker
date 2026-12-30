@@ -115,7 +115,7 @@ await right(task(2));await cmd('Als Nächstes');assert.equal(await q('#day-next 
  await go('statistik');await right(w<1000?'#stats-grid [data-cell]':'.stats-bar:visible');await cmd('Statistik filtern');
  await go('papierkorb');await right('.trash-row h3');await cmd('Wiederherstellen');await ready();
  await go('heute');await right(w<1000?'#mobile-new-task':'#new-task');await cmd('Textdokument');await q('#nb-settings').waitFor();
- await q('#nb-title').fill('Kurznotiz');await click('#nb-submit');await q('#nb-edit').waitFor();await q('#nb-content').fill('Text');await click('#nb-exit');
+ await q('#nb-title').fill('Kurznotiz');await click('#nb-submit');await q('#nb-edit').waitFor();await q('#nb-rich').fill('Text');await click('#nb-exit');
  await go('notizen');await right('.nb-open');await cmd('Umbenennen …');await q('#nb-title').fill('Testnotiz');await click('#nb-submit');await click('#nb-exit');
  await click('#nb-new');await click('#nb-submit');await click('#nb-page-actions');await cmd('Seite duplizieren');assert.equal(await p.locator('#nb-pages option').count(),2);
  await click('#nb-page-actions');await cmd('Seite löschen …');assert.equal(await p.locator('#nb-pages option').count(),1);

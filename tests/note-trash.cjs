@@ -32,7 +32,7 @@ const size = phone ? 'phone' : wk ? 'ipad' : 'desktop';
   try {
     await p.goto(url+'#notizen');await p.waitForFunction(()=>tasksLoaded&&!fileBusy);
     await click('new-text');await p.fill('#nb-title','Beispieltext');await click('submit');
-    await p.fill('#nb-content','Wiederfinden');await click('exit');
+    await p.fill('#nb-rich','Wiederfinden');await click('exit');
     await click('new');await p.fill('#nb-title','Zeichnung');await click('submit');
     await p.locator('#nb-pad').click({position:{x:200,y:90}});
     await click('exit');await note('Zeichnung').waitFor();

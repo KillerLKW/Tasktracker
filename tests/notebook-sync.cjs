@@ -73,7 +73,7 @@ await p.waitForTimeout(460);await event('pointerdown',5,110,320,'touch');await e
 await event('pointerup',6,205,340,'touch');await event('pointerup',5,110,320,'touch');
 console.log('PASS pen, palm suppression, lasso move, delete, undo, pinch');
 await click('exit');
-await click('new-text');await n('title').fill('Papierkorb-Test');await click('submit');await n('content').fill('Privater Inhalt');await click('exit');
+await click('new-text');await n('title').fill('Papierkorb-Test');await click('submit');await n('rich').fill('Privater Inhalt');await click('exit');
 await p.waitForFunction(()=>[...remote.values()].some(r=>r.body.title==='Papierkorb-Test'));
 await p.evaluate(()=>{window.firstId=[...remote.values()].find(r=>r.body.title==='Papierkorb-Test').id;});
 const removeTest=async()=>{

@@ -10,7 +10,19 @@
 | PDF | Mozilla PDF.js 5.6.205 (Apache-2.0) ist mit Lizenz im HTML enthalten. Die unveränderten Module `pdfjs-dist/legacy/build/pdf.min.mjs` und `pdf.worker.min.mjs` sind jeweils gzip-komprimiert und Base64-kodiert in `pdfjs-lib` und `pdfjs-worker`. Erst ein PDF-Import entpackt sie lokal. Kein externer Dienst, kein Build vor dem Start. |
 | Veröffentlichung | Der bestehende Pages-Workflow liefert die sieben freigegebenen Website-Dateien auf `/` und `/supabase/` aus. SQL, Prüfungen und Dokumentation sind nicht im Website-Artefakt. Der separate Drive-Stand bleibt unverändert. |
 
+## Arbeitsbereich im Notizbuch
+
+| Bereich | Zuständigkeit |
+| --- | --- |
+| Tabs und Vergleich | `openEditor`, `remember` und `showSide` halten Ansicht und Verlauf pro Tab bis zum Schließen im Arbeitsspeicher. Eine Seite ist aktiv, die zweite wird aus den validierten Objekten als SVG gerendert. `resetWorkspace` trennt Konten. |
+| Live-Text | `liveEdit` wählt den Bearbeitungsmodus. `showRich` erzeugt DOM-Knoten aus einer eingeschränkten Formatmenge. `richSource` schreibt den Inhalt in das bisherige Textfeld zurück. `textLayout` bereitet Vorschau und PDF auf. |
+| Zeichnen | `geometry` und `cutStroke` erzeugen gewöhnliche Striche. Lasso, Verlauf und Export nutzen dasselbe Modell. |
+| PDF und Seiten | `overview` lädt sichtbare Miniaturen. `extractPDF` speichert optionale `pdfText`-Einträge mit Text, Position, Breite, Höhe und Winkel. `renderLayer` ermöglicht die Textauswahl. Markierungen sind normale Textmarkerstriche. |
+| Verknüpfungen | Optionale `pageKey`, `taskLinks` und `refs` je Seite. Alte Seiten bekommen beim Umsortieren die vorher impliziten Schlüssel. Rückverweise entstehen beim Öffnen von `linksPanel`. Kopien und Importe übernehmen keine fremden Verknüpfungen. Speicherort und Cloud-Schema bleiben gleich. |
+
 ## Prüfungen
+
+- `node tests/workspace.cjs 1366` prüft Live-Text, PDF-Suche, Hervorheben, Seitensortierung, Verknüpfungen, Tabs, Vergleich, Formen, Lineal, Teilradierer und Symbolzentrierung. Für WebKit mit Touch `node tests/workspace.cjs 834 wk`, entsprechend mit 390 oder 320. Die Tests verwenden Playwright und pdf-lib.
 
 Aus dem Repository-Stamm mit Node und separat bereitgestellten Testabhängigkeiten ausführen. Die Browsertests verwenden Playwright mit Edge bzw. WebKit, der Exporttest zusätzlich pdf-lib und der Datenbanktest @electric-sql/pglite. Die Testdateien entstehen in einem temporären Verzeichnis.
 

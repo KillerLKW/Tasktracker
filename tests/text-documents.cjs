@@ -27,7 +27,7 @@ const out=ext=>path.join(dir,'text-'+suffix+ext);
    await p.goto(url+'#notizen');await p.waitForFunction(()=>tasksLoaded&&!fileBusy);await n('new-text').waitFor();await p.waitForFunction(()=>document.querySelector('#nb-status').textContent);
    await checkLayout();await shot('library');await click('new-text');
    assert.equal(await n('mode').inputValue(),'text');assert.ok(await n('paper').isHidden());
-   await n('title').fill('Meine Mitschrift');await click('submit');await n('content').waitFor();
+   await n('title').fill('Meine Mitschrift');await click('submit');await click('live-toggle');await n('content').waitFor();
    assert.equal(await p.evaluate(()=>document.activeElement.id),'nb-content');
    assert.ok(await n('pad').isHidden());assert.ok(await n('tools').isHidden());
    await n('content').fill(source);await checkLayout();await shot('edit');
