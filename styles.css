@@ -2216,3 +2216,79 @@ body.cx-selecting [data-cx-task]:has(.task-complete) .task-open[aria-pressed=tru
 }
 .nb-hit {position:absolute;background:rgba(60,106,237,.28);pointer-events:none}
 @media(max-width:365px){#nb-edit #nb-export {width:75px;font-size:12px}}
+
+/* Side navigation: project tree scrolls with the workspace links. */
+.side-menu { --nav-pad: 12px; }
+.menu-heading { padding: 6px var(--nav-pad) 2px; gap: 4px; }
+#menu-title, .nav-layout h3 {
+  color: var(--muted); font-size: 12px; line-height: 1.4; font-weight: 650;
+  letter-spacing: .04em; margin: 0 0 0 12px;
+}
+.nav-layout { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.menu-content { padding: 4px var(--nav-pad) 12px; }
+.nav-footer { flex: none; padding: 8px var(--nav-pad); border-top: 1px solid var(--border); }
+.nav-layout .menu-link {
+  min-height: 44px; margin: 0; padding-block: 9px; line-height: 1.35;
+}
+.nav-layout button.menu-link {
+  border: 0; background: transparent; width: 100%; font-family: inherit; cursor: pointer;
+}
+.nav-layout .menu-link svg { flex: none; }
+.nav-shortcuts { display: flex; gap: 6px; margin-bottom: 8px; }
+#nav-create { color: var(--accent); background: var(--surface); border: 1px solid var(--border); gap: 8px; text-align: left; }
+#nav-create:hover { background: var(--accent-soft); }
+.nav-shortcuts button:disabled, #nav-add-project:disabled { opacity: .5; cursor: default; }
+#nav-collapse, .menu-heading .menu-close, #nav-add-project { border: none; color: var(--muted); }
+#nav-projects, #nav-collapse { display: none; }
+.nav-count {
+  flex: none; display: inline-grid; place-items: center; min-width: 21px; height: 21px;
+  padding-inline: 5px; font-size: 12px; font-weight: 600; line-height: 1;
+  background: var(--hover); border-radius: 7px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.menu-link .nav-count { margin-left: auto; }
+.menu-link[aria-current] .nav-count, .tracker-item [aria-pressed=true] .nav-count { background: var(--surface); color: var(--accent); }
+.nav-layout .sidebar-projects, #nav-favorites { margin-top: 10px; padding-top: 3px; border-top: 1px solid var(--border); }
+.nav-project-heading { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+#nav-favorites h3 { margin-block: 10px 4px; }
+.nav-pin, .nav-layout .tracker-item button[data-project-key]:not([data-project-key=""]) {
+  display: flex; align-items: center; gap: 6px; justify-content: space-between;
+}
+.nav-layout .tracker-item button[data-project-key] { flex: 1; min-width: 0; }
+.nav-pin-row { display: flex; align-items: center; }
+.nav-pin-row .nav-pin { min-width: 0; flex: 1; padding-inline: 8px 5px; }
+.nav-pin-row .cx-more { flex: 0 0 32px; width: 32px; min-width: 32px; }
+@media (pointer:coarse) {
+  .nav-pin-row .cx-more { flex-basis: 44px; width: 44px; min-width: 44px; }
+}
+.nav-pin { color: inherit; font-size: 13px; padding-inline: 10px; text-align: left; overflow-wrap: anywhere; }
+.nav-pin > span:nth-child(2) { flex: 1; }
+.nav-pin small { display: block; color: var(--muted); font-size: 12px; }
+.nav-pin .cx-icon { color: var(--accent); }
+.nav-layout .nav-pin:hover, .nav-layout #nav-projects:hover { background: var(--hover); }
+.nav-layout button.nav-pin[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
+.side-menu .tracker-group.is-current .tracker-heading { background: var(--hover); color: inherit; }
+.side-menu .tracker-title[aria-current] small { color: var(--accent); }
+.side-menu .tracker-branches { margin-left: 9px; }
+.side-menu .project-branch { margin-left: 6px; padding-left: 3px; }
+.side-menu .tracker-item .tree-toggle { flex-basis: 28px; }
+.side-menu .tracker-item .project-drag-handle { flex-basis: 24px; font-size: 18px; }
+.side-menu .tracker-item .project-menu-button, .side-menu .tracker-item .inactive-project { margin: 0; }
+.side-menu .tracker-item .project-menu-button[aria-pressed=true][data-project-key=""] { background: transparent; }
+@media (pointer: coarse) {
+  .side-menu .tracker-item .tree-toggle, .side-menu .tracker-item .project-drag-handle { flex-basis: 36px; }
+}
+@media (height < 570px) {
+  .nav-layout { overflow-y: auto; overscroll-behavior: contain; }
+  .nav-layout .menu-content { flex: none; overflow: visible; }
+}
+@media (width >= 1000px) {
+  #nav-collapse { display: inline-flex; }
+  .workspace:has(.side-menu.is-compact) { grid-template-columns: 76px minmax(0,1fr); }
+  .is-compact .menu-heading { justify-content: center; }
+  .is-compact #nav-collapse svg { transform: scaleX(-1); }
+  .is-compact #menu-title, .is-compact .menu-link span, .is-compact .sidebar-projects, .is-compact #nav-favorites { display: none; }
+  .is-compact #nav-projects { display: flex; }
+  .is-compact .nav-shortcuts { flex-direction: column; align-items: center; }
+  .is-compact .menu-link { justify-content: center; padding: 0; }
+  .is-compact .nav-shortcuts #nav-create { width: 44px; }
+}

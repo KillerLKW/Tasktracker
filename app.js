@@ -1918,6 +1918,67 @@ function createHomeView(app, views) {
   }
 
   let lastTrackerScope;
+  // Favorites refer to the original project and never change the tracker's order.
+  const pinKey = (group,key) => "tasktracker-nav-pin:" + JSON.stringify([group.scope,key]);
+  const sessionPins = new Map();
+  function pinned(group,key) {
+    const id = pinKey(group,key);
+    if (sessionPins.has(id)) return sessionPins.get(id);
+    try { return localStorage.getItem(id) === "1"; } catch { return false; }
+  }
+  function savePin(group,key,enabled) {
+    const id = pinKey(group,key);
+    sessionPins.set(id,enabled);
+    try { if (enabled) localStorage.setItem(id,"1"); else localStorage.removeItem(id); } catch {}
+  }
+  function togglePin(group,key) {
+    const enabled = !pinned(group,key);
+    savePin(group,key,enabled);
+    renderProjectMenu();
+    const button = [...document.querySelectorAll(enabled ? ".nav-pin" : "#project-menu [data-project-key]")].find(node =>
+      node.tagName === "BUTTON" && node.dataset.projectKey === key && node.closest("[data-tracker]")?.dataset.tracker === group.id);
+    button?.focus({focusVisible:false});
+  }
+  function badge(node,count) {
+    node.hidden = !count;
+    node.textContent = count > 99 ? "99+" : String(count || "");
+    node.title = count === 1 ? "1 offene Aufgabe" : count + " offene Aufgaben";
+  }
+  function updateNavCounts(now) {
+    const today = app.localDateKey(now);
+    let due = 0;
+    for (const t of app.tasks) {
+      if (!t.deletedAt && !t.completed && (t.plannedDate === today || t.dueDate === today)) due++;
+    }
+    const daily = document.getElementById("nav-today-count");
+    badge(daily, due);
+    daily.parentElement.setAttribute("aria-label", due ? "Heute, " + daily.title : "Heute");
+    const counts = new Map();
+    function collect(id,tasks) {
+      const byProject = new Map();
+      for (const t of tasks) {
+        if (t.completed || t.deletedAt) continue;
+        const key = projectKey(t);
+        byProject.set(key, (byProject.get(key) || 0) + 1);
+      }
+      counts.set(id,byProject);
+    }
+    const current = document.querySelector("#project-menu .is-current");
+    if (current) collect(current.dataset.tracker, app.localTasks);
+    for (const source of app.taskScope.sources()) if (!source.current) collect(source.id,source.tasks);
+    document.querySelectorAll(".nav-project-count").forEach(node => {
+      const button = node.parentElement;
+      const n = counts.get(button.closest("[data-tracker]").dataset.tracker)?.get(button.dataset.projectKey);
+      badge(node,n);
+      button.setAttribute("aria-label", button.title + (n ? ", " + node.title : ""));
+    });
+  }
+  function addNavCount(button) {
+    const counter = document.createElement("span");
+    counter.className = "nav-count nav-project-count";
+    counter.hidden = true;
+    button.append(counter);
+  }
   function renderProjectMenu() {
     const groups = app.trackerGroups();
     const current = groups.find(group => group.active);
@@ -1926,6 +1987,8 @@ function createHomeView(app, views) {
     const entries = projectMenuEntries();
     if (!entries.some(([key]) => key === selectedProjectKey)) selectedProjectKey = "";
     const menu = document.getElementById('project-menu');
+    const pins = document.getElementById("nav-pins");
+    const favorites = [];
     const scroll = menu.closest('.menu-content');
     const top = scroll.scrollTop;
     const focused = menu.contains(document.activeElement) ? document.activeElement.getAttribute('aria-controls') : null;
@@ -1955,6 +2018,7 @@ function createHomeView(app, views) {
       button.title = name;
       button.setAttribute('aria-label', name);
       button.dataset.fullLabel = name;
+      if (key) addNavCount(button);
       button.addEventListener("click", () => {
         if (group.active) select(key);
         else app.switchSidebarTracker(group, key, select);
@@ -1974,7 +2038,34 @@ function createHomeView(app, views) {
         row.append(grip);
       }
       row.append(button);
-      if(key){cx.bind(button,()=>cx.projectMenu(key,group));cx.more(button,name,row);}
+      if (key) {
+        cx.bind(button,()=>cx.projectMenu(key,group));
+        cx.more(button,name,row);
+        if (pinned(group,key)) {
+          const pin = document.createElement("button");
+          pin.type = "button";
+          pin.className = "menu-link nav-pin";
+          pin.dataset.projectKey = key;
+          pin.dataset.tracker = group.id;
+          pin.title = groups.length > 1 ? name + " · " + group.title : name;
+          const label = document.createElement("span");
+          label.textContent = name;
+          if (groups.length > 1) {
+            const tracker = document.createElement("small");
+            tracker.textContent = group.title;
+            label.append(tracker);
+          }
+          pin.append(cx.icon("star"), label);
+          addNavCount(pin);
+          pin.onclick = () => button.click();
+          cx.bind(pin,()=>cx.projectMenu(key,group));
+          const item = document.createElement("div");
+          item.className = "nav-pin-row";
+          item.append(pin);
+          cx.more(pin,name,item);
+          favorites.push(item);
+        }
+      }
       return row;
     }
 
@@ -2031,7 +2122,10 @@ function createHomeView(app, views) {
       appendBranch('',body);
       return section;
     });
+    pins.replaceChildren(...favorites);
+    pins.parentElement.hidden = favorites.length === 0;
     menu.replaceChildren(...sections);
+    updateNavCounts(new Date());
     if (focused) menu.querySelector('[aria-controls="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
     scroll.scrollTop = top;
     updateProjectSelection();
@@ -2099,6 +2193,11 @@ function createHomeView(app, views) {
       }
       completionUndo = null;
       document.querySelector("#completion-feedback").hidden = true;
+      const group = app.trackerGroups().find(g => g.active);
+      if (group && replacement !== key && pinned(group,key)) {
+        savePin(group,key,false);
+        if (replacement) savePin(group,replacement,true);
+      }
       if (selectedProjectKey === key) selectedProjectKey = replacement;
       updateProjectOptions();
       app.refreshTasks();
@@ -2179,7 +2278,9 @@ function createHomeView(app, views) {
     grip.addEventListener("pointermove", event => {
       if (!drag || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
       clear(); row.classList.add("is-dragging");
-      const content = row.closest(".menu-content"), bounds = content.getBoundingClientRect();
+      const area = row.closest(".menu-content");
+      const content = getComputedStyle(area).overflowY === "visible" ? area.parentElement : area;
+      const bounds = content.getBoundingClientRect();
       if (event.clientY < bounds.top + 36) content.scrollTop -= 12;
       if (event.clientY > bounds.bottom - 36) content.scrollTop += 12;
       const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".project-menu-row");
@@ -2211,6 +2312,10 @@ function createHomeView(app, views) {
         !app.taskScope.active() && button.dataset.projectKey === (app.view === "stats" ? views.stats.project() : selectedProjectKey);
       button.setAttribute("aria-pressed", String(selected));
       if (selected) selectedName = button.dataset.fullLabel;
+    });
+    const current = document.querySelector("#project-menu .is-current");
+    document.querySelectorAll(".nav-pin").forEach(pin => {
+      pin.setAttribute("aria-pressed", String(app.view === "project" && current?.dataset.tracker === pin.dataset.tracker && pin.dataset.projectKey === history.state?.key));
     });
     const status = document.querySelector("#project-filter-status");
     status.hidden = !selectedProjectKey;
@@ -2532,6 +2637,7 @@ function createHomeView(app, views) {
   }
 
   function renderHomeView(now) {
+    updateNavCounts(now);
     updateSearchToggle();
     document.querySelector("#home-empty").hidden = true;
     document.querySelector("#home-layout").hidden = app.view !== "home" || filterStatus.value === "done";
@@ -2718,7 +2824,7 @@ function createHomeView(app, views) {
     init: initHomeView, render: renderHomeView, updateFiltersForView: updateTaskFiltersForView,
     getFilters, resetFilters, updateProjectSelection, clearProjectFilter: () => { selectedProjectKey = ""; },
     showCompletedOnStart: () => { viewStatusFilters.home = "done"; },
-    projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, refreshProject, projectDefaults: () => projectPage && {key:projectPage.key, space:projectPage.space}, reorderProject,
+    projectKey, projectSortOrder, compareProjectEntries, projectMenuEntries, renderProjectMenu, pinned, togglePin, refreshProject, projectDefaults: () => projectPage && {key:projectPage.key, space:projectPage.space}, reorderProject,
     only: key=>{resetFilters();selectedProjectKey=key;updateProjectSelection();},
     change:(key,remove)=>{const name=projectMenuEntries().find(([k])=>k===key)?.[1];if(name)return changeProject(key,name,remove);},
     groupHomeTasks, createTaskActions, createPlanTodayButton, createCompletionCheckbox, completionTimestamp, filterTasks: filterHomeTasks, createTaskCardExtras, createProjectProgress, bindProjectMenu, createTaskProgress,
@@ -3193,6 +3299,47 @@ const menu = document.querySelector("#side-menu");
 const menuToggle = document.querySelector(".menu-toggle");
 const menuClose = document.querySelector(".menu-close");
 const mobileLayout = window.matchMedia("(width < 1000px)");
+const collapseNav = document.getElementById("nav-collapse");
+function setCompactNav(compact) {
+  menu.classList.toggle("is-compact", compact);
+  collapseNav.setAttribute("aria-expanded", String(!compact));
+  collapseNav.title = compact ? "Seitenmenü ausklappen" : "Seitenmenü einklappen";
+  collapseNav.setAttribute("aria-label", collapseNav.title);
+}
+try { setCompactNav(localStorage.getItem("tasktracker-nav-compact") === "1"); } catch {}
+collapseNav.onclick = () => {
+  setCompactNav(!menu.classList.contains("is-compact"));
+  try { localStorage.setItem("tasktracker-nav-compact", menu.classList.contains("is-compact") ? "1" : "0"); } catch {}
+};
+document.getElementById("nav-projects").onclick = () => {
+  collapseNav.click();
+  const first = menu.querySelector("#nav-pins button, #scope-all:not([hidden]), .tracker-title");
+  (first || collapseNav).focus();
+};
+document.getElementById("nav-create").onclick = async () => {
+  await closeMobileMenu();
+  document.getElementById("new-task").click();
+};
+document.getElementById("nav-add-project").onclick = async () => {
+  await closeMobileMenu();
+  if (!document.getElementById("new-task").disabled) {
+    try { views.editor.newTask({key:"new", space:cloudLink?.fileId}); }
+    catch (error) { cx.say(error.message); }
+  }
+};
+document.getElementById("nav-search").onclick = async () => {
+  await closeMobileMenu();
+  if (activeView !== "home") {
+    await new Promise(resolve => {
+      window.addEventListener("hashchange", resolve, {once:true});
+      location.hash = "aufgaben";
+    });
+    if (activeView !== "home") return;
+  }
+  const toggle = document.getElementById("search-toggle");
+  if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
+  document.getElementById("filter-search").focus();
+};
 
 async function closeMobileMenu() {
   if (!mobileLayout.matches || !menu.open || menu.inert) return;
@@ -4615,6 +4762,9 @@ function updateFileStatus() {
   const disableCreation = fileBusy || savingTask || !tasksLoaded || draftPending;
   document.querySelector("#new-task").disabled = disableCreation;
   document.querySelector("#mobile-new-task").disabled = disableCreation;
+  document.getElementById("nav-create").disabled = disableCreation;
+  document.getElementById("nav-add-project").disabled = disableCreation;
+  document.getElementById("nav-add-project").hidden = !!fileDocument?.sharedProjectId;
   views.timer.render();
   document.querySelectorAll(".task-complete").forEach(input => {
     input.disabled = fileBusy || savingTask || !tasksLoaded || draftPending;
@@ -8193,6 +8343,7 @@ function createContextActions() {
   };
   const path = {
     more:'M5 12h.2M12 12h.2M19 12h.2', close:'M6 6l12 12M6 18L18 6', next:'M9 5l7 7-7 7',
+    star:'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9L7.5 14 3 9.6l6.2-.9Z',
     back:'M20 12H4m7-7-7 7 7 7', add:'M4 12h16M12 4v16', done:'M4 12l5 5L20 6',
     date:'M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 14h1m3 0h1m3 0h1m-9 4h1m3 0h1',
     time:'M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 8v5l3 2M10 1h4',
@@ -8721,6 +8872,7 @@ function createContextActions() {
     return [label,[
       week&&['Aufgabe in dieser Woche …',()=>dayInWeek(week,g,k,'task'),'date'],
       ['Neue Aufgabe hier …',()=>inGroup(g,{key:k}),'add'],
+      source&&valid&&[views.home.pinned(g,k)?'Aus Favoriten entfernen':'Zu Favoriten hinzufügen',()=>views.home.togglePin(g,k),'star'],
       p&&!fixed&&['Neues Unterprojekt …',single(()=>hierarchy(k)),'folder'],
       ['Nur dieses Projekt',single(()=>{views.home.only(k);jump(activeView==='week'?'woche':'aufgaben');}),'list'],
       valid&&['Projektnotizen',single(()=>views.notes.forProject(k,label)),'note'],
